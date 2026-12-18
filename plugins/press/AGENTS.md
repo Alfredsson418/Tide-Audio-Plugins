@@ -12,6 +12,7 @@ Tide Press is a band-limited sidechain compressor. The suite's [AGENTS.md](../..
 ## Rules
 
 - **Identity:** `Tide` / `TdPr`, bundle ID `com.tide.press`, accent northern-lights green.
+- **Lighting follows the compression.** Amber behind the dynamics panel and meter glows with the gain reduction, violet behind the side-chain panel with the key level, and green under the band with the level inside it (`updateLights` in `Source/PluginEditor.cpp`).
 - **Constant latency.** Latency equals the maximum lookahead (10 ms) and must not change with parameter values.
 - **Inspiration:** the LSP Sidechain Compressor's feature set; no LSP code.
 

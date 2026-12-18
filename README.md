@@ -1,6 +1,6 @@
 # Tide
 
-A suite of audio plug-ins for Logic Pro (AUv2 + AUv3, macOS). They share one look, controls on frosted glass lit from behind by the audio, and each has its own accent colour.
+A suite of audio plug-ins for Logic Pro (AUv2 + AUv3, macOS). They share one look: controls on frosted glass, lit from behind by whatever the plug-in is doing (the compressor glows with its gain reduction, the EQ with each band's energy), and each plug-in has its own accent colour.
 
 | Plug-in | What it does |
 |---|---|

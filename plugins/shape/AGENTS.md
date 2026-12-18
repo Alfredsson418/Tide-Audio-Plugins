@@ -16,6 +16,7 @@ Tide Shape is a parametric filter and EQ. The suite's [AGENTS.md](../../AGENTS.m
 - **No zipper noise.** Smooth every parameter that changes the sound: filter coefficients glide when frequency, gain or Q change, and a change of type or slope fades the band out and back in. `testNoZipper` checks every kind of change; extend it when you add one.
 - **Stable choice lists** include the filter types, slopes, phase modes and channel modes.
 - **Latency follows the phase mode only.** Minimum phase and matched report 0; linear phase reports the kernel's half length plus one block (about 90 ms at any sample rate). The user chose this over a constant latency. No other parameter may change the latency. The processor reports changes from the message thread (a timer).
+- **Lighting follows the EQ.** Each band glows in its colour with the energy it is shaping, under its strip column and rising from its place on the display into the header; the output panel glows coral with the output level (`updateLights` in `Source/PluginEditor.cpp`).
 - **Band colours** (`bandColour()` in `Source/ui/Controls.cpp`) keep clear of amber and violet.
 - **Inspiration:** the LSP Filter and Parametric Equalizer feature sets; no LSP code.
 

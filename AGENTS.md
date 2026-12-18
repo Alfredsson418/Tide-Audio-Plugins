@@ -82,6 +82,7 @@ JUCE_DIR=/path/to/JUCE scripts/check.sh
 - **Colour:** each plug-in has one accent, set with `TIDE_ACCENT_COLOUR` and `TIDE_ACCENT_SOFT_COLOUR` in its `CMakeLists.txt`. The background is black, amber always means gain reduction, and violet always means the sidechain or key.
 - **Look:**
   - Lay controls on `tide::GlassPanel`s over a full-window display.
+  - **Reactive lighting follows the plug-in's function.** The light behind the glass shows what the plug-in is doing, not just how loud the audio is: a compressor glows with its gain reduction, an EQ with the energy in each band, and so on. Put each light behind the controls it belongs to, in that function's colour (amber for gain reduction, violet for the key, the accent or band colours for the plug-in's own job). Each plug-in's AGENTS.md says what drives its lights; decide this for a new plug-in before building its editor.
   - Nothing live moves under the glass. Call `Backdrop::capture` only when the background changes, and `Backdrop::relight` every frame for light that reacts to the audio.
   - Support Reduce Transparency.
   - Make the window resizable with a fixed aspect ratio.
@@ -91,7 +92,7 @@ JUCE_DIR=/path/to/JUCE scripts/check.sh
 
 1. Copy an existing plug-in's folder to `plugins/<name>` (lower case, one word) and rename its target, product name, bundle ID, subtype, export prefix and accent. Pick a subtype and accent no other plug-in uses, and keep clear of amber and violet.
 2. Replace its `Source/`, `tests/` and `tools/` with the new plug-in's, keeping the same split.
-3. Rewrite its `AGENTS.md` (only what is specific to it: purpose, latency, extra rules) and `README.md`, and keep its one-line `CLAUDE.md`.
+3. Rewrite its `AGENTS.md` (only what is specific to it: purpose, latency, what drives its lighting, extra rules) and `README.md`, and keep its one-line `CLAUDE.md`.
 4. Add it to the table above and to the root README.
 5. `scripts/check.sh` picks it up on its own.
 
