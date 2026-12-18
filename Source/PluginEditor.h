@@ -23,9 +23,12 @@ public:
     void paint (juce::Graphics&) override;
     void resized() override;
 
+    /** Updates meters and displays for one display frame. Called on every vertical blank;
+        `nowSeconds` is a monotonic clock. The snapshot tool calls it with simulated time. */
+    void advanceFrame (double nowSeconds);
+
 private:
     class Content;
-    void tick();
 
     TidePressProcessor& pressProcessor;
     tide::LookAndFeel lookAndFeel; // must outlive every child component

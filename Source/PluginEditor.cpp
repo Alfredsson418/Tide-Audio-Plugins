@@ -246,7 +246,7 @@ private:
 TidePressEditor::TidePressEditor (TidePressProcessor& p)
     : juce::AudioProcessorEditor (p),
       pressProcessor (p),
-      vblank (this, [this] { tick(); })
+      vblank (this, [this] { advanceFrame (juce::Time::getMillisecondCounterHiRes() * 0.001); })
 {
     setLookAndFeel (&lookAndFeel);
     content = std::make_unique<Content> (p);
@@ -281,12 +281,11 @@ void TidePressEditor::resized()
     pressProcessor.state.state.setProperty (uiWidthProperty, getWidth(), nullptr);
 }
 
-void TidePressEditor::tick()
+void TidePressEditor::advanceFrame (double now)
 {
     if (content == nullptr)
         return;
 
-    const double now = juce::Time::getMillisecondCounterHiRes() * 0.001;
     const auto dt = (float) juce::jlimit (0.0, 0.1, now - lastFrameTime);
     lastFrameTime = now;
 

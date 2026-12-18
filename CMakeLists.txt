@@ -16,6 +16,7 @@ set(TIDE_JUCE_TAG "9.0.7" CACHE STRING "JUCE release to download when TIDE_JUCE_
 set(TIDE_BUNDLE_ID_PREFIX "com.tide" CACHE STRING "Reverse-DNS prefix for bundle IDs; use one you own")
 option(TIDE_COPY_AFTER_BUILD "Install the AU into ~/Library/Audio/Plug-Ins after each build" OFF)
 option(TIDE_BUILD_TESTS "Build the JUCE-free DSP tests" ON)
+option(TIDE_BUILD_SNAPSHOT "Build the tool that renders the editor to a PNG (scripts/snapshot.sh)" OFF)
 
 # ------------------------------------------------------------------------------
 # JUCE
@@ -76,7 +77,7 @@ juce_add_plugin(TidePress
 
     COPY_PLUGIN_AFTER_BUILD ${TIDE_COPY_AFTER_BUILD})
 
-target_sources(TidePress PRIVATE
+set(TIDE_PRESS_SOURCES
     Source/PluginProcessor.cpp
     Source/PluginEditor.cpp
     Source/Parameters.cpp
@@ -84,6 +85,8 @@ target_sources(TidePress PRIVATE
     Source/ui/SpectrumAnalyser.cpp
     Source/ui/SpectrumView.cpp
     Source/ui/Meters.cpp)
+
+target_sources(TidePress PRIVATE ${TIDE_PRESS_SOURCES})
 
 target_include_directories(TidePress PRIVATE Source)
 
@@ -101,6 +104,24 @@ target_link_libraries(TidePress
         juce::juce_recommended_config_flags
         juce::juce_recommended_lto_flags
         juce::juce_recommended_warning_flags)
+
+# ------------------------------------------------------------------------------
+# Snapshot tool: the same processor and editor in a console app, rendered offscreen.
+if(TIDE_BUILD_SNAPSHOT)
+    juce_add_console_app(TidePressSnapshot)
+    target_sources(TidePressSnapshot PRIVATE tools/Snapshot.cpp ${TIDE_PRESS_SOURCES})
+    target_include_directories(TidePressSnapshot PRIVATE Source)
+    target_compile_definitions(TidePressSnapshot PRIVATE
+        JucePlugin_Name="Tide Press"
+        JucePlugin_VersionString="${PROJECT_VERSION}"
+        JUCE_WEB_BROWSER=0
+        JUCE_USE_CURL=0)
+    target_link_libraries(TidePressSnapshot PRIVATE
+        tide_style
+        juce::juce_audio_utils
+        juce::juce_dsp
+        juce::juce_recommended_config_flags)
+endif()
 
 # ------------------------------------------------------------------------------
 # DSP tests (no JUCE needed): ctest, or run tide_press_dsp_tests directly.
