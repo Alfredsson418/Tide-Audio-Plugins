@@ -1,30 +1,12 @@
 # Roadmap
 
-Candidates for the next Tide plug-ins. Nothing here is fixed. A name, subtype or accent becomes fixed only when the plug-in is added under `plugins/`. The order follows how much each plug-in can reuse from Press and Shape.
+Candidates for the next Tide plug-ins. Each one must do something Logic's built-in plug-ins don't, or clearly expand a built-in that has few features. Nothing here is fixed: a name, subtype or accent becomes fixed only when the plug-in is added under `plugins/`. The order follows how much each plug-in can reuse from Press and Shape.
 
-## Next: dynamics built on Press
-
-| Plug-in | What it does | Lights react to | Builds on | Subtype |
-|---|---|---|---|---|
-| **Tide Gate** | Gate and expander with sidechain, filtered key, hysteresis, hold and lookahead | The gate opening: the accent swells as it opens, amber as it closes down | Press's detector, sidechain filters and lookahead | `TdGt` |
-| **Tide Limit** | Lookahead brickwall limiter with true-peak ceiling and oversampling | Gain reduction in amber, strongest at the ceiling | Press's gain computer and lookahead; new true-peak detector | `TdLm` |
-| **Tide Split** | Multiband compressor: up to four bands, each with its own dynamics | Each band's gain reduction, in amber behind its own panel and under its range on the display | Press's Linkwitz-Riley crossover and dynamics, Shape's band colours | `TdSp` |
-
-## Then: combining Press and Shape
-
-| Plug-in | What it does | Lights react to | Builds on | Subtype |
-|---|---|---|---|---|
-| **Tide Swell** | Dynamic EQ: bells and shelves that cut or boost when their band crosses a threshold, with optional external key | Each band's dynamic gain change, in its colour, amber when it cuts | Shape's filters and display, Press's detector | `TdSw` |
-| **Tide Gauge** | Loudness and spectrum meter: LUFS momentary, short-term and integrated, true peak, correlation | Distance from a loudness target: calm below it, the accent at it, amber above it | Shape's analyser and FFT | `TdGa` |
-
-## Later: time and colour
-
-| Plug-in | What it does | Lights react to | Builds on | Subtype |
-|---|---|---|---|---|
-| **Tide Echo** | Stereo and ping-pong delay with tempo sync, feedback filters and ducking | Each repeat as it sounds, fading with the feedback | Shape's filters, Press's detector for ducking | `TdEc` |
-| **Tide Fathom** | Algorithmic reverb with pre-delay, size, damping and ducking | The tail: the glow blooms with the input and decays with the reverb | Shape's filters; new reverb engine | `TdFa` |
-| **Tide Drive** | Saturation and soft clipping with oversampling, per band or full-range | The amount of drive applied, hotter as it pushes harder | Press's crossover; new waveshapers and oversampling | `TdDr` |
-| **Tide Width** | Stereo tools: mid/side balance, width, bass mono, correlation | Stereo spread: light spreads across the window with the width | Shape's mid/side split | `TdWd` |
+| Plug-in | What it does | Beyond Logic | Lights react to | Builds on | Subtype |
+|---|---|---|---|---|---|
+| **Tide Gate** | Gate and expander with sidechain, filtered key, hysteresis, hold and lookahead, limited to a band like Press | Noise Gate and Expander work on the full range and show no spectrum; Gate can open only part of the spectrum, with a live display | The gate opening: the accent swells as it opens, amber as it closes down | Press's crossover, detector, sidechain filters and lookahead | `TdGt` |
+| **Tide Echo** | Stereo and ping-pong delay with tempo sync, feedback filters and ducking | Stereo Delay and Tape Delay have no ducking; Echo ducks the repeats under the dry signal, with filters you see on a display | Each repeat as it sounds, fading with the feedback | Shape's filters, Press's detector for ducking | `TdEc` |
+| **Tide Width** | Stereo tools: mid/side balance, width per band, bass mono, correlation | Direction Mixer and Stereo Spread have no bass mono or width per band | Stereo spread: light spreads across the window with the width | Shape's mid/side split, Press's crossover | `TdWd` |
 
 ## Accents
 
@@ -32,6 +14,6 @@ Pick each accent when work starts, and add it to the identity table in [AGENTS.m
 
 ## Suite work
 
-- **Shared DSP:** when a second plug-in needs the same engine code (Gate, Limit and Split all need Press's detector and crossover), move it to a JUCE-free `shared/tide_dsp/` with its own tests instead of copying it.
+- **Shared DSP:** when a second plug-in needs the same engine code (Gate and Width both need Press's crossover), move it to a JUCE-free `shared/tide_dsp/` with its own tests instead of copying it.
 - **CI:** run `scripts/check.sh` on every push with GitHub Actions on a macOS runner.
 - **Releases:** a signed and notarised installer per plug-in, or one for the suite. This needs an Apple Developer ID.
