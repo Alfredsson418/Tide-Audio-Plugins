@@ -24,6 +24,9 @@ public:
     /** Changes whenever what lies under the glass changes (size, clear area, band settings). */
     juce::String staticKey() const;
 
+    /** The x position (local) of a frequency on the spectrum's axis. */
+    float xForFreq (float hz) const noexcept;
+
     void paint (juce::Graphics&) override;
     void resized() override;
     void mouseMove (const juce::MouseEvent&) override;
@@ -49,7 +52,6 @@ private:
         int slopeIndex() const { return juce::roundToInt (slope.convertFrom0to1 (slope.getValue())); }
     };
 
-    float xForFreq (float hz) const noexcept;
     float freqForX (float x) const noexcept;
     float yForLevel (float db) const noexcept;
     float bandWeight (float hz) const noexcept; // 0..1: how much of the signal at hz is in the band

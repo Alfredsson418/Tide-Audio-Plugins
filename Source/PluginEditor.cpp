@@ -110,6 +110,7 @@ public:
             backdrop.capture (spectrum);
             repaint();
         }
+        updateLights (out, grDb, scDb, dt);
         meter.update (grDb, dt);
         history.update (grDb, scDb, dt);
 
@@ -222,6 +223,84 @@ private:
         row (top, { &threshold, &ratio, &knee, &makeup });
         row (area, { &attack, &release, &lookahead, &mix });
     }
+
+    //==============================================================================
+    // Light behind the glass: amber swells with gain reduction under the dynamics and the meter,
+    // violet follows the key under the side chain panel, and sea-glass follows the level in the
+    // band, sitting under the band's own frequencies. Drawn into the small blurred backdrop,
+    // so it costs a few gradients on a quarter-size image, not a recapture.
+    struct Light
+    {
+        float value = 0.0f;
+        void follow (float target, float dt)
+        {
+            const float tau = target > value ? 0.035f : 0.40f; // swell quickly, fade like a breath
+            value += (target - value) * (1.0f - std::exp (-dt / tau));
+        }
+    };
+
+    std::pair<float, float> bandEdges() const
+    {
+        auto edge = [&] (const char* onId, const char* freqId, float off)
+        {
+            auto& f = param (state, freqId);
+            return param (state, onId).getValue() >= 0.5f ? f.convertFrom0to1 (f.getValue()) : off;
+        };
+        return { edge (ids::lowOn, ids::lowFreq, SpectrumAnalyser::kMinHz), edge (ids::highOn, ids::highFreq, SpectrumAnalyser::kMaxHz) };
+    }
+
+    float bandLevelDb (const std::vector<float>& levels, float lo, float hi) const
+    {
+        float sum = 0.0f;
+        int count = 0;
+        for (int i = 0; i < (int) levels.size(); ++i)
+            if (const float hz = SpectrumAnalyser::frequencyAt (i); hz >= lo && hz <= hi)
+            {
+                sum += levels[(size_t) i];
+                ++count;
+            }
+        return count > 0 ? sum / (float) count : -120.0f;
+    }
+
+    void updateLights (const std::vector<float>& out, float grDb, float scDb, float dt)
+    {
+        if (glass::prefersReducedTransparency())
+            return; // solid panels: nothing would show
+
+        const auto [lo, hi] = bandEdges();
+        reductionLight.follow (std::pow (juce::jlimit (0.0f, 1.0f, grDb / 18.0f), 0.7f), dt);
+        keyLight.follow (juce::jmap (juce::jlimit (-54.0f, -6.0f, scDb), -54.0f, -6.0f, 0.0f, 1.0f), dt);
+        bandLight.follow (juce::jmap (juce::jlimit (-72.0f, -24.0f, bandLevelDb (out, lo, hi)), -72.0f, -24.0f, 0.0f, 1.0f), dt);
+
+        const float bandX = (float) spectrum.getX() + spectrum.xForFreq (std::sqrt (lo * hi));
+
+        const auto dyn = dynamicsGlass.getGlassBoundsInParent().toFloat();
+        const auto sc = sidechainGlass.getGlassBoundsInParent().toFloat();
+        const auto mtr = meterGlass.getGlassBoundsInParent().toFloat();
+        const auto hist = historyGlass.getGlassBoundsInParent().toFloat();
+
+        backdrop.relight ([&] (juce::Graphics& g)
+        {
+            auto light = [&] (juce::Point<float> c, float radius, juce::Colour colour, float amount)
+            {
+                if (amount < 0.004f)
+                    return;
+                juce::ColourGradient grad (colour.withAlpha (amount), c.x, c.y, colour.withAlpha (0.0f), c.x + radius, c.y, true);
+                grad.addColour (0.45, colour.withAlpha (amount * 0.45f)); // soft shoulder, no hard core
+                g.setGradientFill (grad);
+                g.fillEllipse (juce::Rectangle<float> (radius * 2.0f, radius * 2.0f).withCentre (c));
+            };
+            light ({ juce::jlimit (60.0f, 940.0f, bandX), hist.getBottom() + 40.0f }, 230.0f, colours::accent, 0.55f * bandLight.value);
+            light ({ sc.getCentreX(), sc.getCentreY() + 30.0f }, 220.0f, colours::sidechain, 0.55f * keyLight.value);
+            light ({ dyn.getCentreX(), dyn.getCentreY() + 20.0f }, 250.0f, colours::reduction, 0.60f * reductionLight.value);
+            light ({ mtr.getCentreX(), mtr.getCentreY() + 40.0f }, 150.0f, colours::reduction, 0.50f * reductionLight.value);
+        });
+
+        for (auto* glass : { &historyGlass, &meterGlass, &bandGlass, &dynamicsGlass, &sidechainGlass })
+            glass->repaint();
+    }
+
+    Light reductionLight, keyLight, bandLight;
 
     void layoutSidechain (juce::Rectangle<int> area)
     {

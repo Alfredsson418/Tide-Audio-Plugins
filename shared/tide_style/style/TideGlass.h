@@ -13,6 +13,12 @@ public:
     /** Renders `source` (and its children) at `downscale` and blurs it. Message thread. */
     void capture (juce::Component& source);
 
+    /** Lays moving light over the last capture without capturing again, so the glass can react to
+        something every frame for almost nothing. `paintLights` draws in the source's coordinates
+        onto the small captured image; it is not blurred, so use soft shapes such as radial
+        gradients. Each call starts again from the plain capture. Message thread. */
+    void relight (const std::function<void (juce::Graphics&)>& paintLights);
+
     /** Draws the part of the backdrop that lies behind `area` (given in `surface`'s coordinates),
         magnified by `magnify` around the area's centre, which reads as the lens of thick glass. */
     void draw (juce::Graphics&, const juce::Component& surface, juce::Rectangle<float> area, float magnify) const;
@@ -23,7 +29,7 @@ public:
     int blurRadius = 5;      // in captured pixels; three box passes approximate a Gaussian
 
 private:
-    juce::Image image;
+    juce::Image base, image; // the blurred capture; the capture with the lights on it
     juce::Component::SafePointer<juce::Component> source;
 };
 

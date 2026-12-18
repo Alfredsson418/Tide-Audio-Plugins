@@ -76,8 +76,29 @@ void Backdrop::capture (juce::Component& sourceComponent)
 
     // A software image: the blur needs direct pixel access, and the image is tiny.
     const auto snapshot = sourceComponent.createComponentSnapshot (sourceComponent.getLocalBounds(), true, downscale);
-    image = juce::SoftwareImageType().convert (snapshot.convertedToFormat (juce::Image::ARGB));
-    blur (image, blurRadius);
+    base = juce::SoftwareImageType().convert (snapshot.convertedToFormat (juce::Image::ARGB));
+    blur (base, blurRadius);
+    image = base.createCopy();
+}
+
+void Backdrop::relight (const std::function<void (juce::Graphics&)>& paintLights)
+{
+    if (! base.isValid() || source == nullptr || source->getWidth() <= 0)
+        return;
+
+    if (image.getBounds() != base.getBounds() || image == base)
+        image = base.createCopy();
+
+    // Copying the capture back is cheap: at the default downscale it is a sixteenth of the window.
+    juce::Image::BitmapData from (base, juce::Image::BitmapData::readOnly);
+    juce::Image::BitmapData to (image, juce::Image::BitmapData::writeOnly);
+    for (int y = 0; y < from.height; ++y)
+        std::memcpy (to.getLinePointer (y), from.getLinePointer (y), (size_t) (from.width * from.pixelStride));
+
+    juce::Graphics g (image);
+    g.addTransform (juce::AffineTransform::scale ((float) image.getWidth() / (float) source->getWidth(),
+                                                  (float) image.getHeight() / (float) source->getHeight()));
+    paintLights (g);
 }
 
 void Backdrop::draw (juce::Graphics& g, const juce::Component& surface, juce::Rectangle<float> area, float magnify) const
