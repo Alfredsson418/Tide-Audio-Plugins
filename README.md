@@ -10,6 +10,7 @@ Pick a frequency range and only that range is compressed. The rest of the spectr
 - **External or internal sidechain.** A second input bus makes Logic show its Side Chain menu. *Internal* keys from the plug-in's own input.
 - **Sidechain detection filter.** A 24 dB/oct high-pass and low-pass shape what the detector hears (for example, only the kick). *Listen* lets you hear it.
 - **Controls:** threshold, ratio (1–20:1), soft knee, attack, release, makeup, lookahead (0–10 ms), parallel mix, peak/RMS detection, stereo link.
+- **Glass interface:** the live spectrum fills the window, and the controls float over it on frosted glass that refracts the moving spectrum, in the spirit of macOS's Liquid Glass. The plug-in draws the glass itself, so it works in every host and on every macOS version. With *Reduce Transparency* on (System Settings → Accessibility → Display), the panels turn solid.
 - **Display:**
   - Live output spectrum, with the sidechain spectrum overlaid when it matters.
   - The band is shaded with its real slopes, and an amber curve shows how hard the band is being pressed right now.
@@ -32,7 +33,7 @@ The code is in three layers:
 
 - `Source/dsp/`: the complete engine in plain C++, with no JUCE dependency. It can be unit-tested and benchmarked on its own.
 - `Source/`: the JUCE processor, parameters and presets, plus the editor in `Source/ui/`.
-- `shared/tide_style/`: the Tide suite's look-and-feel as a JUCE module (palette, SF Pro type, knobs, segmented switches, power buttons, panels).
+- `shared/tide_style/`: the Tide suite's look-and-feel as a JUCE module (palette, SF Pro type, glass material and panels, knobs, segmented switches, power buttons).
 
 ## Building
 
@@ -56,6 +57,15 @@ Never change the four-character codes (`Tide` / `TdPr`), because Logic stores th
 ### Quick check without Xcode
 
 `scripts/check.sh` runs the DSP tests, then builds AUv2 and Standalone with CMake and Ninja using only the Command Line Tools. This is the check to run before every commit (see [AGENTS.md](AGENTS.md)).
+
+### Looking at the UI without a DAW
+
+```sh
+scripts/snapshot.sh out.png                          # render the editor at Retina scale
+TIDE_REDUCE_TRANSPARENCY=1 scripts/snapshot.sh out.png  # the solid, Reduce Transparency look
+```
+
+This runs the real processor and editor on a short generated arrangement (a kick keying a bass and pad), writes a PNG, and prints the average cost of a UI frame. On an Apple-silicon Mac a full Retina repaint takes about 13 ms.
 
 ### DSP tests without JUCE
 
@@ -95,8 +105,13 @@ target_link_libraries(TideShape PRIVATE tide_style)
 #include <tide_style/tide_style.h>
 tide::LookAndFeel lnf;               // setLookAndFeel (&lnf) in the editor
 tide::Knob knob (param, "Drive");    // or tide::Segmented, tide::PowerButton
-tide::paint::panel (g, area, "Shape");
+
+tide::glass::Backdrop backdrop;      // capture (background) once per frame
+tide::GlassPanel panel (backdrop, "Shape");
+panel.setGlassBounds (area);         // controls go in panel.getContentBounds()
 ```
+
+Put the glass panels in front of the background component and behind the controls. Call `backdrop.capture (background)` each frame, after the background has updated.
 
 The palette is in [shared/tide_style/style/TideColours.h](shared/tide_style/style/TideColours.h). The colours keep the same meaning in every plug-in: sea-glass is the active value, amber is gain reduction, violet is the sidechain/key.
 

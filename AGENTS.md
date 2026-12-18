@@ -35,6 +35,7 @@ scripts/check.sh                  # DSP tests + full JUCE build (AUv2 + Standalo
 JUCE_DIR=/path/to/JUCE scripts/check.sh
 ```
 
+- **UI changes:** look at them before committing. `scripts/snapshot.sh out.png` renders the editor at Retina scale and prints the cost of a UI frame; open the PNG. Check the Reduce Transparency fallback with `TIDE_REDUCE_TRANSPARENCY=1`. Keep a full Retina repaint well under 16 ms: anything redrawn every frame must be cheap, and large gradients or shadows belong in cached images.
 - `scripts/build.sh` (Xcode generator) is the only way to build AUv3.
 - `scripts/validate.sh` installs the AU into `~/Library/Audio/Plug-Ins/Components` and runs `auval`. That changes the user's system, so ask first.
 
