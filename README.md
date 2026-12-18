@@ -82,40 +82,6 @@ scripts/validate.sh
 
 This copies the component to `~/Library/Audio/Plug-Ins/Components`, restarts the AU registrar, and runs `auval -strict -v aufx TdPr Tide`. In Logic, *Plug-in Manager → Reset & Rescan Selection* does the same from the UI.
 
-## Code signing and notarization
-
-To ship outside the Mac App Store you need an Apple Developer account with two certificates in your login keychain: **Developer ID Application** and **Developer ID Installer**.
-
-1. **Store notarization credentials once.** Use an app-specific password from appleid.apple.com, or an App Store Connect API key:
-   ```sh
-   xcrun notarytool store-credentials tide-notary --apple-id you@example.com --team-id TEAMID
-   ```
-2. **Build** with your team set:
-   ```sh
-   DEVELOPMENT_TEAM=TEAMID scripts/build.sh
-   ```
-3. **Sign, package, notarize and staple:**
-   ```sh
-   DEVELOPER_ID_APP="Developer ID Application: Your Name (TEAMID)" \
-   DEVELOPER_ID_INSTALLER="Developer ID Installer: Your Name (TEAMID)" \
-   NOTARY_PROFILE=tide-notary \
-   scripts/sign-and-notarize.sh
-   ```
-   The script:
-   - Re-signs the component, the AUv3 extension and the app (inside-out) with the hardened runtime and a secure timestamp. It keeps the sandbox entitlements the build gave the extension and app.
-   - Builds an installer: the component goes to `/Library/Audio/Plug-Ins/Components` and the app to `/Applications`.
-   - Signs the installer and submits it to Apple's notary service.
-   - Staples the ticket and verifies the result with `spctl` and `pkgutil`.
-
-   The result is `build/dist/Tide Press <version>.pkg`.
-
-To check a signature by hand:
-
-```sh
-codesign --verify --strict --verbose=2 "build/TidePress_artefacts/Release/AU/Tide Press.component"
-codesign -d --entitlements - --xml "build/TidePress_artefacts/Release/Standalone/Tide Press.app/Contents/PlugIns/Tide Press.appex"
-```
-
 ## Using the Tide style in Tide Shape
 
 The style lives in a JUCE module, so the other plug-ins in the suite share it:
