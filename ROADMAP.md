@@ -26,6 +26,6 @@ Pick each accent when work starts, and add it to the identity table in [AGENTS.m
 
 ## Suite work
 
-- **Shared DSP:** Press's crossover is in `shared/tide_dsp/`, used by Press and Pulse, and ready for Gate and Width. Move more there as other plug-ins need it: Press's detector (Gate, Carve and Shape's dynamic bands), Shape's bells and analyser (Carve), Shape's mid/side split (Width, Stage), Echo's delay line (Align, Stage).
+- **Shared DSP:** Press's crossover is in `shared/tide_dsp/`, used by Press and Pulse, and ready for Gate and Width; so are its gain computer and smoothing, ready for Shape's dynamic bands, Gate and Carve. Move more there as other plug-ins need it: Shape's bells and analyser (Carve), Shape's mid/side split (Width, Stage), Echo's delay line (Align, Stage).
 - **CI:** run `scripts/check.sh` on every push with GitHub Actions on a macOS runner.
 - **Releases:** a signed and notarised installer per plug-in, or one for the suite. This needs an Apple Developer ID.

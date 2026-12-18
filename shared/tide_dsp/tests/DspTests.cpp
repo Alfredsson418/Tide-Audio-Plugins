@@ -2,6 +2,7 @@
 //   c++ -std=c++20 -O2 -I shared shared/tide_dsp/tests/DspTests.cpp -o dsp_tests && ./dsp_tests
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#include "tide_dsp/Dynamics.h"
 #include "tide_dsp/Filters.h"
 
 #include <complex>
@@ -123,11 +124,56 @@ static void testModulatedCutoffStaysStable()
     CHECK (std::isfinite (peak) && peak < 4.0f, "a modulated crossover blew up (peak %.2f)", peak);
 }
 
+static void testGainComputer()
+{
+    std::printf ("gain computer curve\n");
+    GainComputer gc;
+    gc.set (-20.0f, 4.0f, 0.0f);
+    CHECK (gc.gainDb (-30.0f) == 0.0f, "below threshold should be 0 dB");
+    CHECK (std::abs (gc.gainDb (-8.0f) - (-9.0f)) < 1e-4f, "12 dB over at 4:1 should be -9 dB, got %f", gc.gainDb (-8.0f));
+    gc.set (-20.0f, 4.0f, 10.0f);
+    CHECK (std::abs (gc.gainDb (-25.0f)) < 1e-6f, "knee lower edge should be 0 dB");
+    CHECK (std::abs (gc.gainDb (-15.0f) - (-3.75f)) < 1e-4f, "knee upper edge should meet the line");
+    float prev = 1.0f;
+    for (float l = -40.0f; l < 0.0f; l += 0.1f)
+    {
+        const float g = gc.gainDb (l);
+        CHECK (g <= prev + 1e-6f, "curve must be monotonic");
+        prev = g;
+    }
+}
+
+static void testGainSmootherTimes()
+{
+    std::printf ("gain smoother times are sample-rate independent\n");
+    // Samples for a step to cover 1 - 1/e of the way, in ms.
+    auto timeMs = [] (GainSmoother& s, float from, float to, double sr)
+    {
+        s.state = from;
+        const float mark = to + (from - to) * 0.36788f;
+        int n = 1;
+        while ((to < from ? s.process (to) > mark : s.process (to) < mark) && n < 10000000)
+            ++n;
+        return n * 1000.0 / sr;
+    };
+    for (double sr : { 44100.0, 96000.0, 192000.0 })
+    {
+        GainSmoother s;
+        s.setTimes (10.0f, 100.0f, sr);
+        const double attack = timeMs (s, 0.0f, -10.0f, sr), release = timeMs (s, -10.0f, 0.0f, sr);
+        std::printf ("  %.1f kHz: attack %.3f ms, release %.2f ms\n", sr / 1000.0, attack, release);
+        CHECK (std::abs (attack - 10.0) < 0.05, "attack should take 10 ms");
+        CHECK (std::abs (release - 100.0) < 0.1, "release should take 100 ms");
+    }
+}
+
 int main()
 {
     testCrossoverSumsToAllpass();
     testMagnitudeHelpers();
     testModulatedCutoffStaysStable();
+    testGainComputer();
+    testGainSmootherTimes();
     std::printf (failures == 0 ? "\nAll shared DSP tests passed.\n" : "\n%d check(s) failed.\n", failures);
     return failures == 0 ? 0 : 1;
 }

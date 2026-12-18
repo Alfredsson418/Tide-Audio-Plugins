@@ -1,5 +1,9 @@
-// Tide Press — dynamics building blocks.
+// Tide suite — shared dynamics building blocks: the gain computer and its smoothing, used by every
+// plug-in that reacts to a level (Press's compressor, Shape's dynamic bands).
 // SPDX-License-Identifier: GPL-3.0-or-later
+//
+// Header-only, allocation-free and independent of JUCE. Include it as "tide_dsp/Dynamics.h", with
+// shared/ on the include path.
 #pragma once
 
 #include <algorithm>

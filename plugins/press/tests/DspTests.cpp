@@ -128,25 +128,6 @@ static void testBandIsolation()
     }
 }
 
-static void testGainComputer()
-{
-    std::printf ("gain computer curve\n");
-    GainComputer gc;
-    gc.set (-20.0f, 4.0f, 0.0f);
-    CHECK (gc.gainDb (-30.0f) == 0.0f, "below threshold should be 0 dB");
-    CHECK (std::abs (gc.gainDb (-8.0f) - (-9.0f)) < 1e-4f, "12 dB over at 4:1 should be -9 dB, got %f", gc.gainDb (-8.0f));
-    gc.set (-20.0f, 4.0f, 10.0f);
-    CHECK (std::abs (gc.gainDb (-25.0f)) < 1e-6f, "knee lower edge should be 0 dB");
-    CHECK (std::abs (gc.gainDb (-15.0f) - (-3.75f)) < 1e-4f, "knee upper edge should meet the line");
-    float prev = 1.0f;
-    for (float l = -40.0f; l < 0.0f; l += 0.1f)
-    {
-        const float g = gc.gainDb (l);
-        CHECK (g <= prev + 1e-6f, "curve must be monotonic");
-        prev = g;
-    }
-}
-
 static void testSampleRateIndependence()
 {
     std::printf ("attack time is sample-rate independent\n");
@@ -326,7 +307,6 @@ int main()
 {
     testCrossoverIsTransparent();
     testBandIsolation();
-    testGainComputer();
     testSampleRateIndependence();
     testLookahead();
     testListenAndStereo();

@@ -17,7 +17,7 @@
 // depend on the parameter values.
 #pragma once
 
-#include "Dynamics.h"
+#include "tide_dsp/Dynamics.h"
 #include "tide_dsp/Filters.h"
 
 #include <array>
