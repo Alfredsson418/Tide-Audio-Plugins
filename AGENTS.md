@@ -1,6 +1,6 @@
 # Tide Press: instructions for coding agents
 
-Tide Press is a band-limited sidechain compressor for Logic Pro (AUv2 + AUv3, macOS, JUCE, C++20). It belongs to the Tide plug-in suite. Read [README.md](README.md) for features, design decisions, building and validation.
+Tide Press is a band-limited sidechain compressor for Logic Pro (AUv2 + AUv3, macOS, JUCE, C++20). It belongs to the Tide plug-in suite. Read [README.md](README.md) for features and building.
 
 ## Layout
 
@@ -61,6 +61,22 @@ JUCE_DIR=/path/to/JUCE scripts/check.sh
 - **Every parameter can be automated.** No hidden state may change the sound.
 - **Original code only.** LSP Plugins inspired the feature set, but no LSP code may be copied. The project is GPL-3.0; JUCE is used under its AGPLv3 option.
 - **No bundled Apple fonts or artwork.** SF Pro is used only when it is installed on the user's machine.
+
+## Other plug-ins in the Tide suite
+
+Use this file as the template for a new Tide plug-in's AGENTS.md; the sections above apply to all of them. On top of that:
+
+- **Stack:** JUCE 9, C++20, CMake, AUv2 + AUv3, macOS 12+, universal binary, GPL-3.0.
+- **Identity:** manufacturer code `Tide`, a unique four-character subtype (Press: `TdPr`), bundle ID `com.tide.<name>`. Fixed once released.
+- **Layout:** the same split as Press: a JUCE-free `Source/dsp/` engine with its own tests, a thin JUCE layer, and the editor in `Source/ui/`. Copy `scripts/` and adapt it.
+- **Shared style:** use `shared/tide_style` as it is; don't fork it. Changes to it must stay generic and keep the other plug-ins building.
+- **Colour:** each plug-in has one accent, set with `TIDE_ACCENT_COLOUR` and `TIDE_ACCENT_SOFT_COLOUR` (Press: northern-lights green). The background is black, amber always means gain reduction, and violet always means the sidechain or key.
+- **Look:**
+  - Lay controls on `tide::GlassPanel`s over a full-window display.
+  - Nothing live moves under the glass. Call `Backdrop::capture` only when the background changes, and `Backdrop::relight` every frame for light that reacts to the audio.
+  - Support Reduce Transparency.
+  - Make the window resizable with a fixed aspect ratio.
+  - Check every UI change with the snapshot tool.
 
 ## Style
 
