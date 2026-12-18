@@ -11,5 +11,6 @@
 #include "tide_style.h"
 
 #include "style/TideFonts.cpp"
+#include "style/TideGlass.cpp"
 #include "style/TideLookAndFeel.cpp"
 #include "style/TideControls.cpp"
