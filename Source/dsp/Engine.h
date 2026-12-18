@@ -11,6 +11,12 @@
 #include <cmath>
 #include <vector>
 
+// Exact float comparisons here are deliberate: they ask "has this changed at all?", not "is it close?".
+#if defined(__clang__)
+ #pragma clang diagnostic push
+ #pragma clang diagnostic ignored "-Wfloat-equal"
+#endif
+
 namespace tide::dsp
 {
 /** Order is the order of the "Channels" choice parameter: never reorder. */
@@ -527,3 +533,7 @@ private:
     std::vector<float> pre, post;
 };
 } // namespace tide::dsp
+
+#if defined(__clang__)
+ #pragma clang diagnostic pop
+#endif
