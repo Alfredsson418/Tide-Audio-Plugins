@@ -379,7 +379,7 @@ TidePressEditor::~TidePressEditor()
     setLookAndFeel (nullptr);
 }
 
-void TidePressEditor::paint (juce::Graphics& g) { g.fillAll (colours::window); }
+void TidePressEditor::paint (juce::Graphics& g) { g.fillAll (juce::Colours::black); }
 
 void TidePressEditor::resized()
 {

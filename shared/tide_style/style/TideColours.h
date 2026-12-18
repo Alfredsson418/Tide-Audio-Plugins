@@ -1,6 +1,15 @@
-// Tide suite palette: dark graphite with a single sea-glass accent.
+// Tide suite palette: dark graphite, shared signal colours, and one accent per plug-in.
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
+
+// Each plug-in sets its own accent at build time (e.g. target_compile_definitions(...
+// TIDE_ACCENT_COLOUR=0xff52e89c TIDE_ACCENT_SOFT_COLOUR=0xff1d7a50)); without it, Tide sea-glass.
+#ifndef TIDE_ACCENT_COLOUR
+ #define TIDE_ACCENT_COLOUR 0xff52c7d8
+#endif
+#ifndef TIDE_ACCENT_SOFT_COLOUR
+ #define TIDE_ACCENT_SOFT_COLOUR 0xff2c7581
+#endif
 
 namespace tide::colours
 {
@@ -22,8 +31,8 @@ inline const juce::Colour textDim     { 0xff9a9ca3 };
 inline const juce::Colour textFaint   { 0xff62656c };
 
 // Signal colours.
-inline const juce::Colour accent      { 0xff52c7d8 }; // Tide sea-glass: active values, band selection
-inline const juce::Colour accentSoft  { 0xff2c7581 };
+inline const juce::Colour accent      { (juce::uint32) TIDE_ACCENT_COLOUR }; // the plug-in's own colour: active values, selection
+inline const juce::Colour accentSoft  { (juce::uint32) TIDE_ACCENT_SOFT_COLOUR };
 inline const juce::Colour reduction   { 0xfff2a83b }; // gain reduction, everywhere in the suite
 inline const juce::Colour sidechain   { 0xffb18cf0 }; // sidechain / key signal
 inline const juce::Colour warning     { 0xffe8664f };

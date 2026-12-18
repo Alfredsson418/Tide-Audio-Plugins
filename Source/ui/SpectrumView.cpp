@@ -163,10 +163,10 @@ juce::String SpectrumView::staticKey() const
 void SpectrumView::paintBackground (juce::Graphics& g)
 {
     const auto b = getLocalBounds().toFloat();
-    g.setGradientFill (juce::ColourGradient (juce::Colour (0xff1c1f27), 0.0f, 0.0f, juce::Colour (0xff0c0d11), 0.0f, b.getBottom(), false));
+    g.setGradientFill (juce::ColourGradient (juce::Colour (0xff08090a), 0.0f, 0.0f, juce::Colours::black, 0.0f, b.getBottom(), false));
     g.fillAll();
 
-    // Ambient light for the glass to pick up: sea-glass around the band, violet low down, a cool lift top right.
+    // Ambient light on black for the glass to pick up: the accent around the band, violet low down and top right.
     auto glow = [&] (juce::Point<float> c, float radius, juce::Colour colour)
     {
         g.setGradientFill (juce::ColourGradient (colour, c.x, c.y, colour.withAlpha (0.0f), c.x + radius, c.y, true));
@@ -175,7 +175,7 @@ void SpectrumView::paintBackground (juce::Graphics& g)
     const float bandCentre = 0.5f * (xForFreq (low.isOn() ? low.hz() : kMinFreq) + xForFreq (high.isOn() ? high.hz() : kMaxFreq));
     glow ({ bandCentre, clear.getCentreY() + clear.getHeight() * 0.25f }, b.getWidth() * 0.42f, colours::accent.withAlpha (0.13f));
     glow ({ b.getWidth() * 0.12f, b.getBottom() }, b.getWidth() * 0.45f, colours::sidechain.withAlpha (0.10f));
-    glow ({ b.getRight(), 0.0f }, b.getWidth() * 0.4f, juce::Colour (0xff6d8cff).withAlpha (0.07f));
+    glow ({ b.getRight(), 0.0f }, b.getWidth() * 0.4f, colours::sidechain.withAlpha (0.06f));
 }
 
 void SpectrumView::paintGrid (juce::Graphics& g)
@@ -222,7 +222,7 @@ void SpectrumView::paintSpectrum (juce::Graphics& g, const std::vector<float>& l
         area.lineTo (plot.getRight(), bottom);
         area.lineTo (plot.getX(), bottom);
         area.closeSubPath();
-        g.setColour (juce::Colour (0xff4fa3d8).withAlpha (0.24f));
+        g.setColour (colours::accent.withMultipliedSaturation (0.5f).withAlpha (0.20f));
         g.fillPath (area);
     }
 

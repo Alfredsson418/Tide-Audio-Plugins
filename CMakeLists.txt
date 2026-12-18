@@ -86,6 +86,11 @@ set(TIDE_PRESS_SOURCES
     Source/ui/SpectrumView.cpp
     Source/ui/Meters.cpp)
 
+# Press's own colour in the Tide suite: northern-lights green (the shared tide_style reads these).
+set(TIDE_PRESS_STYLE_DEFINITIONS
+    TIDE_ACCENT_COLOUR=0xff52e89c
+    TIDE_ACCENT_SOFT_COLOUR=0xff1d7a50)
+
 target_sources(TidePress PRIVATE ${TIDE_PRESS_SOURCES})
 
 target_include_directories(TidePress PRIVATE Source)
@@ -93,7 +98,8 @@ target_include_directories(TidePress PRIVATE Source)
 target_compile_definitions(TidePress PUBLIC
     JUCE_WEB_BROWSER=0
     JUCE_USE_CURL=0
-    JUCE_VST3_CAN_REPLACE_VST2=0)
+    JUCE_VST3_CAN_REPLACE_VST2=0
+    ${TIDE_PRESS_STYLE_DEFINITIONS})
 
 target_link_libraries(TidePress
     PRIVATE
@@ -115,7 +121,8 @@ if(TIDE_BUILD_SNAPSHOT)
         JucePlugin_Name="Tide Press"
         JucePlugin_VersionString="${PROJECT_VERSION}"
         JUCE_WEB_BROWSER=0
-        JUCE_USE_CURL=0)
+        JUCE_USE_CURL=0
+        ${TIDE_PRESS_STYLE_DEFINITIONS})
     target_link_libraries(TidePressSnapshot PRIVATE
         tide_style
         juce::juce_audio_utils
