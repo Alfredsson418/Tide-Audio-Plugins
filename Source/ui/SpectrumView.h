@@ -17,6 +17,10 @@ public:
     void setFrame (const std::vector<float>& outputLevels, const std::vector<float>& sidechainLevels,
                    float gainReductionDb, bool showSidechain);
 
+    /** The part of the view not covered by glass, in local coordinates. Labels and interaction stay
+        inside it; the background, spectrum body and band shading run on underneath the glass. */
+    void setClearArea (juce::Rectangle<float> area);
+
     void paint (juce::Graphics&) override;
     void resized() override;
     void mouseMove (const juce::MouseEvent&) override;
@@ -49,7 +53,10 @@ private:
     Target targetAt (juce::Point<float>) const;
     void toggle (juce::RangedAudioParameter&);
 
+    void drawStaticLayer (juce::Graphics&);
+    void paintBackground (juce::Graphics&);
     void paintGrid (juce::Graphics&);
+    void paintBandShading (juce::Graphics&);
     void paintSpectrum (juce::Graphics&, const std::vector<float>& levels, juce::Colour, bool filled);
     void paintBand (juce::Graphics&);
     void paintSidechainFilters (juce::Graphics&);
@@ -61,7 +68,17 @@ private:
     float gainReduction = 0.0f;
     bool sidechainVisible = false;
 
-    juce::Rectangle<float> plot;
+    juce::Rectangle<float> clear, plot;
+    float levelBottom = 0.0f; // y of kBottomDb: below the clear area, under the glass
+
+    struct StaticLayer
+    {
+        juce::Image image;
+        juce::String key;
+        float scale = 0.0f;
+    };
+    StaticLayer staticLayers[2]; // screen scale and backdrop-capture scale
+    int nextStaticLayer = 0;
     Target hover = Target::none, dragging = Target::none;
     float dragStartLow = 0.0f, dragStartHigh = 0.0f, dragStartX = 0.0f;
 };

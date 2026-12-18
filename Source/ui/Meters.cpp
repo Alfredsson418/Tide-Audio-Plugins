@@ -40,10 +40,9 @@ float GainReductionMeter::yFor (float db, juce::Rectangle<float> bar) const noex
 
 void GainReductionMeter::paint (juce::Graphics& g)
 {
+    // Drawn on a glass panel: no background of its own.
     auto r = getLocalBounds().toFloat();
-    paint::well (g, r, 6.0f);
-
-    auto inner = r.reduced (6.0f);
+    auto inner = r.reduced (2.0f, 4.0f);
     auto readout = inner.removeFromBottom (18.0f);
     inner.removeFromTop (16.0f);
     g.setFont (Fonts::caption (9.5f));
@@ -53,8 +52,7 @@ void GainReductionMeter::paint (juce::Graphics& g)
     auto bar = inner.removeFromLeft (inner.getWidth() * 0.42f).withTrimmedLeft (4.0f);
     auto scale = inner.withTrimmedLeft (5.0f);
 
-    g.setColour (juce::Colours::black.withAlpha (0.5f));
-    g.fillRoundedRectangle (bar, 2.5f);
+    glass::paintCapsule (g, bar, 3.0f, false);
 
     if (level > 0.01f)
     {
@@ -88,7 +86,6 @@ void GainReductionMeter::paint (juce::Graphics& g)
 HistoryView::HistoryView (juce::RangedAudioParameter& t)
     : threshold (t), points ((size_t) (kSeconds * kPointsPerSecond))
 {
-    setOpaque (true);
     setTitle ("Gain reduction history");
 }
 
@@ -114,10 +111,9 @@ void HistoryView::update (float gr, float sc, float dt)
 
 void HistoryView::paint (juce::Graphics& g)
 {
-    g.fillAll (colours::window);
+    // Drawn on a glass panel: no background of its own.
     const auto bounds = getLocalBounds().toFloat();
-    paint::well (g, bounds, 6.0f);
-    const auto area = bounds.reduced (1.0f, 4.0f);
+    const auto area = bounds.reduced (0.0f, 2.0f);
 
     constexpr float grRange = 24.0f, scTop = 0.0f, scBottom = -60.0f;
     auto yGr = [&] (float db) { return area.getY() + area.getHeight() * juce::jlimit (0.0f, 1.0f, db / grRange); };
@@ -157,7 +153,7 @@ void HistoryView::paint (juce::Graphics& g)
 
     // Legend.
     g.setFont (Fonts::get (10.0f, Fonts::Weight::medium));
-    auto legend = bounds.reduced (10.0f, 6.0f).removeFromBottom (13.0f).removeFromLeft (220.0f);
+    auto legend = bounds.withTop (bounds.getBottom() - 13.0f).withWidth (220.0f);
     auto item = [&] (const juce::String& label, juce::Colour c)
     {
         auto r = legend.removeFromLeft (70.0f);

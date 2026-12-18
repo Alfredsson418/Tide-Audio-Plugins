@@ -24,6 +24,12 @@ public:
         : processor (p),
           state (p.state),
           spectrum (state),
+          headerGlass (backdrop, {}, style (18.0f)),
+          historyGlass (backdrop, {}, style (16.0f)),
+          meterGlass (backdrop, {}, style (18.0f)),
+          bandGlass (backdrop, "Band", style (18.0f)),
+          dynamicsGlass (backdrop, "Dynamics", style (18.0f)),
+          sidechainGlass (backdrop, "Side Chain Filter", style (18.0f)),
           history (param (state, ids::threshold)),
           threshold (param (state, ids::threshold), "Threshold"),
           ratio (param (state, ids::ratio), "Ratio"),
@@ -48,11 +54,23 @@ public:
           link (param (state, ids::link), "Stereo Link", colours::sidechain),
           listen (param (state, ids::listen), "Listen", colours::sidechain)
     {
-        for (auto* c : std::initializer_list<juce::Component*> { &spectrum, &history, &meter, &presets,
+        // Z-order: the spectrum at the back, glass over it, controls on the glass.
+        addAndMakeVisible (spectrum);
+        for (auto* glass : { &headerGlass, &historyGlass, &meterGlass, &bandGlass, &dynamicsGlass, &sidechainGlass })
+            addAndMakeVisible (glass);
+
+        const std::initializer_list<juce::Component*> controls { &history, &meter, &presets,
                                                                  &threshold, &ratio, &knee, &makeup, &attack, &release, &lookahead, &mix, &detection,
                                                                  &lowOn, &lowFreq, &lowSlope, &highOn, &highFreq, &highSlope,
-                                                                 &source, &hpfOn, &hpfFreq, &lpfOn, &lpfFreq, &link, &listen })
+                                                                 &source, &hpfOn, &hpfFreq, &lpfOn, &lpfFreq, &link, &listen };
+        for (auto* c : controls)
             addAndMakeVisible (c);
+
+        // The glass under the controls redraws every frame; cache the controls themselves so only
+        // the ones that changed are re-rendered.
+        for (auto* c : controls)
+            if (c != &history && c != &meter)
+                c->setBufferedToImage (true);
 
         makeup.setArcOrigin (0.0f);
         for (auto* k : { &lowFreq, &highFreq, &hpfFreq, &lpfFreq })
@@ -84,6 +102,7 @@ public:
         const bool external = param (state, ids::scSource).getValue() >= 0.5f;
         const bool listening = param (state, ids::listen).getValue() >= 0.5f;
         spectrum.setFrame (out, sc, curveGrDb, external || listening || hpfOn.getToggleState() || lpfOn.getToggleState());
+        backdrop.capture (spectrum); // the glass shows this frame's spectrum, blurred
         meter.update (grDb, dt);
         history.update (grDb, scDb, dt);
 
@@ -98,17 +117,12 @@ public:
         syncPresetMenu();
     }
 
-    void paint (juce::Graphics& g) override
+    void paintOverChildren (juce::Graphics& g) override
     {
-        g.fillAll (colours::window);
-        paint::header (g, header.toFloat());
-        paint::wordmark (g, header.toFloat().withTrimmedLeft (18.0f).withWidth (200.0f).reduced (0.0f, 10.0f), "Press");
+        // Header text sits directly on the header glass.
+        const auto headerArea = headerGlass.getGlassBoundsInParent().toFloat();
+        paint::wordmark (g, headerArea.withTrimmedLeft (22.0f).withWidth (200.0f).reduced (0.0f, 9.0f), "Press");
 
-        paint::panel (g, bandPanel, "Band");
-        paint::panel (g, dynamicsPanel, "Dynamics");
-        paint::panel (g, sidechainPanel, "Side Chain Filter");
-
-        // Side-chain status next to the source switch.
         g.setFont (Fonts::caption (9.5f));
         g.setColour (colours::textDim);
         g.drawText ("SIDE CHAIN", sourceCaption, juce::Justification::centredRight, false);
@@ -124,6 +138,8 @@ public:
             }
             return { colours::accentSoft, "Self-keyed" };
         }();
+        g.setColour (ledColour.withAlpha (0.35f));
+        g.fillEllipse (led.expanded (2.5f));
         g.setColour (ledColour);
         g.fillEllipse (led);
         g.setColour (colours::textDim);
@@ -133,54 +149,51 @@ public:
 
     void resized() override
     {
-        auto r = getLocalBounds();
-        header = r.removeFromTop (46);
+        // Full-bleed spectrum; glass floats over it with a 10 px gutter.
+        spectrum.setBounds (getLocalBounds());
+
+        headerGlass.setGlassBounds ({ 10, 10, 980, 44 });
         {
-            auto h = header.reduced (12, 9);
+            auto h = headerGlass.getGlassBoundsInParent().reduced (14, 8);
             presets.setBounds (h.withSizeKeepingCentre (250, 28));
             source.setBounds (h.removeFromRight (176).withSizeKeepingCentre (176, 26));
             sourceCaption = h.removeFromRight (82).toFloat().withTrimmedRight (10.0f);
             statusArea = juce::Rectangle<float> ((float) presets.getRight() + 24.0f, (float) h.getY(), sourceCaption.getX() - (float) presets.getRight() - 24.0f, (float) h.getHeight());
         }
 
-        r.reduce (12, 0);
-        r.removeFromTop (10);
-        auto display = r.removeFromTop (282);
-        meter.setBounds (display.removeFromRight (56));
-        display.removeFromRight (8);
-        spectrum.setBounds (display);
+        // What is left between the header and the lower glass is the clear view of the spectrum.
+        spectrum.setClearArea ({ 0.0f, 56.0f, 1000.0f, 290.0f });
 
-        r.removeFromTop (8);
-        history.setBounds (r.removeFromTop (64));
-        r.removeFromTop (8);
+        historyGlass.setGlassBounds ({ 10, 352, 912, 64 });
+        history.setBounds (historyGlass.getGlassBoundsInParent().reduced (14, 8));
+        meterGlass.setGlassBounds ({ 930, 352, 60, 278 });
+        meter.setBounds (meterGlass.getGlassBoundsInParent().reduced (6, 10));
 
-        auto panels = r.removeFromTop (212);
-        bandPanel = panels.removeFromLeft (288).toFloat();
-        panels.removeFromLeft (8);
-        sidechainPanel = panels.removeFromRight (288).toFloat();
-        panels.removeFromRight (8);
-        dynamicsPanel = panels.toFloat();
-
-        layoutBand (contentOf (bandPanel));
-        layoutDynamics (contentOf (dynamicsPanel));
-        layoutSidechain (contentOf (sidechainPanel));
+        bandGlass.setGlassBounds ({ 10, 424, 270, 206 });
+        dynamicsGlass.setGlassBounds ({ 288, 424, 356, 206 });
+        sidechainGlass.setGlassBounds ({ 652, 424, 270, 206 });
+        layoutBand (bandGlass.getContentBounds());
+        layoutDynamics (dynamicsGlass.getContentBounds());
+        layoutSidechain (sidechainGlass.getContentBounds());
     }
 
 private:
     enum class Status { internal, keyOk, keySilent, noBus };
 
-    /** Same insets as paint::panel(): 10/8 px padding and a 16 px caption row. */
-    static juce::Rectangle<int> contentOf (juce::Rectangle<float> panel) { return panel.reduced (10.0f, 8.0f).withTrimmedTop (16.0f).toNearestInt(); }
-    static juce::Rectangle<int> captionRowOf (juce::Rectangle<float> panel) { return panel.reduced (10.0f, 8.0f).withHeight (16.0f).toNearestInt(); }
+    static glass::SurfaceStyle style (float cornerRadius)
+    {
+        glass::SurfaceStyle s;
+        s.cornerRadius = cornerRadius;
+        return s;
+    }
 
     void layoutBand (juce::Rectangle<int> area)
     {
         auto column = [] (juce::Rectangle<int> col, tide::PowerButton& on, tide::Knob& knob, tide::Segmented& slope)
         {
             on.setBounds (col.removeFromTop (22).reduced (6, 0));
-            slope.setBounds (col.removeFromBottom (22).reduced (6, 0));
-            col.reduce (0, 4);
-            knob.setBounds (col);
+            slope.setBounds (col.removeFromBottom (24).reduced (8, 0));
+            knob.setBounds (col.reduced (0, 4));
         };
         const int w = area.getWidth() / 2;
         column (area.removeFromLeft (w), lowOn, lowFreq, lowSlope);
@@ -189,8 +202,10 @@ private:
 
     void layoutDynamics (juce::Rectangle<int> area)
     {
-        detection.setBounds (captionRowOf (dynamicsPanel).removeFromRight (104).withTrimmedTop (-2).withHeight (18));
-        auto top = area.removeFromTop (area.getHeight() / 2);
+        detection.setBounds (dynamicsGlass.getCaptionBounds().removeFromRight (108).withSizeKeepingCentre (108, 22));
+        constexpr int rowGap = 10;
+        auto top = area.removeFromTop ((area.getHeight() - rowGap) / 2);
+        area.removeFromTop (rowGap);
         auto row = [] (juce::Rectangle<int> rowArea, std::initializer_list<tide::Knob*> knobs)
         {
             const int w = rowArea.getWidth() / (int) knobs.size();
@@ -203,20 +218,24 @@ private:
 
     void layoutSidechain (juce::Rectangle<int> area)
     {
-        listen.setBounds (captionRowOf (sidechainPanel).removeFromRight (74).withTrimmedTop (-3).withHeight (20));
+        listen.setBounds (sidechainGlass.getCaptionBounds().removeFromRight (74).withSizeKeepingCentre (74, 20));
         const int w = area.getWidth() / 3;
         auto hpf = area.removeFromLeft (w), lpf = area.removeFromLeft (w), lnk = area;
-        hpfOn.setBounds (hpf.removeFromTop (22).reduced (4, 0));
-        lpfOn.setBounds (lpf.removeFromTop (22).reduced (4, 0));
+        hpfOn.setBounds (hpf.removeFromTop (22).reduced (2, 0));
+        lpfOn.setBounds (lpf.removeFromTop (22).reduced (2, 0));
         hpfFreq.setBounds (hpf.reduced (0, 4));
         lpfFreq.setBounds (lpf.reduced (0, 4));
-        link.setBounds (lnk.withTrimmedTop (4).reduced (0, 4));
+        // Line the Link dial up with the filter dials: their 22 px switch row vs. its 15 px caption.
+        link.setBounds (lnk.withTrimmedTop (22 - 15).reduced (0, 4));
     }
 
     TidePressProcessor& processor;
     juce::AudioProcessorValueTreeState& state;
 
+    glass::Backdrop backdrop; // before the panels, which hold a reference to it
     SpectrumView spectrum;
+    tide::GlassPanel headerGlass, historyGlass, meterGlass, bandGlass, dynamicsGlass, sidechainGlass;
+
     HistoryView history;
     GainReductionMeter meter;
     juce::ComboBox presets;
@@ -237,8 +256,7 @@ private:
     tide::Knob link;
     tide::PowerButton listen;
 
-    juce::Rectangle<int> header;
-    juce::Rectangle<float> bandPanel, dynamicsPanel, sidechainPanel, sourceCaption, statusArea;
+    juce::Rectangle<float> sourceCaption, statusArea;
     Status keyStatus = Status::internal;
 };
 
