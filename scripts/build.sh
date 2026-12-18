@@ -1,23 +1,31 @@
 #!/usr/bin/env bash
-# Configure and build Tide Press (AUv2 + AUv3 + Standalone) with Xcode, then run the DSP tests.
-#   scripts/build.sh                      # Release
+# Configure and build Tide plug-ins (AUv2 + AUv3 + Standalone) with Xcode, then run the DSP tests.
+#   scripts/build.sh                      # every plug-in, Release
+#   scripts/build.sh shape                # only the ones named
 #   CONFIG=Debug scripts/build.sh
 #   JUCE_DIR=~/src/JUCE scripts/build.sh  # use a local JUCE checkout instead of downloading
 set -euo pipefail
+source "$(dirname "$0")/lib.sh"
 
-cd "$(dirname "$0")/.."
 BUILD_DIR="${BUILD_DIR:-build}"
 CONFIG="${CONFIG:-Release}"
+plugins=("$@")
+[[ ${#plugins[@]} -gt 0 ]] || plugins=($(all_plugins))
+for plugin in "${plugins[@]}"; do require_plugin "$plugin"; done
 
-args=(-G Xcode -B "$BUILD_DIR")
+selected="$(IFS=';'; echo "${plugins[*]}")"
+args=(-G Xcode -B "$BUILD_DIR" "-DTIDE_PLUGINS=$selected")
 [[ -n "${JUCE_DIR:-}" ]] && args+=(-DTIDE_JUCE_DIR="$JUCE_DIR")
 
 cmake "${args[@]}"
 cmake --build "$BUILD_DIR" --config "$CONFIG" --parallel
 ctest --test-dir "$BUILD_DIR" -C "$CONFIG" --output-on-failure
 
-ART="$BUILD_DIR/TidePress_artefacts/$CONFIG"
 echo
 echo "Built:"
-echo "  AUv2:       $ART/AU/Tide Press.component"
-echo "  AUv3 + app: $ART/Standalone/Tide Press.app (extension in Contents/PlugIns)"
+for plugin in "${plugins[@]}"; do
+    art="$BUILD_DIR/plugins/$plugin/$(plugin_target "$plugin")_artefacts/$CONFIG"
+    product="$(plugin_product "$plugin")"
+    echo "  AUv2:       $art/AU/$product.component"
+    echo "  AUv3 + app: $art/Standalone/$product.app (extension in Contents/PlugIns)"
+done

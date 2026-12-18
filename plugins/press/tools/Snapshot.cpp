@@ -1,6 +1,6 @@
 // Renders the Tide Press editor to a PNG while it processes simulated audio, and times UI frames.
 // Lets you (and coding agents) review UI changes without a DAW:
-//   scripts/snapshot.sh [out.png] [scale] [seconds to time]
+//   scripts/snapshot.sh press [out.png] [scale] [seconds to time]
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "PluginEditor.h"

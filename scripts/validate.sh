@@ -1,18 +1,22 @@
 #!/usr/bin/env bash
-# Install the built AUv2 for the current user and run Apple's validator on it.
+# Install a plug-in's built AUv2 for the current user and run Apple's validator on it.
 # Note: this writes to ~/Library/Audio/Plug-Ins/Components and restarts the AU registrar.
+#   scripts/validate.sh <plugin>
 set -euo pipefail
+source "$(dirname "$0")/lib.sh"
 
-cd "$(dirname "$0")/.."
+plugin="${1:-}"
+require_plugin "$plugin"
 BUILD_DIR="${BUILD_DIR:-build}"
 CONFIG="${CONFIG:-Release}"
-COMPONENT="$BUILD_DIR/TidePress_artefacts/$CONFIG/AU/Tide Press.component"
+product="$(plugin_product "$plugin")"
+COMPONENT="$BUILD_DIR/plugins/$plugin/$(plugin_target "$plugin")_artefacts/$CONFIG/AU/$product.component"
 DEST="$HOME/Library/Audio/Plug-Ins/Components"
 
-[[ -d "$COMPONENT" ]] || { echo "Not found: $COMPONENT (run scripts/build.sh first)"; exit 1; }
+[[ -d "$COMPONENT" ]] || { echo "Not found: $COMPONENT (run scripts/build.sh $plugin first)"; exit 1; }
 
 mkdir -p "$DEST"
-rm -rf "$DEST/Tide Press.component"
+rm -rf "$DEST/$product.component"
 cp -R "$COMPONENT" "$DEST/"
 
 # Make the system rescan components.
@@ -20,4 +24,4 @@ killall -9 AudioComponentRegistrar 2>/dev/null || true
 sleep 1
 
 # Type / subtype / manufacturer must match AU_MAIN_TYPE, PLUGIN_CODE and PLUGIN_MANUFACTURER_CODE.
-auval -strict -v aufx TdPr Tide
+auval -strict -v aufx "$(plugin_code "$plugin")" Tide
