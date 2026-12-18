@@ -9,7 +9,7 @@ TideShapeProcessor::TideShapeProcessor()
     : juce::AudioProcessor (BusesProperties()
                                 .withInput ("Input", juce::AudioChannelSet::stereo(), true)
                                 .withOutput ("Output", juce::AudioChannelSet::stereo(), true)
-                                .withInput ("Side Chain", juce::AudioChannelSet::stereo(), false)),
+                                .withInput ("Sidechain", juce::AudioChannelSet::stereo(), true)),
       state (*this, nullptr, "TideShape", createParameterLayout()),
       params (state)
 {

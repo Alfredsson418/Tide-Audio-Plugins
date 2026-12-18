@@ -270,8 +270,9 @@ private:
             auto plain = [&] (ids::Field f) { auto& p = param (state, ids::band (b, f)); return p.convertFrom0to1 (p.getValue()); };
             if (plain (ids::Field::on) >= 0.5f && plain (ids::Field::dynamic) >= 0.5f && juce::roundToInt (plain (ids::Field::key)) == 1
                 && dsp::typeUsesGain ((dsp::FilterType) juce::roundToInt (plain (ids::Field::type))) && mode != dsp::PhaseMode::linear)
-                return processor.ui.sideChainActive.load() ? "Keyed by the side chain"
-                                                           : "No side chain: choose one in the plug-in header";
+                // Logic sends silence until a source is chosen, so this can't tell whether one is.
+                return processor.ui.sideChainActive.load() ? "Keyed by the side chain: pick its source in the plug-in header"
+                                                           : "No side-chain input: the band listens to silence";
         }
         return {};
     }
