@@ -2,13 +2,21 @@
 
 A suite of audio plug-ins for Logic Pro (AUv2 + AUv3, macOS). They share one look: controls on frosted glass, lit from behind by whatever the plug-in is doing (the compressor glows with its gain reduction, the EQ with each band's energy), and each plug-in has its own accent colour.
 
-| Plug-in | What it does |
-|---|---|
-| [Tide Press](plugins/press/README.md) | Band-limited sidechain compressor: only the range you pick is compressed |
-| [Tide Shape](plugins/shape/README.md) | Eight-band parametric filter and EQ, minimum, matched or linear phase |
-
-![Tide Press](plugins/press/docs/screenshot.png)
-![Tide Shape](plugins/shape/docs/screenshot.png)
+<!-- Two plug-ins per row: add a new <td> to the last row, or start a new <tr> when it is full. -->
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="plugins/press/README.md"><img src="plugins/press/docs/screenshot.png" alt="Tide Press" width="100%"></a>
+      <h3><a href="plugins/press/README.md">Tide Press</a></h3>
+      Band-limited sidechain compressor: only the range you pick is compressed.
+    </td>
+    <td width="50%" valign="top">
+      <a href="plugins/shape/README.md"><img src="plugins/shape/docs/screenshot.png" alt="Tide Shape" width="100%"></a>
+      <h3><a href="plugins/shape/README.md">Tide Shape</a></h3>
+      Eight-band parametric filter and EQ, minimum, matched or linear phase.
+    </td>
+  </tr>
+</table>
 
 ## Building
 
