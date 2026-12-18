@@ -248,6 +248,9 @@ TidePressEditor::TidePressEditor (TidePressProcessor& p)
       pressProcessor (p),
       vblank (this, [this] { advanceFrame (juce::Time::getMillisecondCounterHiRes() * 0.001); })
 {
+    // Read the saved size first: applying the resize limits below calls resized(), which stores the width.
+    const int savedWidth = (int) pressProcessor.state.state.getProperty (uiWidthProperty, kBaseWidth);
+
     setLookAndFeel (&lookAndFeel);
     content = std::make_unique<Content> (p);
     addAndMakeVisible (*content);
@@ -258,7 +261,7 @@ TidePressEditor::TidePressEditor (TidePressProcessor& p)
     if (auto* constrainer = getConstrainer())
         constrainer->setFixedAspectRatio (aspect);
 
-    const int width = juce::jlimit (kBaseWidth * 3 / 4, kBaseWidth * 2, (int) pressProcessor.state.state.getProperty (uiWidthProperty, kBaseWidth));
+    const int width = juce::jlimit (kBaseWidth * 3 / 4, kBaseWidth * 2, savedWidth);
     setSize (width, juce::roundToInt (width / aspect));
 
     pressProcessor.ui.enabled = true;
