@@ -16,6 +16,13 @@ A suite of audio plug-ins for Logic Pro (AUv2 + AUv3, macOS). They share one loo
       Eight-band parametric filter and EQ, minimum, matched or linear phase.
     </td>
   </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="plugins/echo/README.md"><img src="plugins/echo/docs/screenshot.png" alt="Tide Echo" width="100%"></a>
+      <h3><a href="plugins/echo/README.md">Tide Echo</a></h3>
+      Stereo and ping-pong delay whose repeats duck under the dry signal or a side chain.
+    </td>
+  </tr>
 </table>
 
 ## Building

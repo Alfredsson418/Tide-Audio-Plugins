@@ -77,6 +77,7 @@ JUCE_DIR=/path/to/JUCE scripts/check.sh
   |---|---|---|---|
   | Tide Press | `plugins/press` | `TdPr` | northern-lights green |
   | Tide Shape | `plugins/shape` | `TdSh` | coral pink |
+  | Tide Echo | `plugins/echo` | `TdEc` | ice blue |
 
 - **Shared style:** use `shared/tide_style` as it is; don't fork it or copy it into a plug-in. Changes to it must stay generic and keep every plug-in building and looking right.
 - **Colour:** each plug-in has one accent, set with `TIDE_ACCENT_COLOUR` and `TIDE_ACCENT_SOFT_COLOUR` in its `CMakeLists.txt`. The background is black, amber always means gain reduction, and violet always means the sidechain or key.
