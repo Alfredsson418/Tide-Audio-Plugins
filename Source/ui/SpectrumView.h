@@ -1,0 +1,68 @@
+// Live spectrum with the compressed band shaded; drag the edges to set it, drag inside to move it.
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+
+#include <juce_audio_processors/juce_audio_processors.h>
+#include <tide_style/tide_style.h>
+
+namespace tide::press
+{
+class SpectrumView : public juce::Component,
+                     public juce::SettableTooltipClient
+{
+public:
+    explicit SpectrumView (juce::AudioProcessorValueTreeState& state);
+
+    /** Called once per frame with the analyser curves (dB at SpectrumAnalyser points) and the current gain reduction. */
+    void setFrame (const std::vector<float>& outputLevels, const std::vector<float>& sidechainLevels,
+                   float gainReductionDb, bool showSidechain);
+
+    void paint (juce::Graphics&) override;
+    void resized() override;
+    void mouseMove (const juce::MouseEvent&) override;
+    void mouseExit (const juce::MouseEvent&) override;
+    void mouseDown (const juce::MouseEvent&) override;
+    void mouseDrag (const juce::MouseEvent&) override;
+    void mouseUp (const juce::MouseEvent&) override;
+    void mouseDoubleClick (const juce::MouseEvent&) override;
+
+private:
+    enum class Target { none, low, high, band };
+
+    struct Edge
+    {
+        juce::RangedAudioParameter& on;
+        juce::RangedAudioParameter& freq;
+        juce::RangedAudioParameter& slope;
+        juce::ParameterAttachment freqAttachment;
+
+        Edge (juce::AudioProcessorValueTreeState&, const char* onId, const char* freqId, const char* slopeId);
+        bool isOn() const { return on.getValue() >= 0.5f; }
+        float hz() const { return freq.convertFrom0to1 (freq.getValue()); }
+        int slopeIndex() const { return juce::roundToInt (slope.convertFrom0to1 (slope.getValue())); }
+    };
+
+    float xForFreq (float hz) const noexcept;
+    float freqForX (float x) const noexcept;
+    float yForLevel (float db) const noexcept;
+    float bandWeight (float hz) const noexcept; // 0..1: how much of the signal at hz is in the band
+    Target hitTest (juce::Point<float>) const;
+    void toggle (juce::RangedAudioParameter&);
+
+    void paintGrid (juce::Graphics&);
+    void paintSpectrum (juce::Graphics&, const std::vector<float>& levels, juce::Colour, bool filled);
+    void paintBand (juce::Graphics&);
+    void paintSidechainFilters (juce::Graphics&);
+
+    Edge low, high;
+    juce::RangedAudioParameter &makeup, &mix, &scHpfOn, &scHpfFreq, &scLpfOn, &scLpfFreq;
+
+    std::vector<float> output, sidechain;
+    float gainReduction = 0.0f;
+    bool sidechainVisible = false;
+
+    juce::Rectangle<float> plot;
+    Target hover = Target::none, dragging = Target::none;
+    float dragStartLow = 0.0f, dragStartHigh = 0.0f, dragStartX = 0.0f;
+};
+} // namespace tide::press
