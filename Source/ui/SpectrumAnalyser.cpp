@@ -18,6 +18,8 @@ void SpectrumAnalyser::update (AnalyzerFifo& fifo, double sampleRate, float dt)
     int received = 0;
     for (int n; (n = fifo.pull (scratch.data(), (int) scratch.size())) > 0;)
     {
+        if (onSamples)
+            onSamples (scratch.data(), n);
         for (int i = 0; i < n; ++i)
         {
             ring[(size_t) writePos] = scratch[(size_t) i];

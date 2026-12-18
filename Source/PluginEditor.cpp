@@ -112,8 +112,10 @@ public:
 
     EqDisplay::Analyzer analyzerSetting() const { return (EqDisplay::Analyzer) juce::jlimit (0, 2, (int) analyzerMode.value.getValue()); }
 
-    void frame (const std::vector<float>& pre, const std::vector<float>& post, double sampleRate, float dt)
+    void frame (const std::vector<float>& pre, const std::vector<float>& post, double sampleRate, float dt,
+                BandEnergy<dsp::kNumBands>& energy)
     {
+        updateEnergy (energy, sampleRate, dt);
         display.setFrame (pre, post, sampleRate, analyzerSetting());
         // Nothing live moves under the glass, so the blurred backdrop only needs taking again
         // when the background behind it changes.
@@ -128,7 +130,7 @@ public:
         for (int b = 0; b < dsp::kNumBands; ++b)
             columns[(size_t) b]->update (channelMode, b == display.getSelectedBand());
 
-        updateLights (post, dt);
+        updateLights();
         syncPresetMenu();
     }
 
@@ -190,45 +192,48 @@ private:
     // blurred backdrop, so it costs a few gradients, not a recapture.
     struct Light
     {
-        float value = 0.0f;
-        void follow (float target, float dt)
+        float value = 0.0f, average = 0.0f;
+
+        /** `level` is 0..1. Hits stand out from the steady level: a sustained pad gives a soft glow,
+            a kick or a snare a flash. Instant attack, a quick fade, so it pulses with the beat. */
+        void follow (float level, float dt)
         {
-            const float tau = target > value ? 0.03f : 0.40f; // catch the hit, fade like a breath
-            value += (target - value) * (1.0f - std::exp (-dt / tau));
+            average += (level - average) * (1.0f - std::exp (-dt / 0.6f));
+            const float target = juce::jlimit (0.0f, 1.0f, 0.35f * level + 2.2f * juce::jmax (0.0f, level - average));
+            value = target > value ? target : value + (target - value) * (1.0f - std::exp (-dt / 0.18f));
         }
     };
 
-    static float levelAround (const std::vector<float>& levels, float hz)
+    static float levelOf (float peak, float floorDb, float topDb)
     {
-        float sum = 0.0f;
-        int count = 0;
-        for (int i = 0; i < (int) levels.size(); ++i)
-            if (const float f = SpectrumAnalyser::frequencyAt (i); f > hz / 1.5f && f < hz * 1.5f)
-            {
-                sum += levels[(size_t) i];
-                ++count;
-            }
-        return count > 0 ? sum / (float) count : -120.0f;
+        const float db = juce::Decibels::gainToDecibels (peak, -120.0f);
+        return juce::jmap (juce::jlimit (floorDb, topDb, db), floorDb, topDb, 0.0f, 1.0f);
     }
 
-    void updateLights (const std::vector<float>& post, float dt)
+    void updateEnergy (BandEnergy<dsp::kNumBands>& energy, double sampleRate, float dt)
     {
         using F = ids::Field;
-        float overall = -120.0f;
-        for (float l : post)
-            overall = juce::jmax (overall, l);
-        outputLight.follow (juce::jmap (juce::jlimit (-60.0f, -12.0f, overall), -60.0f, -12.0f, 0.0f, 1.0f), dt);
-
         for (int b = 0; b < dsp::kNumBands; ++b)
         {
             auto& on = *state.getParameter (ids::band (b, F::on));
+            auto& type = *state.getParameter (ids::band (b, F::type));
             auto& freq = *state.getParameter (ids::band (b, F::freq));
-            const float level = on.getValue() >= 0.5f ? levelAround (post, freq.convertFrom0to1 (freq.getValue())) : -120.0f;
-            bandLights[(size_t) b].follow (juce::jmap (juce::jlimit (-72.0f, -24.0f, level), -72.0f, -24.0f, 0.0f, 1.0f), dt);
+            energy.setBand (b, (dsp::FilterType) juce::roundToInt (type.convertFrom0to1 (type.getValue())),
+                            freq.convertFrom0to1 (freq.getValue()), sampleRate);
+            const float peak = energy.takePeak (b);
+            bandLights[(size_t) b].follow (on.getValue() >= 0.5f ? levelOf (peak, -54.0f, -12.0f) : 0.0f, dt);
             energies[(size_t) b] = bandLights[(size_t) b].value;
         }
+        outputLight.follow (levelOf (energy.takeFullPeak(), -48.0f, -6.0f), dt);
+
         // The display's own pulse works with solid panels too.
         display.setBandEnergy (energies);
+        display.setOutputEnergy (outputLight.value);
+    }
+
+    void updateLights()
+    {
+        using F = ids::Field;
 
         if (glass::prefersReducedTransparency())
             return; // solid panels: no light shows through them
@@ -250,15 +255,15 @@ private:
             {
                 const float energy = bandLights[(size_t) b].value;
                 const auto col = columns[(size_t) b]->getBounds().toFloat();
-                light ({ col.getCentreX(), col.getBottom() + 10.0f }, 120.0f, bandColour (b), 0.42f * energy);
+                light ({ col.getCentreX(), col.getBottom() - 10.0f }, 150.0f, bandColour (b), 0.75f * energy);
 
                 // Rising from the band's place on the display into the header.
                 auto& freq = *state.getParameter (ids::band (b, F::freq));
                 const float x = juce::jlimit (header.getX() + 20.0f, header.getRight() - 20.0f,
                                               (float) display.getX() + display.xForFreq (freq.convertFrom0to1 (freq.getValue())));
-                light ({ x, header.getBottom() + 6.0f }, 95.0f, bandColour (b), 0.38f * energy);
+                light ({ x, header.getBottom() + 4.0f }, 110.0f, bandColour (b), 0.70f * energy);
             }
-            light ({ out.getCentreX(), out.getBottom() }, 140.0f, colours::accent, 0.45f * outputLight.value);
+            light ({ out.getCentreX(), out.getBottom() - 20.0f }, 150.0f, colours::accent, 0.70f * outputLight.value);
         });
 
         for (auto* glass : { &headerGlass, &stripGlass, &outputGlass })
@@ -292,6 +297,7 @@ TideShapeEditor::TideShapeEditor (TideShapeProcessor& p)
       shapeProcessor (p),
       vblank (this, [this] { advanceFrame (juce::Time::getMillisecondCounterHiRes() * 0.001); })
 {
+    postAnalyser.onSamples = [this] (const float* samples, int n) { bandEnergy.process (samples, n); };
     // Read the saved size first: applying the resize limits below calls resized(), which stores the width.
     const int savedWidth = (int) shapeProcessor.state.state.getProperty (uiWidthProperty, kBaseWidth);
 
@@ -345,6 +351,6 @@ void TideShapeEditor::advanceFrame (double now)
     const double sr = shapeProcessor.ui.sampleRate.load();
     preAnalyser.update (shapeProcessor.ui.pre, sr, dt);
     postAnalyser.update (shapeProcessor.ui.post, sr, dt);
-    content->frame (preAnalyser.getLevels(), postAnalyser.getLevels(), sr, dt);
+    content->frame (preAnalyser.getLevels(), postAnalyser.getLevels(), sr, dt, bandEnergy);
 }
 } // namespace tide::shape

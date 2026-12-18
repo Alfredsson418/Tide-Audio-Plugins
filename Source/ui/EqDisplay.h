@@ -25,6 +25,9 @@ public:
         curve fills pulse with the music. Set once per frame; used at the next paint. */
     void setBandEnergy (const std::array<float, dsp::kNumBands>& energy) { bandEnergy = energy; }
 
+    /** Output level, 0..1: the summed curve glows with it. */
+    void setOutputEnergy (float energy) { outputEnergy = energy; }
+
     /** The part of the view not covered by glass, in local coordinates. Everything live stays inside it. */
     void setClearArea (juce::Rectangle<float> area);
 
@@ -114,6 +117,7 @@ private:
     int nextStaticLayer = 0;
 
     std::array<float, dsp::kNumBands> bandEnergy {};
+    float outputEnergy = 0.0f;
     int hover = -1, dragging = -1, selected = -1;
     bool dragTurnedOn = false;
     juce::Point<float> dragOffset, dragAnchor, dragAnchorNode;

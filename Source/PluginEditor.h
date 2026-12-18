@@ -2,6 +2,7 @@
 #pragma once
 
 #include "PluginProcessor.h"
+#include "ui/BandEnergy.h"
 #include "ui/SpectrumAnalyser.h"
 
 #include <tide_style/tide_style.h>
@@ -36,6 +37,7 @@ private:
     std::unique_ptr<Content> content;
     juce::TooltipWindow tooltips { this, 700 };
     SpectrumAnalyser preAnalyser, postAnalyser;
+    BandEnergy<dsp::kNumBands> bandEnergy; // fed by postAnalyser's samples
     double lastFrameTime = 0.0;
     juce::VBlankAttachment vblank;
 
