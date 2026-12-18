@@ -58,11 +58,15 @@ void Knob::updateValueText()
 
 void Knob::resized()
 {
-    auto r = getLocalBounds();
-    if (showCaption)
-        r.removeFromTop (15);
-    value.setBounds (r.removeFromBottom (16));
-    slider.setBounds (r.reduced (0, 1));
+    // Caption, dial and value as one block, centred, so the dial size is the same everywhere.
+    const auto r = getLocalBounds();
+    const int captionH = showCaption ? 15 : 0, valueH = 16;
+    const int dial = juce::jmax (8, juce::jmin (r.getWidth(), r.getHeight() - captionH - valueH - 2, kMaxDialSize));
+    auto block = r.withSizeKeepingCentre (r.getWidth(), captionH + dial + valueH + 2);
+    captionArea = block.removeFromTop (captionH);
+    slider.setBounds (block.removeFromTop (dial).withSizeKeepingCentre (dial, dial));
+    block.removeFromTop (2);
+    value.setBounds (block);
 }
 
 void Knob::paint (juce::Graphics& g)
@@ -71,7 +75,7 @@ void Knob::paint (juce::Graphics& g)
         return;
     g.setColour (colours::textDim);
     g.setFont (Fonts::get (11.5f, Fonts::Weight::medium));
-    g.drawText (caption, getLocalBounds().removeFromTop (15), juce::Justification::centred, false);
+    g.drawText (caption, captionArea, juce::Justification::centred, false);
 }
 
 //==============================================================================
@@ -90,10 +94,7 @@ void PowerButton::paintButton (juce::Graphics& g, bool isHighlighted, bool)
     const float d = juce::jmin (14.0f, r.getHeight() - 2.0f);
     const auto dot = juce::Rectangle<float> (d, d).withCentre ({ r.getX() + d * 0.5f + 1.0f, r.getCentreY() });
 
-    g.setGradientFill (juce::ColourGradient (controlHi.brighter (isHighlighted ? 0.1f : 0.0f), 0.0f, dot.getY(), panelBottom, 0.0f, dot.getBottom(), false));
-    g.fillEllipse (dot);
-    g.setColour (juce::Colours::black.withAlpha (0.5f));
-    g.drawEllipse (dot, 1.0f);
+    glass::paintBead (g, dot, isHighlighted);
 
     // Power glyph: open ring with a vertical stroke, lit in the accent colour when on.
     const auto glyph = dot.reduced (d * 0.26f);
@@ -164,11 +165,8 @@ void Segmented::paint (juce::Graphics& g)
 {
     using namespace colours;
     const auto r = getLocalBounds().toFloat().reduced (0.5f);
-    const float radius = juce::jmin (6.0f, r.getHeight() * 0.3f);
-    g.setColour (colours::well);
-    g.fillRoundedRectangle (r, radius);
-    g.setColour (juce::Colours::black.withAlpha (0.6f));
-    g.drawRoundedRectangle (r, radius, 1.0f);
+    const float radius = r.getHeight() * 0.5f; // capsule, as in macOS's segmented controls
+    glass::paintCapsule (g, r, radius, false);
 
     const float w = r.getWidth() / (float) juce::jmax (1, labels.size());
     g.setFont (Fonts::get (juce::jmin (12.0f, r.getHeight() * 0.52f), Fonts::Weight::medium));
@@ -177,15 +175,12 @@ void Segmented::paint (juce::Graphics& g)
         const auto seg = juce::Rectangle<float> (r.getX() + w * (float) i, r.getY(), w, r.getHeight());
         if (i == selected)
         {
-            const auto knob = seg.reduced (2.0f);
-            g.setGradientFill (juce::ColourGradient (controlHi, 0.0f, knob.getY(), control, 0.0f, knob.getBottom(), false));
-            g.fillRoundedRectangle (knob, radius - 1.5f);
-            g.setColour (juce::Colours::white.withAlpha (0.12f));
-            g.drawRoundedRectangle (knob.reduced (0.5f), radius - 1.5f, 1.0f);
+            const auto puck = seg.reduced (2.0f);
+            glass::paintCapsule (g, puck, puck.getHeight() * 0.5f, true, i == hovered);
         }
         else if (i > 0 && i - 1 != selected)
         {
-            g.setColour (panelEdge);
+            g.setColour (juce::Colours::white.withAlpha (0.10f));
             g.fillRect (juce::Rectangle<float> (seg.getX() - 0.5f, seg.getY() + 5.0f, 1.0f, seg.getHeight() - 10.0f));
         }
 
@@ -211,4 +206,82 @@ std::unique_ptr<juce::AccessibilityHandler> Segmented::createAccessibilityHandle
                                                 [this] { select ((selected + 1) % juce::jmax (1, labels.size())); }),
         juce::AccessibilityHandler::Interfaces { std::make_unique<ValueInterface> (*this) });
 }
+} // namespace tide
+
+namespace tide
+{
+//==============================================================================
+GlassPanel::GlassPanel (const glass::Backdrop& b, const juce::String& captionText, glass::SurfaceStyle s)
+    : backdrop (b), caption (captionText), style (s)
+{
+}
+
+juce::Rectangle<int> GlassPanel::getCaptionBounds() const
+{
+    return getGlassBoundsInParent().reduced (14, 10).withHeight (caption.isEmpty() ? 0 : 18);
+}
+
+juce::Rectangle<int> GlassPanel::getContentBounds() const
+{
+    auto r = getGlassBoundsInParent().reduced (14, 10);
+    if (caption.isNotEmpty())
+        r.removeFromTop (22);
+    return r;
+}
+
+void GlassPanel::paint (juce::Graphics& g)
+{
+    const auto glassArea = getLocalBounds().reduced (kShadowMargin).toFloat();
+
+    if (! backdrop.isValid() || glass::prefersReducedTransparency())
+    {
+        glass::paintSurface (g, *this, glassArea, nullptr, style); // solid fallback
+    }
+    else
+    {
+        // Only the backdrop changes from frame to frame. The shadow (a blur) and the lighting
+        // (large gradients) are the expensive parts, so they are rendered once and cached.
+        const float scale = juce::jmax (1.0f, g.getInternalContext().getPhysicalPixelScaleFactor());
+        const int w = juce::roundToInt ((float) getWidth() * scale), h = juce::roundToInt ((float) getHeight() * scale);
+        if (! lighting.isValid() || lighting.getWidth() != w || lighting.getHeight() != h || ! juce::approximatelyEqual (scale, cacheScale))
+        {
+            juce::Path p;
+            p.addRoundedRectangle (glassArea, style.cornerRadius);
+
+            shadow = juce::Image (juce::Image::ARGB, w, h, true);
+            if (style.shadow > 0.0f)
+            {
+                juce::Graphics sg (shadow);
+                sg.addTransform (juce::AffineTransform::scale (scale));
+                juce::DropShadow (juce::Colours::black.withAlpha (style.shadow), 22, { 0, 8 }).drawForPath (sg, p);
+            }
+
+            lighting = juce::Image (juce::Image::ARGB, w, h, true);
+            {
+                juce::Graphics lg (lighting);
+                lg.addTransform (juce::AffineTransform::scale (scale));
+                glass::paintSurfaceLighting (lg, glassArea, style);
+            }
+            cacheScale = scale;
+        }
+
+        g.drawImage (shadow, getLocalBounds().toFloat());
+        {
+            juce::Graphics::ScopedSaveState state (g);
+            juce::Path p;
+            p.addRoundedRectangle (glassArea, style.cornerRadius);
+            g.reduceClipRegion (p);
+            backdrop.draw (g, *this, glassArea, style.magnify);
+        }
+        g.drawImage (lighting, getLocalBounds().toFloat());
+    }
+
+    if (caption.isNotEmpty())
+    {
+        g.setColour (colours::textDim);
+        g.setFont (Fonts::caption());
+        g.drawText (caption.toUpperCase(), getCaptionBounds().translated (-getX(), -getY()).toFloat(), juce::Justification::centredLeft, false);
+    }
+}
+
 } // namespace tide

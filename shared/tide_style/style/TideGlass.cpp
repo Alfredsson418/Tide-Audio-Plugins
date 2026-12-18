@@ -98,7 +98,7 @@ void Backdrop::draw (juce::Graphics& g, const juce::Component& surface, juce::Re
 
     juce::Graphics::ScopedSaveState state (g);
     g.reduceClipRegion (area.toNearestIntEdges());
-    g.setImageResamplingQuality (juce::Graphics::highResamplingQuality);
+    g.setImageResamplingQuality (juce::Graphics::mediumResamplingQuality); // bilinear: the image is already blurred
     g.drawImageTransformed (image, transform);
 }
 
@@ -124,10 +124,8 @@ void paintSurfaceLighting (juce::Graphics& g, juce::Rectangle<float> area, const
 {
     const auto path = roundedPath (area, style.cornerRadius);
 
-    // Tint and frost: darken for legibility, then a whisper of white so it reads as a material.
-    g.setColour (juce::Colour (0xff14151a).withAlpha (style.tint));
-    g.fillPath (path);
-    g.setColour (juce::Colours::white.withAlpha (style.frost));
+    // Tint and frost in one fill: darken for legibility, plus a whisper of white so it reads as a material.
+    g.setColour (juce::Colour (0xff14151a).withAlpha (style.tint).overlaidWith (juce::Colours::white.withAlpha (style.frost)));
     g.fillPath (path);
 
     // Sheen across the top third, as if lit from above.

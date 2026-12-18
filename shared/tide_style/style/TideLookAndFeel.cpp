@@ -22,7 +22,7 @@ LookAndFeel::LookAndFeel()
     setColour (juce::PopupMenu::highlightedTextColourId, juce::Colours::black);
     setColour (juce::PopupMenu::headerTextColourId, textDim);
     setColour (juce::Slider::rotarySliderFillColourId, accent);
-    setColour (juce::Slider::rotarySliderOutlineColourId, track);
+    setColour (juce::Slider::rotarySliderOutlineColourId, juce::Colours::white.withAlpha (0.10f));
     setColour (juce::TooltipWindow::backgroundColourId, juce::Colour (0xf0303135));
     setColour (juce::TooltipWindow::textColourId, text);
     setColour (juce::TooltipWindow::outlineColourId, panelEdge);
@@ -66,16 +66,9 @@ void LookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int width, 
         g.strokePath (valueArc, juce::PathStrokeType (arcWidth, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
     }
 
-    // Body: soft shadow, vertical gradient, hairline rim lit from above.
+    // Body: a glass bead.
     const auto body = juce::Rectangle<float> (bodyRadius * 2.0f, bodyRadius * 2.0f).withCentre (centre);
-    g.setColour (juce::Colours::black.withAlpha (0.45f * alpha));
-    g.fillEllipse (body.translated (0.0f, size * 0.025f).expanded (size * 0.015f));
-    g.setGradientFill (juce::ColourGradient (controlHi.brighter (hot ? 0.12f : 0.0f).withMultipliedAlpha (alpha), centre.x, body.getY(),
-                                             panelBottom.withMultipliedAlpha (alpha), centre.x, body.getBottom(), false));
-    g.fillEllipse (body);
-    g.setGradientFill (juce::ColourGradient (juce::Colours::white.withAlpha (0.22f * alpha), centre.x, body.getY(),
-                                             juce::Colours::white.withAlpha (0.0f), centre.x, body.getCentreY(), false));
-    g.drawEllipse (body.reduced (0.5f), 1.0f);
+    glass::paintBead (g, body, hot, alpha);
 
     // Pointer.
     const auto dir = juce::Point<float> (std::sin (valueAngle), -std::cos (valueAngle));
@@ -85,13 +78,8 @@ void LookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int width, 
 
 void LookAndFeel::drawComboBox (juce::Graphics& g, int width, int height, bool, int, int, int, int, juce::ComboBox& box)
 {
-    using namespace colours;
-    const auto r = juce::Rectangle<float> (0.0f, 0.0f, (float) width, (float) height).reduced (0.5f);
-    const bool hot = box.isMouseOver (true);
-    g.setGradientFill (juce::ColourGradient (control.brighter (hot ? 0.08f : 0.0f), 0.0f, r.getY(), panelBottom, 0.0f, r.getBottom(), false));
-    g.fillRoundedRectangle (r, 5.0f);
-    g.setColour (panelEdge);
-    g.drawRoundedRectangle (r, 5.0f, 1.0f);
+    const auto r = juce::Rectangle<float> (0.0f, 0.0f, (float) width, (float) height).reduced (1.0f);
+    glass::paintCapsule (g, r, r.getHeight() * 0.5f, true, box.isMouseOver (true));
 
     // Up/down chevrons, as in Logic's own plug-in headers.
     const float cx = (float) width - 12.0f, cy = (float) height * 0.5f;
