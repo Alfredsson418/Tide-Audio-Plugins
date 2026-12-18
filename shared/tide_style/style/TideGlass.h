@@ -43,6 +43,10 @@ struct SurfaceStyle
     Glass then falls back to solid surfaces. Cheap: the system setting is polled at most once a second. */
 bool prefersReducedTransparency();
 
+/** For tests and tools: force the answer of prefersReducedTransparency() (true/false), or
+    pass std::nullopt to follow the system setting again. */
+void overrideReducedTransparency (std::optional<bool>);
+
 /** A glass panel filling `area` of `surface`. With no backdrop, or with Reduce Transparency on,
     it paints a solid surface instead. */
 void paintSurface (juce::Graphics&, const juce::Component& surface, juce::Rectangle<float> area,

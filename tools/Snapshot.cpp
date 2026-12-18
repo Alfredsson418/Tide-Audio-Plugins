@@ -12,6 +12,8 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
+#include <string>
 
 namespace
 {
@@ -59,6 +61,10 @@ void setParam (juce::AudioProcessorValueTreeState& s, const char* id, float plai
 int main (int argc, char* argv[])
 {
     juce::ScopedJuceInitialiser_GUI juce;
+
+    // TIDE_REDUCE_TRANSPARENCY=1 renders the solid fallback used when macOS's Reduce Transparency is on.
+    if (const char* reduce = std::getenv ("TIDE_REDUCE_TRANSPARENCY"))
+        tide::glass::overrideReducedTransparency (std::string (reduce) == "1");
     const juce::File out = juce::File::getCurrentWorkingDirectory().getChildFile (argc > 1 ? argv[1] : "tide-press-snapshot.png");
     const float scale = argc > 2 ? (float) std::atof (argv[2]) : 2.0f; // 2 = Retina
     const double timedSeconds = argc > 3 ? std::atof (argv[3]) : 1.0; // longer runs are handy under a profiler

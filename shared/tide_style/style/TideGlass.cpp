@@ -103,8 +103,18 @@ void Backdrop::draw (juce::Graphics& g, const juce::Component& surface, juce::Re
 }
 
 //==============================================================================
+namespace
+{
+    std::optional<bool> reducedTransparencyOverride;
+}
+
+void overrideReducedTransparency (std::optional<bool> value) { reducedTransparencyOverride = value; }
+
 bool prefersReducedTransparency()
 {
+    if (reducedTransparencyOverride.has_value())
+        return *reducedTransparencyOverride;
+
    #if JUCE_MAC
     static bool cached = false;
     static double checkedAt = -10.0;
