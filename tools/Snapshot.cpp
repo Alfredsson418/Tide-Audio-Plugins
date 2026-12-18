@@ -1,6 +1,6 @@
 // Renders the Tide Press editor to a PNG while it processes simulated audio, and times UI frames.
 // Lets you (and coding agents) review UI changes without a DAW:
-//   scripts/snapshot.sh [out.png]
+//   scripts/snapshot.sh [out.png] [scale] [seconds to time]
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "PluginEditor.h"
@@ -61,6 +61,7 @@ int main (int argc, char* argv[])
     juce::ScopedJuceInitialiser_GUI juce;
     const juce::File out = juce::File::getCurrentWorkingDirectory().getChildFile (argc > 1 ? argv[1] : "tide-press-snapshot.png");
     const float scale = argc > 2 ? (float) std::atof (argv[2]) : 2.0f; // 2 = Retina
+    const double timedSeconds = argc > 3 ? std::atof (argv[3]) : 1.0; // longer runs are handy under a profiler
 
     tide::press::TidePressProcessor processor;
     processor.setRateAndBufferSizeDetails (kSampleRate, kBlock);
@@ -116,7 +117,7 @@ int main (int argc, char* argv[])
     double frameMs = 0.0;
     int frames = 0;
     runAudio (2.0, false, frameMs, frames); // fill the analyser and history
-    runAudio (1.0, true, frameMs, frames);  // time a second of frames
+    runAudio (timedSeconds, true, frameMs, frames); // time UI frames
 
     // Stop just after a kick so the band is being pressed.
     const double toNextKick = 0.5 - std::fmod (music.t, 0.5) + 0.03;

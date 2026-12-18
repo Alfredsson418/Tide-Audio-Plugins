@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Build the snapshot tool and render the editor to a PNG (default: build-check/snapshot.png).
-#   scripts/snapshot.sh [out.png] [scale]      # scale 2 = Retina (default)
+#   scripts/snapshot.sh [out.png] [scale] [seconds]   # scale 2 = Retina (default); seconds of UI frames to time
 #   JUCE_DIR=/path/to/JUCE scripts/snapshot.sh
 set -euo pipefail
 
@@ -18,4 +18,4 @@ cmake ${generator[@]+"${generator[@]}"} "${args[@]}" > "$BUILD_DIR/configure.log
 cmake --build "$BUILD_DIR" --target TidePressSnapshot --parallel
 
 APP="$(find "$BUILD_DIR" -path '*TidePressSnapshot_artefacts*' -type f -perm -u+x -name TidePressSnapshot | head -1)"
-"$APP" "$OUT" "${2:-2}"
+"$APP" "$OUT" "${2:-2}" "${3:-1}"
