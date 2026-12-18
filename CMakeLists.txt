@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.22)
 
 # Universal binary for Apple silicon and Intel. Must be set before project().
 set(CMAKE_OSX_ARCHITECTURES "arm64;x86_64" CACHE STRING "Architectures to build")
-set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "Minimum macOS version")
+set(CMAKE_OSX_DEPLOYMENT_TARGET "12.0" CACHE STRING "Minimum macOS version")
 
 project(TidePress VERSION 0.1.0 LANGUAGES C CXX)
 
@@ -12,7 +12,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 # ------------------------------------------------------------------------------
 # Options
 set(TIDE_JUCE_DIR "" CACHE PATH "Use a local JUCE checkout instead of downloading one")
-set(TIDE_JUCE_TAG "8.0.8" CACHE STRING "JUCE release to download when TIDE_JUCE_DIR is empty")
+set(TIDE_JUCE_TAG "9.0.7" CACHE STRING "JUCE release to download when TIDE_JUCE_DIR is empty")
 set(TIDE_BUNDLE_ID_PREFIX "com.tide" CACHE STRING "Reverse-DNS prefix for bundle IDs; use one you own")
 option(TIDE_COPY_AFTER_BUILD "Install the AU into ~/Library/Audio/Plug-Ins after each build" OFF)
 option(TIDE_BUILD_TESTS "Build the JUCE-free DSP tests" ON)

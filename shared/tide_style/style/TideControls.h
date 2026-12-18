@@ -44,7 +44,8 @@ private:
 };
 
 /** Segmented control (like a macOS NSSegmentedControl) bound to a choice or boolean parameter. */
-class Segmented : public juce::Component
+class Segmented : public juce::Component,
+                  public juce::SettableTooltipClient
 {
 public:
     Segmented (juce::RangedAudioParameter& parameter, juce::StringArray segmentLabels, juce::Colour accent = colours::accent);
@@ -59,7 +60,6 @@ private:
     int segmentAt (juce::Point<float>) const;
     void select (int index);
 
-    juce::RangedAudioParameter& param;
     juce::StringArray labels;
     juce::Colour accent;
     int selected = 0, hovered = -1;

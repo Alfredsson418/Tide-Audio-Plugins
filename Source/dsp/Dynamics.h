@@ -78,7 +78,7 @@ struct LinearSmoother
     void snap (float v) noexcept { current = target = v; remaining = 0; }
     void setTarget (float v) noexcept
     {
-        if (v == target)
+        if (std::abs (v - target) <= 1.0e-9f * std::max (1.0f, std::abs (v)))
             return;
         target = v;
         remaining = rampLength;

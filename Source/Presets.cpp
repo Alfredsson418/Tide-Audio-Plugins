@@ -60,7 +60,7 @@ void applyFactoryPreset (juce::AudioProcessorValueTreeState& state, int index)
             if (ranged->getParameterID() == id)
                 normalised = ranged->convertTo0to1 (value);
 
-        if (ranged->getValue() != normalised)
+        if (std::abs (ranged->getValue() - normalised) > 1.0e-6f)
         {
             ranged->beginChangeGesture();
             ranged->setValueNotifyingHost (normalised);

@@ -260,7 +260,7 @@ void SpectrumView::paintSidechainFilters (juce::Graphics& g)
 }
 
 //==============================================================================
-SpectrumView::Target SpectrumView::hitTest (juce::Point<float> p) const
+SpectrumView::Target SpectrumView::targetAt (juce::Point<float> p) const
 {
     const float xl = xForFreq (low.hz()), xh = xForFreq (high.hz());
     const float dl = std::abs (p.x - xl), dh = std::abs (p.x - xh);
@@ -275,7 +275,7 @@ SpectrumView::Target SpectrumView::hitTest (juce::Point<float> p) const
 
 void SpectrumView::mouseMove (const juce::MouseEvent& e)
 {
-    const auto t = hitTest (e.position);
+    const auto t = targetAt (e.position);
     if (t != hover)
     {
         hover = t;
@@ -293,7 +293,7 @@ void SpectrumView::mouseExit (const juce::MouseEvent&)
 
 void SpectrumView::mouseDown (const juce::MouseEvent& e)
 {
-    dragging = hitTest (e.position);
+    dragging = targetAt (e.position);
     dragStartLow = low.hz();
     dragStartHigh = high.hz();
     dragStartX = e.position.x;
@@ -345,7 +345,7 @@ void SpectrumView::mouseUp (const juce::MouseEvent&)
 
 void SpectrumView::mouseDoubleClick (const juce::MouseEvent& e)
 {
-    switch (hitTest (e.position))
+    switch (targetAt (e.position))
     {
         case Target::low:  toggle (low.on); break;
         case Target::high: toggle (high.on); break;

@@ -46,7 +46,7 @@ private:
     float freqForX (float x) const noexcept;
     float yForLevel (float db) const noexcept;
     float bandWeight (float hz) const noexcept; // 0..1: how much of the signal at hz is in the band
-    Target hitTest (juce::Point<float>) const;
+    Target targetAt (juce::Point<float>) const;
     void toggle (juce::RangedAudioParameter&);
 
     void paintGrid (juce::Graphics&);

@@ -103,7 +103,7 @@ void PowerButton::paintButton (juce::Graphics& g, bool isHighlighted, bool)
     p.addCentredArc (c.x, c.y, gr, gr, 0.0f, 0.7f, juce::MathConstants<float>::twoPi - 0.7f, true);
     p.startNewSubPath (c.x, c.y - gr - 0.6f);
     p.lineTo (c.x, c.y - gr * 0.15f);
-    const auto glyphColour = on ? accent : textFaint;
+    const auto glyphColour = on ? accent : colours::textFaint;
     if (on)
     {
         g.setColour (accent.withAlpha (0.35f));
@@ -113,15 +113,14 @@ void PowerButton::paintButton (juce::Graphics& g, bool isHighlighted, bool)
     g.strokePath (p, juce::PathStrokeType (1.3f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 
     r.removeFromLeft (d + 7.0f);
-    g.setColour (on ? text : textDim);
+    g.setColour (on ? colours::text : colours::textDim);
     g.setFont (Fonts::get (11.5f, Fonts::Weight::medium));
     g.drawText (getButtonText(), r, juce::Justification::centredLeft, true);
 }
 
 //==============================================================================
 Segmented::Segmented (juce::RangedAudioParameter& p, juce::StringArray segmentLabels, juce::Colour accentColour)
-    : param (p),
-      labels (std::move (segmentLabels)),
+    : labels (std::move (segmentLabels)),
       accent (accentColour),
       attachment (p, [this] (float v) { selected = juce::jlimit (0, labels.size() - 1, juce::roundToInt (v)); repaint(); })
 {
