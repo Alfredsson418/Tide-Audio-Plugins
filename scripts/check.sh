@@ -13,10 +13,15 @@ plugins=("$@")
 for plugin in "${plugins[@]}"; do require_plugin "$plugin"; done
 mkdir -p "$BUILD_DIR"
 
+cxx=(c++ -std=c++20 -O2 -Wall -Wextra -Wshadow -Wconversion -Wno-sign-conversion -Werror -I shared)
+
+echo "==> DSP tests: shared"
+"${cxx[@]}" shared/tide_dsp/tests/DspTests.cpp -o "$BUILD_DIR/shared_dsp_tests"
+"$BUILD_DIR/shared_dsp_tests"
+
 for plugin in "${plugins[@]}"; do
     echo "==> DSP tests: $plugin"
-    c++ -std=c++20 -O2 -Wall -Wextra -Wshadow -Wconversion -Wno-sign-conversion -Werror \
-        -I "plugins/$plugin/Source" "plugins/$plugin/tests/DspTests.cpp" -o "$BUILD_DIR/${plugin}_dsp_tests"
+    "${cxx[@]}" -I "plugins/$plugin/Source" "plugins/$plugin/tests/DspTests.cpp" -o "$BUILD_DIR/${plugin}_dsp_tests"
     "$BUILD_DIR/${plugin}_dsp_tests"
 done
 

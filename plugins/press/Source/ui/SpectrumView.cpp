@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "SpectrumView.h"
 #include "../Parameters.h"
-#include "../dsp/Filters.h"
+#include "tide_dsp/Filters.h"
 #include "SpectrumAnalyser.h"
 
 namespace tide::press

@@ -1,8 +1,10 @@
-// Tide Press — filter building blocks.
+// Tide suite — shared filter building blocks: TPT sections, Butterworth plans, Linkwitz-Riley
+// crossovers. Used by every plug-in that splits the spectrum into bands.
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// Everything here is header-only, allocation-free and independent of JUCE so it
-// can be unit-tested and benchmarked on its own (see tests/DspTests.cpp).
+// Header-only, allocation-free and independent of JUCE, so it can be unit-tested on its own
+// (shared/tide_dsp/tests/DspTests.cpp) and included by any plug-in's engine. Include it as
+// "tide_dsp/Filters.h", with shared/ on the include path.
 #pragma once
 
 #include <algorithm>

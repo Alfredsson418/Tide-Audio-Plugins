@@ -1,0 +1,133 @@
+// Tide suite — tests for the shared DSP in shared/tide_dsp. Needs no JUCE:
+//   c++ -std=c++20 -O2 -I shared shared/tide_dsp/tests/DspTests.cpp -o dsp_tests && ./dsp_tests
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#include "tide_dsp/Filters.h"
+
+#include <complex>
+#include <cstdio>
+#include <vector>
+
+static int failures = 0;
+#define CHECK(cond, ...)                                                   \
+    do {                                                                   \
+        if (! (cond)) { ++failures; std::printf ("  FAIL: " __VA_ARGS__); std::printf ("\n"); } \
+    } while (0)
+
+using namespace tide::dsp;
+
+static float magnitudeDbAt (const std::vector<float>& ir, double freq, double sr)
+{
+    std::complex<double> acc = 0.0;
+    const double w = -2.0 * kPi * freq / sr;
+    for (size_t n = 0; n < ir.size(); ++n)
+        acc += (double) ir[n] * std::polar (1.0, w * (double) n);
+    return (float) (20.0 * std::log10 (std::abs (acc) + 1e-30));
+}
+
+struct Split
+{
+    std::vector<float> low, high, sum, allpass;
+};
+
+static Split splitImpulse (int slope, double cutoff, double sr, int n = 1 << 14)
+{
+    LinkwitzRiley xo, ap;
+    xo.setSlope (slope);
+    ap.setSlope (slope);
+    xo.setCutoff (prewarp (cutoff, sr));
+    ap.setCutoff (prewarp (cutoff, sr));
+    Split s { std::vector<float> ((size_t) n), std::vector<float> ((size_t) n), std::vector<float> ((size_t) n), std::vector<float> ((size_t) n) };
+    for (int i = 0; i < n; ++i)
+    {
+        const float x = i == 0 ? 1.0f : 0.0f;
+        float l, h;
+        xo.split (x, l, h);
+        s.low[(size_t) i] = l;
+        s.high[(size_t) i] = h;
+        s.sum[(size_t) i] = l + h;
+        s.allpass[(size_t) i] = ap.allpass (x);
+    }
+    return s;
+}
+
+static void testCrossoverSumsToAllpass()
+{
+    std::printf ("Linkwitz-Riley bands sum flat, and allpass() matches their sum\n");
+    const double sr = 48000.0;
+    for (int slope = 0; slope < kNumSlopes; ++slope)
+    {
+        const auto s = splitImpulse (slope, 1000.0, sr);
+        float worstFlat = 0.0f, worstMatch = 0.0f;
+        for (double f = 20.0; f < 20000.0; f *= 1.07)
+            worstFlat = std::max (worstFlat, std::abs (magnitudeDbAt (s.sum, f, sr)));
+        for (size_t i = 0; i < s.sum.size(); ++i)
+            worstMatch = std::max (worstMatch, std::abs (s.sum[i] - s.allpass[i]));
+        std::printf ("  %2d dB/oct: sum within %.4f dB of flat, allpass() off by %.2g\n", dbPerOctaveForSlope (slope), worstFlat, worstMatch);
+        CHECK (worstFlat < 0.01f, "%d dB/oct sum deviates %.4f dB", dbPerOctaveForSlope (slope), worstFlat);
+        CHECK (worstMatch < 1.0e-5f, "%d dB/oct allpass() differs from low + high", dbPerOctaveForSlope (slope));
+    }
+}
+
+static void testMagnitudeHelpers()
+{
+    std::printf ("magnitude helpers match the filters (the displays rely on them)\n");
+    const double sr = 48000.0;
+    for (int slope = 0; slope < kNumSlopes; ++slope)
+    {
+        const auto s = splitImpulse (slope, 1000.0, sr);
+        float worst = 0.0f;
+        for (double f : { 100.0, 300.0, 700.0, 1000.0, 1400.0, 3000.0 }) // below sr / 16
+        {
+            const float ratio = (float) (f / 1000.0);
+            const float lp = 20.0f * std::log10 (LinkwitzRiley::lowpassMagnitude (ratio, slope));
+            const float hp = 20.0f * std::log10 (LinkwitzRiley::highpassMagnitude (ratio, slope));
+            // Bilinear warping bends the digital response away from the analog one toward Nyquist; stay well below it.
+            if (lp > -60.0f) worst = std::max (worst, std::abs (lp - magnitudeDbAt (s.low, f, sr)));
+            if (hp > -60.0f) worst = std::max (worst, std::abs (hp - magnitudeDbAt (s.high, f, sr)));
+        }
+        const float atCutoff = magnitudeDbAt (s.low, 1000.0, sr);
+        std::printf ("  %2d dB/oct: helpers within %.2f dB; low band at the cutoff %.2f dB\n", dbPerOctaveForSlope (slope), worst, atCutoff);
+        CHECK (worst < 0.5f, "%d dB/oct helpers are %.2f dB off", dbPerOctaveForSlope (slope), worst);
+        CHECK (std::abs (atCutoff + 6.02f) < 0.05f, "a Linkwitz-Riley band should be -6 dB at its cutoff");
+    }
+
+    Butterworth4<FilterMode::highpass> hp;
+    hp.setCutoff (prewarp (200.0, sr));
+    std::vector<float> ir (1 << 14);
+    for (size_t i = 0; i < ir.size(); ++i) ir[i] = hp.process (i == 0 ? 1.0f : 0.0f);
+    const float at = magnitudeDbAt (ir, 200.0, sr), octaveBelow = magnitudeDbAt (ir, 100.0, sr);
+    std::printf ("  Butterworth4 high-pass at 200 Hz: %.2f dB at the cutoff, %.1f dB an octave below\n", at, octaveBelow);
+    CHECK (std::abs (at + 3.01f) < 0.05f, "Butterworth should be -3 dB at its cutoff");
+    CHECK (std::abs (octaveBelow + 24.1f) < 0.5f, "24 dB/oct Butterworth should be about -24 dB an octave below");
+}
+
+static void testModulatedCutoffStaysStable()
+{
+    std::printf ("cutoff swept every sample stays bounded\n");
+    const double sr = 44100.0;
+    LinkwitzRiley xo;
+    xo.setSlope (2);
+    uint32_t seed = 9;
+    float peak = 0.0f;
+    for (int i = 0; i < (int) sr * 5; ++i)
+    {
+        const double hz = 60.0 * std::pow (300.0, 0.5 + 0.5 * std::sin (i * 2.0 * kPi * 7.0 / sr)); // 60 Hz to 18 kHz at 7 Hz
+        xo.setCutoff (prewarp (hz, sr));
+        seed = seed * 1664525u + 1013904223u;
+        float l, h;
+        xo.split ((float) (int32_t) seed * 4.6566e-10f, l, h);
+        peak = std::max ({ peak, std::abs (l), std::abs (h) });
+    }
+    std::printf ("  peak %.2f\n", peak);
+    CHECK (std::isfinite (peak) && peak < 4.0f, "a modulated crossover blew up (peak %.2f)", peak);
+}
+
+int main()
+{
+    testCrossoverSumsToAllpass();
+    testMagnitudeHelpers();
+    testModulatedCutoffStaysStable();
+    std::printf (failures == 0 ? "\nAll shared DSP tests passed.\n" : "\n%d check(s) failed.\n", failures);
+    return failures == 0 ? 0 : 1;
+}

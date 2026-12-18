@@ -13,8 +13,9 @@ This repository holds every plug-in of the **Tide** suite for Logic Pro (AUv2 + 
 | `plugins/<name>/tools/Snapshot.cpp` | Renders the editor to a PNG | |
 | `plugins/<name>/CMakeLists.txt` | The plug-in's identity, sources and accent | |
 | `shared/tide_style/` | JUCE module with the suite's look, used by every plug-in | Nothing specific to one plug-in goes here |
+| `shared/tide_dsp/` | Header-only engine code used by more than one plug-in (the crossover), with its own `tests/` | No JUCE; include as `"tide_dsp/…"` and link `tide_dsp` |
 | `scripts/` | Build, check, snapshot, auval; they take plug-in names | |
-| `CMakeLists.txt` | JUCE, tide_style and options, then every `plugins/*/` | |
+| `CMakeLists.txt` | JUCE, tide_style, tide_dsp and options, then every `plugins/*/` | |
 
 ## Commit regularly
 
@@ -79,6 +80,7 @@ JUCE_DIR=/path/to/JUCE scripts/check.sh
   | Tide Shape | `plugins/shape` | `TdSh` | coral pink |
   | Tide Echo | `plugins/echo` | `TdEc` | ice blue |
 
+- **Shared DSP:** when a second plug-in needs engine code another one has, move it to `shared/tide_dsp/` with tests instead of copying it. Run `scripts/check.sh` with no names after changing it.
 - **Shared style:** use `shared/tide_style` as it is; don't fork it or copy it into a plug-in. Changes to it must stay generic and keep every plug-in building and looking right.
 - **Colour:** each plug-in has one accent, set with `TIDE_ACCENT_COLOUR` and `TIDE_ACCENT_SOFT_COLOUR` in its `CMakeLists.txt`. The background is black, amber always means gain reduction, and violet always means the sidechain or key.
 - **Look:**

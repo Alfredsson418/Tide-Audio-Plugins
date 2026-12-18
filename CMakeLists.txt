@@ -50,6 +50,16 @@ if(TIDE_BUILD_TESTS)
     enable_testing()
 endif()
 
+# Shared DSP: header-only, JUCE-free engine code used by more than one plug-in.
+# Link it to get shared/ on the include path: #include "tide_dsp/Filters.h".
+add_library(tide_dsp INTERFACE)
+target_include_directories(tide_dsp INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/shared")
+if(TIDE_BUILD_TESTS)
+    add_executable(tide_dsp_tests shared/tide_dsp/tests/DspTests.cpp)
+    target_link_libraries(tide_dsp_tests PRIVATE tide_dsp)
+    add_test(NAME tide_dsp COMMAND tide_dsp_tests)
+endif()
+
 # ------------------------------------------------------------------------------
 # Plug-ins
 if(TIDE_PLUGINS)

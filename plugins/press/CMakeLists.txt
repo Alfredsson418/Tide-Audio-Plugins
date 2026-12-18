@@ -61,6 +61,7 @@ target_compile_definitions(TidePress PUBLIC
 target_link_libraries(TidePress
     PRIVATE
         tide_style
+        tide_dsp
         juce::juce_audio_utils
         juce::juce_dsp
     PUBLIC
@@ -82,6 +83,7 @@ if(TIDE_BUILD_SNAPSHOT)
         ${TIDE_PRESS_STYLE_DEFINITIONS})
     target_link_libraries(TidePressSnapshot PRIVATE
         tide_style
+        tide_dsp
         juce::juce_audio_utils
         juce::juce_dsp
         juce::juce_recommended_config_flags)
@@ -92,5 +94,6 @@ endif()
 if(TIDE_BUILD_TESTS)
     add_executable(tide_press_dsp_tests tests/DspTests.cpp)
     target_include_directories(tide_press_dsp_tests PRIVATE Source)
+    target_link_libraries(tide_press_dsp_tests PRIVATE tide_dsp)
     add_test(NAME press_dsp COMMAND tide_press_dsp_tests)
 endif()

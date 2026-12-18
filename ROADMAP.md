@@ -15,6 +15,6 @@ Pick each accent when work starts, and add it to the identity table in [AGENTS.m
 
 ## Suite work
 
-- **Shared DSP:** when a second plug-in needs the same engine code (Gate, Width and Pulse all need Press's crossover), move it to a JUCE-free `shared/tide_dsp/` with its own tests instead of copying it.
+- **Shared DSP:** Press's crossover is in `shared/tide_dsp/` for Pulse, Gate and Width. Move more there as other plug-ins need it (Press's detector for Gate, Shape's mid/side split for Width).
 - **CI:** run `scripts/check.sh` on every push with GitHub Actions on a macOS runner.
 - **Releases:** a signed and notarised installer per plug-in, or one for the suite. This needs an Apple Developer ID.

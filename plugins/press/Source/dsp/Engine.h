@@ -18,7 +18,7 @@
 #pragma once
 
 #include "Dynamics.h"
-#include "Filters.h"
+#include "tide_dsp/Filters.h"
 
 #include <array>
 #include <cmath>
