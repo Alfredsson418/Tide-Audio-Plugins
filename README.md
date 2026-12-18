@@ -2,6 +2,8 @@
 
 A band-limited sidechain compressor for Logic Pro (AUv2 + AUv3, macOS), part of the **Tide** plug-in suite. Only the frequency range you pick is compressed; the rest passes untouched. Inspired by the LSP Sidechain Compressor's feature set; all code is original.
 
+![Tide Press in its glass interface: the spectrum with the band, the gain-reduction history, and the Band, Dynamics and Side Chain Filter panels](docs/screenshot.png)
+
 ## Features
 
 - **Band:** low and high edges with 12/24/48 dB/oct Linkwitz-Riley slopes. Switch an edge off for low- or high-shelf compression, both off for full-band.
