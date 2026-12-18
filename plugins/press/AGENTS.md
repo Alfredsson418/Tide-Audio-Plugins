@@ -1,0 +1,23 @@
+# Tide Press: instructions for coding agents
+
+Tide Press is a band-limited sidechain compressor. The suite's [AGENTS.md](../../AGENTS.md) applies in full; this file adds only what is specific to Press. Read [README.md](README.md) for features.
+
+## Layout
+
+| Path | What lives there |
+|---|---|
+| `Source/dsp/` | Crossover, detector, gain computer, lookahead: the whole engine |
+| `Source/ui/` | Spectrum with draggable band edges, gain-reduction history, meters |
+
+## Rules
+
+- **Identity:** `Tide` / `TdPr`, bundle ID `com.tide.press`, accent northern-lights green.
+- **Constant latency.** Latency equals the maximum lookahead (10 ms) and must not change with parameter values.
+- **Inspiration:** the LSP Sidechain Compressor's feature set; no LSP code.
+
+## Checks
+
+```sh
+scripts/check.sh press
+scripts/snapshot.sh press out.png
+```

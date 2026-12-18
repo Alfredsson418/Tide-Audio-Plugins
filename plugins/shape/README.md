@@ -20,25 +20,25 @@ A parametric filter and EQ for Logic Pro (AUv2 + AUv3, macOS), part of the **Tid
 
 ## Building
 
-Needs macOS 12+, Xcode 15+ and CMake 3.22+. JUCE 9.0.7 is downloaded on first configure (or pass `JUCE_DIR=…`).
+Part of the [Tide suite](../../README.md); run the scripts from the repository root.
 
 ```sh
-scripts/build.sh                    # Xcode: AUv2, AUv3 (inside the Standalone app), tests
-scripts/check.sh                    # Command Line Tools only: tests + AUv2 and Standalone build
-scripts/snapshot.sh out.png         # render the editor to a PNG and time a UI frame
-scripts/validate.sh                 # install the AU and run auval
+scripts/build.sh shape                  # Xcode: AUv2, AUv3 (inside the Standalone app), tests
+scripts/check.sh shape                  # Command Line Tools only: tests + AUv2 and Standalone build
+scripts/snapshot.sh shape out.png       # render the editor to a PNG and time a UI frame
+scripts/validate.sh shape               # install the AU and run auval
 ```
 
-Outputs are in `build/TideShape_artefacts/Release/`. Never change the AU codes (`Tide` / `TdSh`): Logic stores them in sessions.
+Outputs are in `build/plugins/shape/TideShape_artefacts/Release/`. Never change the AU codes (`Tide` / `TdSh`): Logic stores them in sessions.
 
-Builds are signed automatically for the Mac that built them (ad hoc), which is all Logic needs to load them there. Check a build with `codesign -dv --verbose=2 "build/TideShape_artefacts/Release/AU/Tide Shape.component"`.
+Builds are signed automatically for the Mac that built them (ad hoc), which is all Logic needs to load them there. Check a build with `codesign -dv --verbose=2 "build/plugins/shape/TideShape_artefacts/Release/AU/Tide Shape.component"`.
 
 ## Code
 
 - `Source/dsp/`: the audio engine, plain C++ with no JUCE, tested by `tests/DspTests.cpp`.
 - `Source/`: JUCE processor, parameters, presets; `Source/ui/`: the editor.
-- `shared/tide_style/`: the Tide suite's look, a verbatim copy of Tide Press's module. `scripts/sync-style.sh` refreshes it. Shape's accent is coral pink.
+- Shared look: [`shared/tide_style`](../../shared/tide_style), with Shape's accent, coral pink.
 
 ## Licence
 
-GPL-3.0 (see [LICENSE](LICENSE)). JUCE is used under its AGPLv3 option. SF Pro is used only if installed, never bundled.
+GPL-3.0 (see [LICENSE](../../LICENSE)). JUCE is used under its AGPLv3 option. SF Pro is used only if installed, never bundled.

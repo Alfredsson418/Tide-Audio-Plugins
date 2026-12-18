@@ -15,23 +15,23 @@ A band-limited sidechain compressor for Logic Pro (AUv2 + AUv3, macOS), part of 
 
 ## Building
 
-Needs macOS 12+, Xcode 15+ and CMake 3.22+. JUCE 9.0.7 is downloaded on first configure (or pass `JUCE_DIR=…`).
+Part of the [Tide suite](../../README.md); run the scripts from the repository root.
 
 ```sh
-scripts/build.sh                    # Xcode: AUv2, AUv3 (inside the Standalone app), tests
-scripts/check.sh                    # Command Line Tools only: tests + AUv2 and Standalone build
-scripts/snapshot.sh out.png         # render the editor to a PNG and time a UI frame
-scripts/validate.sh                 # install the AU and run auval
+scripts/build.sh press                  # Xcode: AUv2, AUv3 (inside the Standalone app), tests
+scripts/check.sh press                  # Command Line Tools only: tests + AUv2 and Standalone build
+scripts/snapshot.sh press out.png       # render the editor to a PNG and time a UI frame
+scripts/validate.sh press               # install the AU and run auval
 ```
 
-Outputs are in `build/TidePress_artefacts/Release/`. Never change the AU codes (`Tide` / `TdPr`): Logic stores them in sessions.
+Outputs are in `build/plugins/press/TidePress_artefacts/Release/`. Never change the AU codes (`Tide` / `TdPr`): Logic stores them in sessions.
 
 ## Code
 
 - `Source/dsp/`: the audio engine, plain C++ with no JUCE, tested by `tests/DspTests.cpp`.
 - `Source/`: JUCE processor, parameters, presets; `Source/ui/`: the editor.
-- `shared/tide_style/`: the Tide suite's look as a JUCE module. Each plug-in sets its own accent with `TIDE_ACCENT_COLOUR` (Press: northern-lights green); amber and violet mean the same everywhere.
+- Shared look: [`shared/tide_style`](../../shared/tide_style), with Press's accent, northern-lights green; amber and violet mean the same everywhere.
 
 ## Licence
 
-GPL-3.0 (see [LICENSE](LICENSE)). JUCE is used under its AGPLv3 option. SF Pro is used only if installed, never bundled.
+GPL-3.0 (see [LICENSE](../../LICENSE)). JUCE is used under its AGPLv3 option. SF Pro is used only if installed, never bundled.

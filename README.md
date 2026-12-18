@@ -1,0 +1,36 @@
+# Tide
+
+A suite of audio plug-ins for Logic Pro (AUv2 + AUv3, macOS). They share one look, controls on frosted glass lit from behind by the audio, and each has its own accent colour.
+
+| Plug-in | What it does |
+|---|---|
+| [Tide Press](plugins/press/README.md) | Band-limited sidechain compressor: only the range you pick is compressed |
+| [Tide Shape](plugins/shape/README.md) | Eight-band parametric filter and EQ, minimum, matched or linear phase |
+
+![Tide Press](plugins/press/docs/screenshot.png)
+![Tide Shape](plugins/shape/docs/screenshot.png)
+
+## Building
+
+Needs macOS 12+, Xcode 15+ and CMake 3.22+. JUCE 9.0.7 is downloaded once on first configure (or pass `JUCE_DIR=…`).
+
+```sh
+scripts/build.sh [press shape …]        # Xcode: AUv2, AUv3 (inside the Standalone app), tests; default all
+scripts/check.sh [press shape …]        # Command Line Tools only: tests + AUv2 and Standalone build
+scripts/snapshot.sh <plugin> out.png    # render an editor to a PNG and time a UI frame
+scripts/validate.sh <plugin>            # install the AU and run auval
+```
+
+Outputs are in `build/plugins/<plugin>/Tide<Plugin>_artefacts/Release/`.
+
+## Code
+
+- `plugins/<plugin>/`: one plug-in. `Source/dsp/` is its audio engine, plain C++ with no JUCE, tested by `tests/DspTests.cpp`; `Source/` is the JUCE layer and `Source/ui/` the editor.
+- `shared/tide_style/`: the suite's look as a JUCE module. Each plug-in sets its own accent with `TIDE_ACCENT_COLOUR`; amber means gain reduction and violet the sidechain everywhere.
+- `scripts/`: build and check scripts that take plug-in names.
+
+To add a plug-in, see [AGENTS.md](AGENTS.md#adding-a-plug-in).
+
+## Licence
+
+GPL-3.0 (see [LICENSE](LICENSE)). JUCE is used under its AGPLv3 option. SF Pro is used only if installed, never bundled.

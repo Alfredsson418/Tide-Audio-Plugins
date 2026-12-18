@@ -1,24 +1,27 @@
-# Tide Press: instructions for coding agents
+# Tide suite: instructions for coding agents
 
-Tide Press is a band-limited sidechain compressor for Logic Pro (AUv2 + AUv3, macOS, JUCE, C++20). It belongs to the Tide plug-in suite. Read [README.md](README.md) for features and building.
+This repository holds every plug-in of the **Tide** suite for Logic Pro (AUv2 + AUv3, macOS, JUCE, C++20). Read [README.md](README.md) for the plug-ins and building. Each plug-in has its own `plugins/<name>/AGENTS.md` with the rules that apply only to it; read it before you change that plug-in.
 
 ## Layout
 
 | Path | What lives there | Rule |
 |---|---|---|
-| `Source/dsp/` | The whole audio engine, header-only | Must **not** include JUCE, so it can be tested on its own |
-| `Source/` | JUCE processor, parameters, presets | Keep it a thin layer over `dsp::Engine` |
-| `Source/ui/` | Editor components (spectrum, meters) | UI thread only |
-| `shared/tide_style/` | JUCE module shared by the Tide suite (Tide Shape uses it too) | Nothing specific to Press goes here |
-| `tests/DspTests.cpp` | Engine tests and CPU benchmark, no JUCE needed | Add a test for every DSP change |
-| `scripts/` | Build, check, auval | |
+| `plugins/<name>/Source/dsp/` | The plug-in's audio engine, header-only | Must **not** include JUCE, so it can be tested on its own |
+| `plugins/<name>/Source/` | JUCE processor, parameters, presets | Keep it a thin layer over `dsp::Engine` |
+| `plugins/<name>/Source/ui/` | Editor components | UI thread only |
+| `plugins/<name>/tests/DspTests.cpp` | Engine tests and CPU benchmark, no JUCE needed | Add a test for every DSP change |
+| `plugins/<name>/tools/Snapshot.cpp` | Renders the editor to a PNG | |
+| `plugins/<name>/CMakeLists.txt` | The plug-in's identity, sources and accent | |
+| `shared/tide_style/` | JUCE module with the suite's look, used by every plug-in | Nothing specific to one plug-in goes here |
+| `scripts/` | Build, check, snapshot, auval; they take plug-in names | |
+| `CMakeLists.txt` | JUCE, tide_style and options, then every `plugins/*/` | |
 
 ## Commit regularly
 
 The user wants a steady history of small commits.
 
 - **Commit after every self-contained change that passes `scripts/check.sh`.** Examples: one fix, one feature, one refactor, one docs update. Don't let unrelated changes pile up in the working tree, and don't wait until the end of a session.
-- **One logical change per commit.** If you notice an unrelated problem, finish and commit the current change first, then fix the other one in its own commit.
+- **One logical change per commit.** If you notice an unrelated problem, finish and commit the current change first, then fix the other one in its own commit. A change to one plug-in and a change to another are two commits.
 - **Never commit a broken state.** Run `scripts/check.sh` before every commit that touches code. Docs-only commits don't need it.
 - **Message format:** a short imperative subject (at most 72 characters, no trailing period), a blank line, then a body explaining *why*, plus anything a reviewer should know. Say what you verified, and what you couldn't verify (for example "not tested in Logic").
 - **Branches:** work on a feature branch (`feat/…`, `fix/…`, `docs/…`), never directly on `main`. Don't push, merge, rebase published history, or force-push unless the user asks.
@@ -31,13 +34,15 @@ The user wants a steady history of small commits.
 ## Checks
 
 ```sh
-scripts/check.sh                  # DSP tests + full JUCE build (AUv2 + Standalone); JUCE is downloaded if needed
+scripts/check.sh                  # every plug-in: DSP tests + JUCE build (AUv2 + Standalone); JUCE is downloaded if needed
+scripts/check.sh press            # only the plug-ins named
 JUCE_DIR=/path/to/JUCE scripts/check.sh
 ```
 
-- **UI changes:** look at them before committing. `scripts/snapshot.sh out.png` renders the editor at Retina scale and prints the cost of a UI frame; open the PNG. Check the Reduce Transparency fallback with `TIDE_REDUCE_TRANSPARENCY=1`. Keep a full Retina repaint well under 16 ms: anything redrawn every frame must be cheap, and large gradients or shadows belong in cached images.
+- Run `scripts/check.sh` with no names before committing a change to `shared/`, `scripts/` or the root `CMakeLists.txt`: it must keep every plug-in building.
+- **UI changes:** look at them before committing. `scripts/snapshot.sh <name> out.png` renders the editor at Retina scale and prints the cost of a UI frame; open the PNG. Check the Reduce Transparency fallback with `TIDE_REDUCE_TRANSPARENCY=1`. Keep a full Retina repaint well under 16 ms: anything redrawn every frame must be cheap, and large gradients or shadows belong in cached images. A change to `shared/tide_style` is a UI change to every plug-in: snapshot each one.
 - `scripts/build.sh` (Xcode generator) is the only way to build AUv3.
-- `scripts/validate.sh` installs the AU into `~/Library/Audio/Plug-Ins/Components` and runs `auval`. That changes the user's system, so ask first.
+- `scripts/validate.sh <name>` installs the AU into `~/Library/Audio/Plug-Ins/Components` and runs `auval`. That changes the user's system, so ask first.
 
 ## Rules that must not be broken
 
@@ -48,29 +53,33 @@ JUCE_DIR=/path/to/JUCE scripts/check.sh
   - call into the message thread
   - throw
 
-  `prepare()` is the only place the engine allocates. The allocation-counting test in `tests/DspTests.cpp` must stay at zero.
+  `prepare()` is the only place an engine allocates. Each plug-in's allocation-counting test must stay at zero.
 - **Sample-rate independence.** Express every time and frequency constant in ms or Hz and convert it using the sample rate.
 - **Stable identifiers.** Logic stores these in sessions, so never rename or renumber them:
   - parameter IDs (`Source/Parameters.h`)
   - choice-parameter value lists
-  - plug-in codes (`Tide` / `TdPr`)
+  - plug-in codes (manufacturer `Tide`, each plug-in's subtype)
+  - bundle IDs and product names
   - `kParameterVersion`
 
   Add new parameters with new IDs only.
-- **Constant latency.** Latency equals the maximum lookahead and must not change with parameter values.
+- **Latency** is fixed per plug-in; its AGENTS.md says what it may depend on. Report it from the message thread, never from the audio thread.
 - **Every parameter can be automated.** No hidden state may change the sound.
-- **Original code only.** LSP Plugins inspired the feature set, but no LSP code may be copied. The project is GPL-3.0; JUCE is used under its AGPLv3 option.
+- **Original code only.** LSP Plugins inspired the feature sets, but no LSP code may be copied. The project is GPL-3.0; JUCE is used under its AGPLv3 option.
 - **No bundled Apple fonts or artwork.** SF Pro is used only when it is installed on the user's machine.
 
-## Other plug-ins in the Tide suite
-
-Use this file as the template for a new Tide plug-in's AGENTS.md; the sections above apply to all of them. On top of that:
+## Suite conventions
 
 - **Stack:** JUCE 9, C++20, CMake, AUv2 + AUv3, macOS 12+, universal binary, GPL-3.0.
-- **Identity:** manufacturer code `Tide`, a unique four-character subtype (Press: `TdPr`), bundle ID `com.tide.<name>`. Fixed once released.
-- **Layout:** the same split as Press: a JUCE-free `Source/dsp/` engine with its own tests, a thin JUCE layer, and the editor in `Source/ui/`. Copy `scripts/` and adapt it.
-- **Shared style:** use `shared/tide_style` as it is; don't fork it. Changes to it must stay generic and keep the other plug-ins building.
-- **Colour:** each plug-in has one accent, set with `TIDE_ACCENT_COLOUR` and `TIDE_ACCENT_SOFT_COLOUR` (Press: northern-lights green). The background is black, amber always means gain reduction, and violet always means the sidechain or key.
+- **Identity:** manufacturer code `Tide`, a unique four-character subtype, bundle ID `com.tide.<name>`, target `Tide<Name>`, product name `Tide <Name>`. The scripts rely on that naming. Fixed once released.
+
+  | Plug-in | Folder | Subtype | Accent |
+  |---|---|---|---|
+  | Tide Press | `plugins/press` | `TdPr` | northern-lights green |
+  | Tide Shape | `plugins/shape` | `TdSh` | coral pink |
+
+- **Shared style:** use `shared/tide_style` as it is; don't fork it or copy it into a plug-in. Changes to it must stay generic and keep every plug-in building and looking right.
+- **Colour:** each plug-in has one accent, set with `TIDE_ACCENT_COLOUR` and `TIDE_ACCENT_SOFT_COLOUR` in its `CMakeLists.txt`. The background is black, amber always means gain reduction, and violet always means the sidechain or key.
 - **Look:**
   - Lay controls on `tide::GlassPanel`s over a full-window display.
   - Nothing live moves under the glass. Call `Backdrop::capture` only when the background changes, and `Backdrop::relight` every frame for light that reacts to the audio.
@@ -78,9 +87,17 @@ Use this file as the template for a new Tide plug-in's AGENTS.md; the sections a
   - Make the window resizable with a fixed aspect ratio.
   - Check every UI change with the snapshot tool.
 
+## Adding a plug-in
+
+1. Copy an existing plug-in's folder to `plugins/<name>` (lower case, one word) and rename its target, product name, bundle ID, subtype, export prefix and accent. Pick a subtype and accent no other plug-in uses, and keep clear of amber and violet.
+2. Replace its `Source/`, `tests/` and `tools/` with the new plug-in's, keeping the same split.
+3. Rewrite its `AGENTS.md` (only what is specific to it: purpose, latency, extra rules) and `README.md`, and keep its one-line `CLAUDE.md`.
+4. Add it to the table above and to the root README.
+5. `scripts/check.sh` picks it up on its own.
+
 ## Style
 
 - Formatting: 4-space indent, braces on their own lines, a space before call parentheses, as in the existing code.
 - Put the SPDX licence identifier (`GPL-3.0-or-later`) at the top of every source file.
 - Comment *why*, not *what*.
-- Keep the README and other docs short: what it does and how to use it. Explanations belong in code comments, not in the docs.
+- Keep the READMEs and other docs short: what it does and how to use it. Explanations belong in code comments, not in the docs.
