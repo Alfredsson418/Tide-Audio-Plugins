@@ -67,3 +67,4 @@ JUCE_DIR=/path/to/JUCE scripts/check.sh
 - Formatting: 4-space indent, braces on their own lines, a space before call parentheses, as in the existing code.
 - Put the SPDX licence identifier (`GPL-3.0-or-later`) at the top of every source file.
 - Comment *why*, not *what*.
+- Keep the README and other docs short: what it does and how to use it. Explanations belong in code comments, not in the docs.
