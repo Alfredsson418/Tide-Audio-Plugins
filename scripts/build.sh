@@ -11,7 +11,6 @@ CONFIG="${CONFIG:-Release}"
 
 args=(-G Xcode -B "$BUILD_DIR")
 [[ -n "${JUCE_DIR:-}" ]] && args+=(-DTIDE_JUCE_DIR="$JUCE_DIR")
-[[ -n "${DEVELOPMENT_TEAM:-}" ]] && args+=(-DCMAKE_XCODE_ATTRIBUTE_DEVELOPMENT_TEAM="$DEVELOPMENT_TEAM")
 
 cmake "${args[@]}"
 cmake --build "$BUILD_DIR" --config "$CONFIG" --parallel

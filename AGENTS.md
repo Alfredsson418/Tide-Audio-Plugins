@@ -1,6 +1,6 @@
 # Tide Press: instructions for coding agents
 
-Tide Press is a band-limited sidechain compressor for Logic Pro (AUv2 + AUv3, macOS, JUCE, C++20). It belongs to the Tide plug-in suite. Read [README.md](README.md) for features, design decisions, building and signing.
+Tide Press is a band-limited sidechain compressor for Logic Pro (AUv2 + AUv3, macOS, JUCE, C++20). It belongs to the Tide plug-in suite. Read [README.md](README.md) for features, design decisions, building and validation.
 
 ## Layout
 
@@ -11,7 +11,7 @@ Tide Press is a band-limited sidechain compressor for Logic Pro (AUv2 + AUv3, ma
 | `Source/ui/` | Editor components (spectrum, meters) | UI thread only |
 | `shared/tide_style/` | JUCE module shared by the Tide suite (Tide Shape uses it too) | Nothing specific to Press goes here |
 | `tests/DspTests.cpp` | Engine tests and CPU benchmark, no JUCE needed | Add a test for every DSP change |
-| `scripts/` | Build, check, auval, signing | |
+| `scripts/` | Build, check, auval | |
 
 ## Commit regularly
 
@@ -25,7 +25,7 @@ The user wants a steady history of small commits.
 - **Never commit:**
   - `build*/` or other build output
   - downloaded JUCE checkouts
-  - signing certificates, notarization credentials, `.env` files, or Apple team or account details
+  - certificates, credentials, `.env` files, or Apple account details
 - Stage files by name (`git add path …`), not with `git add -A`, so stray files stay out.
 
 ## Checks

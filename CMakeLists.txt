@@ -37,7 +37,7 @@ juce_add_module("${CMAKE_CURRENT_SOURCE_DIR}/shared/tide_style")
 # Plug-in
 set(TIDE_FORMATS AU Standalone)
 if(CMAKE_GENERATOR STREQUAL "Xcode")
-    # JUCE builds AUv3 app extensions with the Xcode generator only. The extension ships
+    # JUCE builds AUv3 app extensions with the Xcode generator only. The extension lives
     # inside the Standalone app, which is what registers it with the system.
     list(APPEND TIDE_FORMATS AUv3)
 else()
