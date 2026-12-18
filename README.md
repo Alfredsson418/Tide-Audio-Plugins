@@ -37,7 +37,7 @@ Outputs are in `build/plugins/<plugin>/Tide<Plugin>_artefacts/Release/`.
 - `shared/tide_style/`: the suite's look as a JUCE module. Each plug-in sets its own accent with `TIDE_ACCENT_COLOUR`; amber means gain reduction and violet the sidechain everywhere.
 - `scripts/`: build and check scripts that take plug-in names.
 
-To add a plug-in, see [AGENTS.md](AGENTS.md#adding-a-plug-in).
+Planned plug-ins are in [ROADMAP.md](ROADMAP.md). To add one, see [AGENTS.md](AGENTS.md#adding-a-plug-in).
 
 ## Licence
 

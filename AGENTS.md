@@ -90,7 +90,7 @@ JUCE_DIR=/path/to/JUCE scripts/check.sh
 
 ## Adding a plug-in
 
-1. Copy an existing plug-in's folder to `plugins/<name>` (lower case, one word) and rename its target, product name, bundle ID, subtype, export prefix and accent. Pick a subtype and accent no other plug-in uses, and keep clear of amber and violet.
+1. Start from its entry in [ROADMAP.md](ROADMAP.md), if it has one, and remove it from there once it is added. Copy an existing plug-in's folder to `plugins/<name>` (lower case, one word) and rename its target, product name, bundle ID, subtype, export prefix and accent. Pick a subtype and accent no other plug-in uses, and keep clear of amber and violet.
 2. Replace its `Source/`, `tests/` and `tools/` with the new plug-in's, keeping the same split.
 3. Rewrite its `AGENTS.md` (only what is specific to it: purpose, latency, what drives its lighting, extra rules) and `README.md`, and keep its one-line `CLAUDE.md`.
 4. Add it to the table above and as a cell in the root README's grid: screenshot, name and one line, two plug-ins per row.
