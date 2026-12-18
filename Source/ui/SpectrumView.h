@@ -17,9 +17,12 @@ public:
     void setFrame (const std::vector<float>& outputLevels, const std::vector<float>& sidechainLevels,
                    float gainReductionDb, bool showSidechain);
 
-    /** The part of the view not covered by glass, in local coordinates. Labels and interaction stay
-        inside it; the background, spectrum body and band shading run on underneath the glass. */
+    /** The part of the view not covered by glass, in local coordinates. The live spectrum, labels and
+        interaction stay inside it; only the background and band shading run on underneath the glass. */
     void setClearArea (juce::Rectangle<float> area);
+
+    /** Changes whenever what lies under the glass changes (size, clear area, band settings). */
+    juce::String staticKey() const;
 
     void paint (juce::Graphics&) override;
     void resized() override;
@@ -69,7 +72,7 @@ private:
     bool sidechainVisible = false;
 
     juce::Rectangle<float> clear, plot;
-    float levelBottom = 0.0f; // y of kBottomDb: below the clear area, under the glass
+    float levelBottom = 0.0f; // y of kBottomDb: the bottom of the plot
 
     struct StaticLayer
     {

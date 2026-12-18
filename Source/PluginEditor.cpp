@@ -102,7 +102,14 @@ public:
         const bool external = param (state, ids::scSource).getValue() >= 0.5f;
         const bool listening = param (state, ids::listen).getValue() >= 0.5f;
         spectrum.setFrame (out, sc, curveGrDb, external || listening || hpfOn.getToggleState() || lpfOn.getToggleState());
-        backdrop.capture (spectrum); // the glass shows this frame's spectrum, blurred
+        // Nothing live moves under the glass, so the blurred backdrop only needs taking again
+        // when the background behind it changes.
+        if (const auto key = spectrum.staticKey(); key != backdropKey)
+        {
+            backdropKey = key;
+            backdrop.capture (spectrum);
+            repaint();
+        }
         meter.update (grDb, dt);
         history.update (grDb, scDb, dt);
 
@@ -233,6 +240,7 @@ private:
     juce::AudioProcessorValueTreeState& state;
 
     glass::Backdrop backdrop; // before the panels, which hold a reference to it
+    juce::String backdropKey;
     SpectrumView spectrum;
     tide::GlassPanel headerGlass, historyGlass, meterGlass, bandGlass, dynamicsGlass, sidechainGlass;
 

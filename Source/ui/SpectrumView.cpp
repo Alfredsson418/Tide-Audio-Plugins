@@ -13,6 +13,7 @@ namespace
     constexpr float kMinBandRatio = 1.06f;             // edges never cross
     constexpr float kHandleGrab = 7.0f;
     constexpr float kPillRow = 30.0f;                  // room above the plot for the edge labels
+    constexpr float kLabelRow = 20.0f;                 // room below the plot for the frequency labels
 
     juce::RangedAudioParameter& param (juce::AudioProcessorValueTreeState& s, const char* id)
     {
@@ -51,7 +52,8 @@ void SpectrumView::setFrame (const std::vector<float>& outputLevels, const std::
     sidechain = sidechainLevels;
     gainReduction = gainReductionDb;
     sidechainVisible = showSidechain;
-    repaint();
+    // Only the clear area moves; repainting all of it would redraw every glass panel too.
+    repaint (clear.getSmallestIntegerContainer());
 }
 
 void SpectrumView::setClearArea (juce::Rectangle<float> area)
@@ -66,9 +68,9 @@ void SpectrumView::resized()
     if (clear.isEmpty())
         clear = getLocalBounds().toFloat();
 
-    // The spectrum spans the full width; its quiet end runs on under the glass below the clear area.
-    plot = getLocalBounds().toFloat().withTop (clear.getY() + kPillRow).withBottom (clear.getBottom());
-    levelBottom = clear.getBottom() + ((float) getHeight() - clear.getBottom()) * 0.55f;
+    // The whole level range fits in the clear area, so nothing live moves behind the glass.
+    plot = getLocalBounds().toFloat().withTop (clear.getY() + kPillRow).withBottom (clear.getBottom() - kLabelRow);
+    levelBottom = plot.getBottom();
 }
 
 float SpectrumView::xForFreq (float hz) const noexcept
@@ -108,14 +110,14 @@ void SpectrumView::paint (juce::Graphics& g)
     paintBand (g);
     paintSidechainFilters (g);
 
-    // Frequency labels along the bottom of the clear area.
+    // Frequency labels in their own row under the plot.
     g.setFont (Fonts::get (10.5f));
     g.setColour (colours::textFaint);
     for (float f : { 50.0f, 100.0f, 200.0f, 500.0f, 1000.0f, 2000.0f, 5000.0f, 10000.0f })
     {
         const float x = xForFreq (f);
         const auto text = f >= 1000.0f ? juce::String ((int) (f / 1000.0f)) + "k" : juce::String ((int) f);
-        g.drawText (text, juce::Rectangle<float> (x - 20.0f, clear.getBottom() - 17.0f, 40.0f, 14.0f), juce::Justification::centred, false);
+        g.drawText (text, juce::Rectangle<float> (x - 20.0f, plot.getBottom() + 3.0f, 40.0f, 14.0f), juce::Justification::centred, false);
     }
 }
 
@@ -125,9 +127,7 @@ void SpectrumView::drawStaticLayer (juce::Graphics& g)
     // but they are the most expensive things on screen (large gradients). Cache them, once per
     // render scale: the screen and the quarter-size backdrop capture both paint this view.
     const float scale = juce::jmax (0.1f, g.getInternalContext().getPhysicalPixelScaleFactor());
-    const auto key = juce::String (getWidth()) + "x" + juce::String (getHeight()) + "|" + clear.toString()
-                   + "|" + juce::String ((int) low.isOn()) + juce::String (low.hz()) + juce::String (low.slopeIndex())
-                   + "|" + juce::String ((int) high.isOn()) + juce::String (high.hz()) + juce::String (high.slopeIndex());
+    const auto key = staticKey();
 
     auto* layer = std::find_if (std::begin (staticLayers), std::end (staticLayers),
                                 [&] (const StaticLayer& l) { return juce::approximatelyEqual (l.scale, scale); });
@@ -151,6 +151,13 @@ void SpectrumView::drawStaticLayer (juce::Graphics& g)
         layer->scale = scale;
     }
     g.drawImage (layer->image, getLocalBounds().toFloat());
+}
+
+juce::String SpectrumView::staticKey() const
+{
+    return juce::String (getWidth()) + "x" + juce::String (getHeight()) + "|" + clear.toString()
+         + "|" + juce::String ((int) low.isOn()) + juce::String (low.hz()) + juce::String (low.slopeIndex())
+         + "|" + juce::String ((int) high.isOn()) + juce::String (high.hz()) + juce::String (high.slopeIndex());
 }
 
 void SpectrumView::paintBackground (juce::Graphics& g)
@@ -180,14 +187,14 @@ void SpectrumView::paintGrid (juce::Graphics& g)
             if (f < SpectrumAnalyser::kMinHz || f > SpectrumAnalyser::kMaxHz)
                 continue;
             g.setColour (m == 1 ? colours::gridStrong : colours::grid);
-            g.fillRect (juce::Rectangle<float> (std::round (xForFreq (f)), plot.getY(), 1.0f, (float) getHeight() - plot.getY()));
+            g.fillRect (juce::Rectangle<float> (std::round (xForFreq (f)), plot.getY(), 1.0f, plot.getHeight()));
         }
 
     g.setFont (Fonts::get (10.0f));
     for (float db = 0.0f; db > kBottomDb; db -= 12.0f)
     {
         const float y = std::round (yForLevel (db));
-        if (y > clear.getBottom() - 22.0f)
+        if (y > plot.getBottom() - 12.0f)
             break;
         g.setColour (colours::grid);
         g.fillRect (juce::Rectangle<float> (plot.getX(), y, plot.getWidth(), 1.0f));
@@ -198,19 +205,19 @@ void SpectrumView::paintGrid (juce::Graphics& g)
 
 void SpectrumView::paintSpectrum (juce::Graphics& g, const std::vector<float>& levels, juce::Colour colour, bool filled)
 {
-    const float bottom = (float) getHeight() + 2.0f;
+    const float bottom = plot.getBottom();
     juce::Path line;
     for (int i = 0; i < (int) levels.size(); ++i)
     {
         const float x = xForFreq (SpectrumAnalyser::frequencyAt (i));
-        const float y = juce::jlimit (plot.getY() - 2.0f, bottom, yForLevel (levels[(size_t) i]));
+        const float y = juce::jlimit (plot.getY(), bottom, yForLevel (levels[(size_t) i]));
         if (i == 0) line.startNewSubPath (x, y);
         else        line.lineTo (x, y);
     }
 
     if (filled)
     {
-        // A coloured body under the line: it is what tints the glass panels further down.
+        // A coloured body under the line, ending at the bottom of the plot.
         auto area = line;
         area.lineTo (plot.getRight(), bottom);
         area.lineTo (plot.getX(), bottom);
@@ -245,7 +252,7 @@ void SpectrumView::paintBand (juce::Graphics& g)
     const float makeupGain = juce::Decibels::decibelsToGain (makeup.convertFrom0to1 (makeup.getValue()));
     const float bandGain = 1.0f + mixAmount * (juce::Decibels::decibelsToGain (-gainReduction) * makeupGain - 1.0f);
     const float zeroY = plot.getY() + plot.getHeight() * 0.14f;
-    const float pxPerDb = (clear.getBottom() - 26.0f - zeroY) / kResponseRangeDb;
+    const float pxPerDb = (plot.getBottom() - 6.0f - zeroY) / kResponseRangeDb;
 
     juce::Path response;
     const int steps = juce::jmax (64, (int) plot.getWidth() / 3);
@@ -274,7 +281,7 @@ void SpectrumView::paintBand (juce::Graphics& g)
         const bool on = e.isOn();
         const bool hot = hover == which || dragging == which;
         const auto colour = on ? colours::accent : colours::textFaint;
-        const float top = plot.getY(), bottom = clear.getBottom() - 20.0f;
+        const float top = plot.getY(), bottom = plot.getBottom();
 
         g.setColour (colour.withAlpha (hot ? 0.95f : 0.6f));
         if (on)
@@ -312,7 +319,7 @@ void SpectrumView::paintSidechainFilters (juce::Graphics& g)
         if (on.getValue() < 0.5f)
             return;
         const float x = xForFreq (freq.convertFrom0to1 (freq.getValue()));
-        const float y = clear.getBottom() - 20.0f;
+        const float y = plot.getBottom();
         juce::Path tri;
         tri.addTriangle (x, y - 9.0f, x - 5.0f, y, x + 5.0f, y);
         g.setColour (colours::sidechain.withAlpha (0.9f));
