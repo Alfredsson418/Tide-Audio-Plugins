@@ -22,6 +22,11 @@ A suite of audio plug-ins for Logic Pro (AUv2 + AUv3, macOS). They share one loo
       <h3><a href="plugins/echo/README.md">Tide Echo</a></h3>
       Stereo and ping-pong delay whose repeats duck under the dry signal or a side chain.
     </td>
+    <td width="50%" valign="top">
+      <a href="plugins/pulse/README.md"><img src="plugins/pulse/docs/screenshot.png" alt="Tide Pulse" width="100%"></a>
+      <h3><a href="plugins/pulse/README.md">Tide Pulse</a></h3>
+      Tremolo, auto-pan and harmonic tremolo, locked to the song, on one band or all of it.
+    </td>
   </tr>
 </table>
 
