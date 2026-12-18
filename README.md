@@ -36,7 +36,7 @@ The code is in three layers:
 
 ## Building
 
-You need macOS 11+, Xcode 15+ and CMake 3.22+. CMake downloads JUCE (default tag `8.0.8`) on first configure. To use a JUCE checkout you already have, pass `JUCE_DIR=…`, or `-DTIDE_JUCE_TAG=…` for another release.
+You need macOS 12+, Xcode 15+ and CMake 3.22+. CMake downloads JUCE (default tag `9.0.7`) on first configure. To use a JUCE checkout you already have, pass `JUCE_DIR=…`, or `-DTIDE_JUCE_TAG=…` for another release.
 
 ```sh
 scripts/build.sh                 # Xcode generator, Release, universal binary, then runs the DSP tests
@@ -52,6 +52,10 @@ Outputs, in `build/TidePress_artefacts/Release/`:
 JUCE builds AUv3 only with the Xcode generator. With Ninja or Make you get AUv2 and Standalone.
 
 **Before you ship, set your own bundle ID prefix** (`-DTIDE_BUNDLE_ID_PREFIX=com.yourdomain`). Keep the four-character codes (`Tide` / `TdPr`) unchanged from the first release onward, because Logic stores them in sessions. AUv2 and AUv3 share them on purpose, so sessions open with either.
+
+### Quick check without Xcode
+
+`scripts/check.sh` runs the DSP tests, then builds AUv2 and Standalone with CMake and Ninja using only the Command Line Tools. This is the check to run before every commit (see [AGENTS.md](AGENTS.md)).
 
 ### DSP tests without JUCE
 
