@@ -77,6 +77,7 @@ void TidePressProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
 
     storeMax (ui.gainReductionDb, meters.maxGainReductionDb);
     storeMax (ui.sidechainDb, meters.maxSidechainDb);
+    ui.blocksProcessed.fetch_add (1, std::memory_order_release);
 }
 
 void TidePressProcessor::processBlockBypassed (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)

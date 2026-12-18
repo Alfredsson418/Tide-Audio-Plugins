@@ -33,6 +33,11 @@ private:
     juce::TooltipWindow tooltips { this, 700 };
     SpectrumAnalyser outputAnalyser, sidechainAnalyser;
     double lastFrameTime = 0.0;
+
+    // Display frames and audio blocks don't line up: a frame can arrive before the next block.
+    std::uint32_t lastBlockCount = 0;
+    float heldGainReduction = 0.0f, heldSidechain = -120.0f, secondsWithoutAudio = 0.0f;
+    float curveGainReduction = 0.0f; // smoothed for the spectrum's response curve
     juce::VBlankAttachment vblank;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (TidePressEditor)

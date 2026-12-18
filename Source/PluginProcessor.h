@@ -7,6 +7,8 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
+#include <cstdint>
+
 namespace tide::press
 {
 class TidePressProcessor final : public juce::AudioProcessor,
@@ -52,6 +54,9 @@ public:
         std::atomic<bool> enabled { false };            // set by the editor while it is open
         std::atomic<float> gainReductionDb { 0.0f };    // max since the editor last read it (positive dB)
         std::atomic<float> sidechainDb { -120.0f };     // max since the editor last read it
+        // Incremented after every block. Lets the editor tell "no new audio since the last
+        // frame" (keep showing the last value) from "the gain reduction really is 0 dB".
+        std::atomic<std::uint32_t> blocksProcessed { 0 };
         std::atomic<double> sampleRate { 48000.0 };
         std::atomic<bool> externalAvailable { false };  // host has the side-chain bus enabled
 

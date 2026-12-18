@@ -79,11 +79,11 @@ public:
 
     void syncPresetMenu() { presets.setSelectedId (processor.getCurrentProgram() + 1, juce::dontSendNotification); }
 
-    void frame (const std::vector<float>& out, const std::vector<float>& sc, float grDb, float scDb, float dt)
+    void frame (const std::vector<float>& out, const std::vector<float>& sc, float grDb, float curveGrDb, float scDb, float dt)
     {
         const bool external = param (state, ids::scSource).getValue() >= 0.5f;
         const bool listening = param (state, ids::listen).getValue() >= 0.5f;
-        spectrum.setFrame (out, sc, grDb, external || listening || hpfOn.getToggleState() || lpfOn.getToggleState());
+        spectrum.setFrame (out, sc, curveGrDb, external || listening || hpfOn.getToggleState() || lpfOn.getToggleState());
         meter.update (grDb, dt);
         history.update (grDb, scDb, dt);
 
@@ -294,8 +294,34 @@ void TidePressEditor::tick()
     outputAnalyser.update (pressProcessor.ui.output, sr, dt);
     sidechainAnalyser.update (pressProcessor.ui.sidechain, sr, dt);
 
-    const float gr = pressProcessor.ui.gainReductionDb.exchange (0.0f);
-    const float sc = pressProcessor.ui.sidechainDb.exchange (-120.0f);
-    content->frame (outputAnalyser.getLevels(), sidechainAnalyser.getLevels(), gr, sc, dt);
+    // Read the maxima since the last frame. If no block has been processed since then they are
+    // just the reset values, not a real 0 dB, so keep showing the previous frame's values.
+    // (Reading them as 0 made the display flicker whenever frames outpaced the host's blocks.)
+    auto& ui = pressProcessor.ui;
+    const auto blocks = ui.blocksProcessed.load (std::memory_order_acquire);
+    const float gr = ui.gainReductionDb.exchange (0.0f);
+    const float sc = ui.sidechainDb.exchange (-120.0f);
+    const bool fresh = blocks != lastBlockCount || gr > 0.0f || sc > -120.0f; // the latter two: a block landed after the count was read
+    lastBlockCount = blocks;
+
+    if (fresh)
+    {
+        heldGainReduction = gr;
+        heldSidechain = sc;
+        secondsWithoutAudio = 0.0f;
+    }
+    else if ((secondsWithoutAudio += dt) > 0.25f)
+    {
+        // The host has stopped calling us (e.g. transport stopped): let the displays fall.
+        heldGainReduction = 0.0f;
+        heldSidechain = -120.0f;
+    }
+
+    // Instant attack, ~50 ms release, like a meter: follows the compressor without jitter.
+    curveGainReduction = heldGainReduction >= curveGainReduction
+                             ? heldGainReduction
+                             : curveGainReduction + (heldGainReduction - curveGainReduction) * (1.0f - std::exp (-dt / 0.05f));
+
+    content->frame (outputAnalyser.getLevels(), sidechainAnalyser.getLevels(), heldGainReduction, curveGainReduction, heldSidechain, dt);
 }
 } // namespace tide::press
