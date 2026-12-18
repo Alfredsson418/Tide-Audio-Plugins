@@ -406,7 +406,7 @@ void EqDisplay::paintCurves (juce::Graphics& g)
             fill.lineTo (plot.getX(), zeroY);
             fill.closeSubPath();
             // The fill brightens with what the band is working on.
-            g.setColour (colour.withAlpha ((focus ? 0.20f : 0.11f) + 0.30f * bandEnergy[(size_t) b]));
+            g.setColour (colour.withAlpha ((focus ? 0.20f : 0.11f) + 0.21f * bandEnergy[(size_t) b]));
             g.fillPath (fill);
         }
         g.setColour (colour.withAlpha (on ? (focus ? 0.95f : 0.55f) : 0.35f));
@@ -427,8 +427,8 @@ void EqDisplay::paintCurves (juce::Graphics& g)
     {
         const auto p = pathFor (sum);
         // The glow breathes with the output level.
-        g.setColour (colours::accent.withAlpha (0.18f + 0.40f * outputEnergy));
-        g.strokePath (p, juce::PathStrokeType (5.0f + 6.0f * outputEnergy, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        g.setColour (colours::accent.withAlpha (0.20f + 0.20f * outputEnergy));
+        g.strokePath (p, juce::PathStrokeType (5.5f + 3.0f * outputEnergy, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
         g.setColour (juce::Colours::white.withAlpha (0.92f));
         if (dashedLine)
         {
@@ -468,7 +468,7 @@ void EqDisplay::paintNodes (juce::Graphics& g)
             const bool focus = b == hover || b == dragging;
             // Live nodes pulse in size with their band's energy.
             const float energy = band.isOn() ? bandEnergy[(size_t) b] : 0.0f;
-            const float r = kNodeRadius + (focus ? 1.5f : 0.0f) + 2.5f * energy;
+            const float r = kNodeRadius + (focus ? 1.5f : 0.0f) + 1.2f * energy;
             const auto circle = juce::Rectangle<float> (r * 2.0f, r * 2.0f).withCentre (c);
             const auto colour = bandColour (b);
 
@@ -477,11 +477,11 @@ void EqDisplay::paintNodes (juce::Graphics& g)
                 // A halo that swells and fades with the music around the band's frequency.
                 if (energy > 0.01f)
                 {
-                    const float haloRadius = r + 8.0f + 34.0f * energy;
-                    juce::ColourGradient halo (colour.withAlpha (0.9f * energy), c.x, c.y,
+                    const float haloRadius = r + 7.0f + 24.0f * energy;
+                    juce::ColourGradient halo (colour.withAlpha (0.7f * energy), c.x, c.y,
                                                colour.withAlpha (0.0f), c.x + haloRadius, c.y, true);
-                    halo.addColour (r / haloRadius, colour.withAlpha (0.75f * energy));
-                    halo.addColour (0.6, colour.withAlpha (0.22f * energy));
+                    halo.addColour (r / haloRadius, colour.withAlpha (0.6f * energy));
+                    halo.addColour (0.6, colour.withAlpha (0.16f * energy));
                     g.setGradientFill (halo);
                     g.fillEllipse (juce::Rectangle<float> (haloRadius * 2.0f, haloRadius * 2.0f).withCentre (c));
                 }

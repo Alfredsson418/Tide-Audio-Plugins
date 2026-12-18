@@ -195,12 +195,12 @@ private:
         float value = 0.0f, average = 0.0f;
 
         /** `level` is 0..1. Hits stand out from the steady level: a sustained pad gives a soft glow,
-            a kick or a snare a flash. Instant attack, a quick fade, so it pulses with the beat. */
+            a kick or a snare a flash. Instant attack, a quarter-second fade, so it pulses with the beat. */
         void follow (float level, float dt)
         {
             average += (level - average) * (1.0f - std::exp (-dt / 0.6f));
-            const float target = juce::jlimit (0.0f, 1.0f, 0.35f * level + 2.2f * juce::jmax (0.0f, level - average));
-            value = target > value ? target : value + (target - value) * (1.0f - std::exp (-dt / 0.18f));
+            const float target = juce::jlimit (0.0f, 1.0f, 0.35f * level + 1.6f * juce::jmax (0.0f, level - average));
+            value = target > value ? target : value + (target - value) * (1.0f - std::exp (-dt / 0.25f));
         }
     };
 
@@ -255,15 +255,15 @@ private:
             {
                 const float energy = bandLights[(size_t) b].value;
                 const auto col = columns[(size_t) b]->getBounds().toFloat();
-                light ({ col.getCentreX(), col.getBottom() - 10.0f }, 150.0f, bandColour (b), 0.75f * energy);
+                light ({ col.getCentreX(), col.getBottom() - 10.0f }, 135.0f, bandColour (b), 0.58f * energy);
 
                 // Rising from the band's place on the display into the header.
                 auto& freq = *state.getParameter (ids::band (b, F::freq));
                 const float x = juce::jlimit (header.getX() + 20.0f, header.getRight() - 20.0f,
                                               (float) display.getX() + display.xForFreq (freq.convertFrom0to1 (freq.getValue())));
-                light ({ x, header.getBottom() + 4.0f }, 110.0f, bandColour (b), 0.70f * energy);
+                light ({ x, header.getBottom() + 4.0f }, 100.0f, bandColour (b), 0.54f * energy);
             }
-            light ({ out.getCentreX(), out.getBottom() - 20.0f }, 150.0f, colours::accent, 0.70f * outputLight.value);
+            light ({ out.getCentreX(), out.getBottom() - 20.0f }, 145.0f, colours::accent, 0.58f * outputLight.value);
         });
 
         for (auto* glass : { &headerGlass, &stripGlass, &outputGlass })
