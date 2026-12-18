@@ -27,6 +27,7 @@ BandColumn::BandColumn (juce::AudioProcessorValueTreeState& s, int b)
       colour (bandColour (b)),
       onParam (param (s, b, ids::Field::on)),
       typeParam (param (s, b, ids::Field::type)),
+      dynamicParam (param (s, b, ids::Field::dynamic)),
       power (onParam, juce::String (b + 1), colour),
       type (typeParam, typeNames(), colour),
       freq (param (s, b, ids::Field::freq), "Freq", colour),
@@ -34,7 +35,14 @@ BandColumn::BandColumn (juce::AudioProcessorValueTreeState& s, int b)
       q (param (s, b, ids::Field::q), "Q", colour),
       slope (param (s, b, ids::Field::slope), shortSlopes(), colour),
       placeLeftRight (param (s, b, ids::Field::placement), { "L+R", "L", "R" }, colour),
-      placeMidSide (param (s, b, ids::Field::placement), { "M+S", "M", "S" }, colour)
+      placeMidSide (param (s, b, ids::Field::placement), { "M+S", "M", "S" }, colour),
+      dynamic (dynamicParam, { "Static", "Dynamic" }, colour),
+      threshold (param (s, b, ids::Field::threshold), "Thresh", colour),
+      range (param (s, b, ids::Field::range), "Range", colour),
+      ratio (param (s, b, ids::Field::ratio), "Ratio", colour),
+      attack (param (s, b, ids::Field::attack), "Attack", colour),
+      release (param (s, b, ids::Field::release), "Release", colour),
+      key (param (s, b, ids::Field::key), { "Input", "Side" }, colours::sidechain)
 {
     setTitle ("Band " + juce::String (b + 1));
     for (juce::Component* c : { (juce::Component*) &power, (juce::Component*) &type, (juce::Component*) &freq, (juce::Component*) &gain,
@@ -42,6 +50,18 @@ BandColumn::BandColumn (juce::AudioProcessorValueTreeState& s, int b)
         addAndMakeVisible (c);
     placeLeftRight.setVisible (false);
     placeMidSide.setVisible (false);
+    for (auto* c : dynamicControls())
+        addChildComponent (c);
+    for (auto* f : { &threshold, &range, &ratio, &attack, &release })
+        f->setInline (true);
+    dynamic.setTooltip ("Dynamic: the band's gain moves with the level in its band, for bells and shelves in Minimum "
+                        "or Matched phase");
+    threshold.setTooltip ("Threshold: the band level, in dB RMS, above which the gain starts to move");
+    range.setTooltip ("Range: how far the gain can move from its setting. Negative cuts as the band gets loud, positive boosts");
+    ratio.setTooltip ("Ratio: how quickly the gain moves as the level rises above the threshold");
+    attack.setTooltip ("Attack: how fast the gain moves away from its setting");
+    release.setTooltip ("Release: how fast it comes back");
+    key.setTooltip ("Key: the band listens to its own input, or to the same band of the side chain");
     type.paintIcon = [] (juce::Graphics& g, juce::Rectangle<float> area, int index, juce::Colour c) { paintTypeIcon (g, area, index, c); };
     type.onChange = [this] { type.setTooltip ("Type: " + typeNames()[type.getIndex()]); };
     type.setTooltip ("Type: " + typeNames()[type.getIndex()]);
@@ -50,14 +70,29 @@ BandColumn::BandColumn (juce::AudioProcessorValueTreeState& s, int b)
     placeMidSide.setTooltip ("Which channel this band works on");
 }
 
-void BandColumn::update (int channelMode, bool isSelected)
+std::array<juce::Component*, 6> BandColumn::eqControls()
+{
+    return { &freq, &gain, &q, &slope, &placeLeftRight, &placeMidSide };
+}
+
+std::array<juce::Component*, 7> BandColumn::dynamicControls()
+{
+    return { &dynamic, &threshold, &range, &ratio, &attack, &release, &key };
+}
+
+void BandColumn::update (Page newPage, int channelMode, bool linearPhase, bool isSelected)
 {
     const bool on = onParam.getValue() >= 0.5f;
+    const bool dyn = dynamicParam.getValue() >= 0.5f;
     const int t = juce::roundToInt (typeParam.convertFrom0to1 (typeParam.getValue()));
-    if (on == wasOn && t == lastType && channelMode == lastChannelMode && isSelected == selected)
+    if (newPage == page && on == wasOn && dyn == wasDynamic && linearPhase == wasLinear && t == lastType
+        && channelMode == lastChannelMode && isSelected == selected && lastType >= 0)
         return;
 
+    page = newPage;
     wasOn = on;
+    wasDynamic = dyn;
+    wasLinear = linearPhase;
     lastType = t;
     lastChannelMode = channelMode;
     selected = isSelected;
@@ -65,13 +100,35 @@ void BandColumn::update (int channelMode, bool isSelected)
     const auto filterType = (dsp::FilterType) t;
     gain.setActive (dsp::typeUsesGain (filterType));
     slope.setActive (dsp::typeUsesSlope (filterType));
-    placeLeftRight.setVisible (channelMode == 1);
-    placeMidSide.setVisible (channelMode == 2);
+
+    const bool eqPage = page == Page::eq;
+    for (auto* c : eqControls())
+        c->setVisible (eqPage);
+    placeLeftRight.setVisible (eqPage && channelMode == 1);
+    placeMidSide.setVisible (eqPage && channelMode == 2);
+    for (auto* c : dynamicControls())
+        c->setVisible (! eqPage);
+
+    // Dynamics need a gain to move and filters that can move it: bells and shelves, not linear phase.
+    const bool canBeDynamic = dsp::typeUsesGain (filterType) && ! linearPhase;
+    dynamic.setEnabled (canBeDynamic);
+    dynamic.setAlpha (canBeDynamic ? 1.0f : 0.35f);
+    for (auto* f : { &threshold, &range, &ratio, &attack, &release })
+        f->setActive (canBeDynamic && dyn);
+    key.setEnabled (canBeDynamic && dyn);
+    key.setAlpha (canBeDynamic && dyn ? 1.0f : 0.35f);
 
     // A band that is off stays readable but steps back.
     for (juce::Component* c : { (juce::Component*) &type, (juce::Component*) &freq, (juce::Component*) &gain, (juce::Component*) &q,
-                                (juce::Component*) &slope, (juce::Component*) &placeLeftRight, (juce::Component*) &placeMidSide })
+                                (juce::Component*) &slope, (juce::Component*) &placeLeftRight, (juce::Component*) &placeMidSide,
+                                (juce::Component*) &threshold, (juce::Component*) &range, (juce::Component*) &ratio,
+                                (juce::Component*) &attack, (juce::Component*) &release })
         c->setAlpha (on ? 1.0f : 0.55f);
+    if (! on)
+    {
+        dynamic.setAlpha (dynamic.getAlpha() * 0.55f);
+        key.setAlpha (key.getAlpha() * 0.55f);
+    }
     repaint();
 }
 
@@ -110,6 +167,18 @@ void BandColumn::resized()
     freq.setBounds (r.removeFromTop (h));
     gain.setBounds (r.removeFromTop (h));
     q.setBounds (r);
+
+    // The dynamics page: the switch under the header, the key at the bottom, the numbers between.
+    auto d = getLocalBounds().reduced (5, 8);
+    d.removeFromTop (26);
+    dynamic.setBounds (d.removeFromTop (20));
+    d.removeFromTop (3);
+    key.setBounds (d.removeFromBottom (20));
+    d.removeFromBottom (3);
+    const int row = d.getHeight() / 5;
+    for (auto* f : { &threshold, &range, &ratio, &attack })
+        f->setBounds (d.removeFromTop (row));
+    release.setBounds (d);
 }
 
 void BandColumn::mouseDown (const juce::MouseEvent&)

@@ -16,6 +16,21 @@ namespace
         float type, freq, gain, q, slope = -1.0f, placement = 0.0f;
     };
 
+    /** Makes band `index` (1-based) of a preset dynamic. */
+    FactoryPreset dynamic (FactoryPreset p, int index, float threshold, float range, float ratio, float attack, float release, bool sideChain = false)
+    {
+        using F = ids::Field;
+        const int i = index - 1;
+        p.values.push_back ({ ids::band (i, F::dynamic), 1.0f });
+        p.values.push_back ({ ids::band (i, F::threshold), threshold });
+        p.values.push_back ({ ids::band (i, F::range), range });
+        p.values.push_back ({ ids::band (i, F::ratio), ratio });
+        p.values.push_back ({ ids::band (i, F::attack), attack });
+        p.values.push_back ({ ids::band (i, F::release), release });
+        p.values.push_back ({ ids::band (i, F::key), sideChain ? 1.0f : 0.0f });
+        return p;
+    }
+
     FactoryPreset make (const char* name, std::initializer_list<Band> bands, std::initializer_list<std::pair<juce::String, float>> globals = {})
     {
         using F = ids::Field;
@@ -52,6 +67,12 @@ const std::vector<FactoryPreset>& getFactoryPresets()
         make ("Mid/Side Widen", { { 1, 1, 120, 0, 0.71f, 1, 2 }, { 7, 3, 8000, 3.0f, 0.71f, -1, 2 } }, { { ids::channels, 2.0f } }),
         make ("Mastering Polish (Linear)", { { 1, 1, 20, 0, 0.71f, 5 }, { 2, 2, 60, 1.0f, 0.71f }, { 4, 4, 300, -1.0f, 0.8f }, { 7, 3, 14000, 1.5f, 0.71f } },
               { { ids::phase, 2.0f } }),
+        // Dynamic bands. New presets go at the end: sessions store the program number.
+        dynamic (make ("De-Ess (Dynamic)", { { 6, 4, 6500, 0, 2.0f } }), 6, -34.0f, -9.0f, 6.0f, 1.0f, 60.0f),
+        dynamic (dynamic (make ("Tame Boom and Harshness (Dynamic)", { { 2, 2, 140, 0, 0.71f }, { 5, 4, 2800, 0, 1.4f } }),
+                          2, -24.0f, -6.0f, 3.0f, 15.0f, 180.0f), 5, -30.0f, -5.0f, 4.0f, 5.0f, 120.0f),
+        dynamic (make ("Room for the Vocal (Side Chain)", { { 5, 4, 2500, 0, 0.8f } }), 5, -36.0f, -4.0f, 3.0f, 10.0f, 200.0f, true),
+        dynamic (make ("Lift the Snap (Dynamic)", { { 6, 4, 4000, 0, 1.2f } }), 6, -30.0f, 4.0f, 3.0f, 2.0f, 80.0f),
     };
     return presets;
 }

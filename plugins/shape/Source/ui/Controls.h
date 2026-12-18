@@ -22,6 +22,9 @@ public:
     /** Inactive fields (gain on a low-pass, say) are dimmed and ignore the mouse. */
     void setActive (bool);
 
+    /** One line, caption on the left and value on the right, for fields stacked closely. */
+    void setInline (bool shouldBeInline) { inlineLayout = shouldBeInline; repaint(); }
+
     void paint (juce::Graphics&) override;
     void mouseEnter (const juce::MouseEvent&) override;
     void mouseExit (const juce::MouseEvent&) override;
@@ -40,7 +43,7 @@ private:
     juce::String caption;
     juce::Colour accent;
     juce::ParameterAttachment attachment;
-    bool active = true, hover = false, dragging = false;
+    bool active = true, hover = false, dragging = false, inlineLayout = false;
     float dragStart = 0.0f;
     std::unique_ptr<juce::TextEditor> editor;
 };

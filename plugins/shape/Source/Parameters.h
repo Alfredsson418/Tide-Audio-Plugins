@@ -15,9 +15,10 @@ namespace ids
     inline constexpr auto channels = "channels";
     inline constexpr auto output = "output";
 
-    // Per band: "b1_on", "b1_type", ... "b8_placement".
-    inline constexpr const char* bandFields[] = { "on", "type", "freq", "gain", "q", "slope", "placement" };
-    enum class Field { on, type, freq, gain, q, slope, placement };
+    // Per band: "b1_on", "b1_type", ... "b8_key". New fields go at the end.
+    inline constexpr const char* bandFields[] = { "on", "type", "freq", "gain", "q", "slope", "placement",
+                                                  "dyn", "threshold", "range", "ratio", "attack", "release", "key" };
+    enum class Field { on, type, freq, gain, q, slope, placement, dynamic, threshold, range, ratio, attack, release, key };
 
     juce::String band (int index, Field field); // index is 0-based; the ID is 1-based
 } // namespace ids
@@ -33,6 +34,7 @@ const juce::StringArray& slopeNames();
 const juce::StringArray& phaseNames();
 const juce::StringArray& channelNames();
 const juce::StringArray& placementNames();
+const juce::StringArray& keyNames();
 
 /** Where each band starts: Logic's Channel EQ layout, all bands off. */
 struct BandDefaults
@@ -58,6 +60,7 @@ private:
     struct Band
     {
         std::atomic<float> *on, *type, *freq, *gain, *q, *slope, *placement;
+        std::atomic<float> *dynamic, *threshold, *range, *ratio, *attack, *release, *key;
     };
     std::array<Band, dsp::kNumBands> bands {};
     std::atomic<float> *phase = nullptr, *channels = nullptr, *output = nullptr;
@@ -67,5 +70,7 @@ private:
 juce::String formatFrequency (float hz);
 juce::String formatGain (float db);
 juce::String formatQ (float q);
+juce::String formatTime (float ms);
+juce::String formatRatio (float ratio);
 
 } // namespace tide::shape

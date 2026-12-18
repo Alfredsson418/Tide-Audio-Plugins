@@ -35,6 +35,8 @@ EqDisplay::EqDisplay (juce::AudioProcessorValueTreeState& s)
         band.q = param (s, ids::band (b, F::q));
         band.slope = param (s, ids::band (b, F::slope));
         band.placement = param (s, ids::band (b, F::placement));
+        band.dynamic = param (s, ids::band (b, F::dynamic));
+        band.range = param (s, ids::band (b, F::range));
         // The attachments only carry gestures; the display redraws every frame anyway.
         band.freqAttachment = std::make_unique<juce::ParameterAttachment> (*band.freq, [] (float) {});
         band.gainAttachment = std::make_unique<juce::ParameterAttachment> (*band.gain, [] (float) {});
@@ -54,7 +56,9 @@ void EqDisplay::setFrame (const std::vector<float>& preLevels, const std::vector
     analyzer = mode;
     if (! juce::approximatelyEqual (sr, sampleRate))
         sampleRate = sr;
+    const auto before = cachedCurveKey;
     updateCurves();
+    updateLiveCurves (cachedCurveKey != before);
     // Only the clear area moves; repainting all of it would redraw every glass panel too.
     repaint (clear.getSmallestIntegerContainer());
 }
@@ -152,8 +156,85 @@ juce::String EqDisplay::curveKey() const
     key << plot.toString() << "|" << sampleRate << "|" << phase.getValue() << "|" << channels.getValue();
     for (const auto& b : bands)
         key << "|" << (int) b.isOn() << ":" << b.type->getValue() << ":" << b.freq->getValue() << ":" << b.gain->getValue()
-            << ":" << b.q->getValue() << ":" << b.slope->getValue() << ":" << b.placement->getValue();
+            << ":" << b.q->getValue() << ":" << b.slope->getValue() << ":" << b.placement->getValue()
+            << ":" << b.dynamic->getValue() << ":" << b.range->getValue();
     return key;
+}
+
+dsp::PhaseMode EqDisplay::phaseMode() const { return (dsp::PhaseMode) juce::roundToInt (phase.convertFrom0to1 (phase.getValue())); }
+
+void EqDisplay::computeCurve (const Band& band, float gainDb, std::vector<float>& curve) const
+{
+    const auto mode = phaseMode();
+    const int points = (int) curveFreqs.size();
+    curve.assign ((size_t) points, 0.0f);
+    const auto type = band.filterType();
+    const auto proto = dsp::makePrototype (type, gainDb, band.qValue(), band.slopeIndex());
+    const double fc = dsp::clampFrequency (band.hz(), sampleRate);
+    if (mode == dsp::PhaseMode::linear)
+    {
+        for (int i = 0; i < points; ++i)
+        {
+            const double f = curveFreqs[(size_t) i];
+            curve[(size_t) i] = f < 0.5 * sampleRate ? (float) (10.0 * std::log10 (std::max (1e-30, proto.magnitudeSquared (f / fc)))) : 0.0f;
+        }
+        return;
+    }
+
+    std::array<dsp::Coeffs, dsp::kMaxSections> sections;
+    const int n = dsp::designBand (proto, type, mode, fc, sampleRate, sections);
+    for (int i = 0; i < points; ++i)
+    {
+        const double omega = 2.0 * dsp::kPi * std::min ((double) curveFreqs[(size_t) i], 0.4999 * sampleRate) / sampleRate;
+        double m = 1.0;
+        for (int s = 0; s < n; ++s)
+            m *= sections[(size_t) s].magnitudeSquared (omega);
+        curve[(size_t) i] = (float) (10.0 * std::log10 (std::max (1e-30, m)));
+    }
+}
+
+void EqDisplay::updateLiveCurves (bool staticChanged)
+{
+    const auto mode = phaseMode();
+    const auto channelMode = (dsp::ChannelMode) juce::roundToInt (channels.convertFrom0to1 (channels.getValue()));
+    bool anyLive = false, changed = staticChanged;
+    for (int b = 0; b < dsp::kNumBands; ++b)
+    {
+        const auto& band = bands[(size_t) b];
+        const float move = dynamicDb[(size_t) b];
+        const bool isLive = band.isOn() && band.isDynamic (mode) && std::abs (move) > 0.05f;
+        if (isLive && (staticChanged || ! live[(size_t) b] || std::abs (move - liveCurveDb[(size_t) b]) > 0.05f))
+        {
+            computeCurve (band, band.db() + move, liveCurves[(size_t) b]);
+            liveCurveDb[(size_t) b] = move;
+            changed = true;
+        }
+        changed = changed || isLive != live[(size_t) b];
+        live[(size_t) b] = isLive;
+        anyLive = anyLive || isLive;
+    }
+    if (! changed)
+        return;
+
+    liveSumFirst = sumFirst;
+    liveSumSecond = sumSecond;
+    if (! anyLive)
+        return;
+    for (int b = 0; b < dsp::kNumBands; ++b)
+    {
+        if (! live[(size_t) b])
+            continue;
+        const int placement = bands[(size_t) b].placementIndex();
+        const bool split = channelMode != dsp::ChannelMode::stereo && placement != 0;
+        const auto& from = bandCurves[(size_t) b];
+        const auto& to = liveCurves[(size_t) b];
+        for (size_t i = 0; i < liveSumFirst.size() && i < to.size(); ++i)
+        {
+            const float d = to[i] - from[i];
+            if (! split || placement == 1) liveSumFirst[i] += d;
+            if (! split || placement == 2) liveSumSecond[i] += d;
+        }
+    }
 }
 
 void EqDisplay::updateCurves()
@@ -178,33 +259,13 @@ void EqDisplay::updateCurves()
     {
         const auto& band = bands[(size_t) b];
         auto& curve = bandCurves[(size_t) b];
-        curve.assign ((size_t) points, 0.0f);
 
         // Each band's own curve is drawn even when it is off (faintly, while it is selected).
-        const auto type = band.filterType();
-        const auto proto = dsp::makePrototype (type, band.db(), band.qValue(), band.slopeIndex());
-        const double fc = dsp::clampFrequency (band.hz(), sampleRate);
-        if (mode == dsp::PhaseMode::linear)
-        {
-            for (int i = 0; i < points; ++i)
-            {
-                const double f = curveFreqs[(size_t) i];
-                curve[(size_t) i] = f < 0.5 * sampleRate ? (float) (10.0 * std::log10 (std::max (1e-30, proto.magnitudeSquared (f / fc)))) : 0.0f;
-            }
-        }
+        computeCurve (band, band.db(), curve);
+        if (band.isDynamic (mode))
+            computeCurve (band, band.db() + band.rangeDb(), rangeCurves[(size_t) b]);
         else
-        {
-            std::array<dsp::Coeffs, dsp::kMaxSections> sections;
-            const int n = dsp::designBand (proto, type, mode, fc, sampleRate, sections);
-            for (int i = 0; i < points; ++i)
-            {
-                const double omega = 2.0 * dsp::kPi * std::min ((double) curveFreqs[(size_t) i], 0.4999 * sampleRate) / sampleRate;
-                double m = 1.0;
-                for (int s = 0; s < n; ++s)
-                    m *= sections[(size_t) s].magnitudeSquared (omega);
-                curve[(size_t) i] = (float) (10.0 * std::log10 (std::max (1e-30, m)));
-            }
-        }
+            rangeCurves[(size_t) b].clear();
 
         if (! band.isOn())
             continue;
@@ -412,6 +473,31 @@ void EqDisplay::paintCurves (juce::Graphics& g)
         g.setColour (colour.withAlpha (on ? (focus ? 0.95f : 0.55f) : 0.35f));
         if (on)
             g.strokePath (curve, juce::PathStrokeType (focus ? 1.6f : 1.1f));
+
+        // A dynamic band: dashed where its range ends (while in focus), and where its gain is now,
+        // with the stretch between filled amber while it cuts and in its colour while it boosts.
+        if (on && focus && ! rangeCurves[(size_t) b].empty())
+        {
+            juce::Path dashed;
+            const float dashes[] = { 2.0f, 3.0f };
+            juce::PathStrokeType (1.0f).createDashedStroke (dashed, pathFor (rangeCurves[(size_t) b]), dashes, 2);
+            g.setColour (colour.withAlpha (0.6f));
+            g.fillPath (dashed);
+        }
+        if (live[(size_t) b])
+        {
+            const auto& from = bandCurves[(size_t) b];
+            const auto& to = liveCurves[(size_t) b];
+            auto between = pathFor (to);
+            for (size_t i = from.size(); i-- > 0;)
+                between.lineTo (xForFreq (curveFreqs[i]), juce::jlimit (lo, hi, yForDb (from[i])));
+            between.closeSubPath();
+            const bool cutting = liveCurveDb[(size_t) b] < 0.0f;
+            g.setColour ((cutting ? colours::reduction : colour).withAlpha (0.38f));
+            g.fillPath (between);
+            g.setColour ((cutting ? colours::reduction : colour).withAlpha (0.9f));
+            g.strokePath (pathFor (to), juce::PathStrokeType (1.3f));
+        }
         else
         {
             juce::Path dashed;
@@ -440,9 +526,10 @@ void EqDisplay::paintCurves (juce::Graphics& g)
         else
             g.strokePath (p, juce::PathStrokeType (2.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
     };
+    const bool anyLive = std::any_of (live.begin(), live.end(), [] (bool l) { return l; });
     if (sumsDiffer)
-        drawSum (sumSecond, true);
-    drawSum (sumFirst, false);
+        drawSum (anyLive ? liveSumSecond : sumSecond, true);
+    drawSum (anyLive ? liveSumFirst : sumFirst, false);
 
     if (sumsDiffer)
     {
@@ -507,6 +594,21 @@ void EqDisplay::paintNodes (juce::Graphics& g)
             {
                 g.setColour (colour.withAlpha (0.85f));
                 g.drawEllipse (circle.expanded (4.0f), 1.2f);
+            }
+
+            // Where a dynamic band's gain has gone: a line from its node to a small dot.
+            if (live[(size_t) b])
+            {
+                const float y = juce::jlimit (plot.getY(), plot.getBottom(), yForDb (band.db() + liveCurveDb[(size_t) b]));
+                const auto tone = liveCurveDb[(size_t) b] < 0.0f ? colours::reduction : colour;
+                const float edge = y > c.y ? circle.getBottom() + 2.0f : circle.getY() - 2.0f;
+                if (std::abs (y - c.y) > r + 3.0f)
+                {
+                    g.setColour (tone.withAlpha (0.7f));
+                    g.drawLine (c.x, edge, c.x, y, 1.5f);
+                }
+                g.setColour (tone);
+                g.fillEllipse (juce::Rectangle<float> (6.0f, 6.0f).withCentre ({ c.x, y }));
             }
         }
 }

@@ -13,7 +13,7 @@ A suite of audio plug-ins for Logic Pro (AUv2 + AUv3, macOS). They share one loo
     <td width="50%" valign="top">
       <a href="plugins/shape/README.md"><img src="plugins/shape/docs/screenshot.png" alt="Tide Shape" width="100%"></a>
       <h3><a href="plugins/shape/README.md">Tide Shape</a></h3>
-      Eight-band parametric filter and EQ, minimum, matched or linear phase.
+      Eight-band parametric and dynamic EQ, minimum, matched or linear phase.
     </td>
   </tr>
   <tr>

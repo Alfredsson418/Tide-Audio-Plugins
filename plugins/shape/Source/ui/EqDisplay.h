@@ -1,5 +1,6 @@
 // The EQ display: live pre/post spectrum, each band's curve in its colour, the summed curve, and a
-// node per band. Drag a node to set frequency and gain, scroll for Q.
+// node per band. Drag a node to set frequency and gain, scroll for Q. A dynamic band also shows
+// where its gain is right now, and the furthest its range lets it go.
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
@@ -24,6 +25,9 @@ public:
     /** How much is going on around each band's frequency right now, 0..1. Makes the nodes and
         curve fills pulse with the music. Set once per frame; used at the next paint. */
     void setBandEnergy (const std::array<float, dsp::kNumBands>& energy) { bandEnergy = energy; }
+
+    /** How far each dynamic band's gain has moved, in dB. Set once per frame. */
+    void setDynamics (const std::array<float, dsp::kNumBands>& movesDb) { dynamicDb = movesDb; }
 
     /** Output level, 0..1: the summed curve glows with it. */
     void setOutputEnergy (float energy) { outputEnergy = energy; }
@@ -56,7 +60,7 @@ public:
 private:
     struct Band
     {
-        juce::RangedAudioParameter *on, *type, *freq, *gain, *q, *slope, *placement;
+        juce::RangedAudioParameter *on, *type, *freq, *gain, *q, *slope, *placement, *dynamic, *range;
         std::unique_ptr<juce::ParameterAttachment> freqAttachment, gainAttachment, qAttachment;
 
         static float plain (const juce::RangedAudioParameter* p) { return p->convertFrom0to1 (p->getValue()); }
@@ -67,6 +71,11 @@ private:
         float qValue() const { return plain (q); }
         int slopeIndex() const { return juce::roundToInt (plain (slope)); }
         int placementIndex() const { return juce::roundToInt (plain (placement)); }
+        bool isDynamic (dsp::PhaseMode mode) const
+        {
+            return dynamic->getValue() >= 0.5f && dsp::typeUsesGain (filterType()) && mode != dsp::PhaseMode::linear;
+        }
+        float rangeDb() const { return plain (range); }
     };
 
     float freqForX (float x) const noexcept;
@@ -77,6 +86,9 @@ private:
     juce::Point<float> nodePosition (int band) const;
     int nodeAt (juce::Point<float>) const;
     void updateCurves();
+    void updateLiveCurves (bool staticChanged);
+    void computeCurve (const Band&, float gainDb, std::vector<float>& out) const;
+    dsp::PhaseMode phaseMode() const;
     juce::String curveKey() const;
     void toggle (int band);
     void addBandAt (juce::Point<float>);
@@ -105,6 +117,13 @@ private:
     std::array<std::vector<float>, dsp::kNumBands> bandCurves;
     std::vector<float> sumFirst, sumSecond;
     bool sumsDiffer = false;
+
+    // Dynamic bands: the curve at the gain they have now, the curve at the end of their range, and
+    // the sums with the live curves in them.
+    std::array<float, dsp::kNumBands> dynamicDb {}, liveCurveDb {};
+    std::array<bool, dsp::kNumBands> live {};
+    std::array<std::vector<float>, dsp::kNumBands> liveCurves, rangeCurves;
+    std::vector<float> liveSumFirst, liveSumSecond;
     juce::String cachedCurveKey;
 
     struct StaticLayer

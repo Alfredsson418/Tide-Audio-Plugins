@@ -1,6 +1,6 @@
 # Roadmap
 
-Candidates for the next Tide plug-ins. Each one must do something Logic's built-in plug-ins don't, or clearly expand a built-in that has few features. Nothing here is fixed: a name, subtype or accent becomes fixed only when the plug-in is added under `plugins/`. This is the build order: Shape's dynamic bands first (below), then the table from the top. It puts what Logic lacks most first, and moves each shared piece into `shared/tide_dsp/` just before the next plug-ins use it.
+Candidates for the next Tide plug-ins. Each one must do something Logic's built-in plug-ins don't, or clearly expand a built-in that has few features. Nothing here is fixed: a name, subtype or accent becomes fixed only when the plug-in is added under `plugins/`. This is the build order, from the top of the table. It puts what Logic lacks most first, and moves each shared piece into `shared/tide_dsp/` just before the next plug-ins use it.
 
 | Plug-in | What it does | Beyond Logic | Lights react to | Builds on | Subtype |
 |---|---|---|---|---|---|
@@ -12,20 +12,12 @@ Candidates for the next Tide plug-ins. Each one must do something Logic's built-
 | **Tide Gate** | Gate and expander with sidechain, filtered key, hysteresis, hold and lookahead, limited to a band like Press | Noise Gate and Expander work on the full range and show no spectrum; Gate can open only part of the spectrum, with a live display | The gate opening: the accent swells as it opens, amber as it closes down | Press's crossover, detector, sidechain filters and lookahead | `TdGt` |
 | **Tide Erode** | Lossy-codec sound: its own MDCT engine with coarse quantisation against a simple hearing model, a bitrate budget, a lowpass that follows the bitrate, bin dropout ("swirl"), pre-echo from the frame size, stereo collapse, and packet loss and frame repeats for a glitchy stream. Fixed latency of one frame (about 20–45 ms). A later mode could run the real Opus codec (BSD, built for real time) if the emulation is not convincing | Bitcrusher only lowers the bit depth and sample rate; nothing in Logic makes the swirl, smear and cut-off top of low-bitrate MP3, AAC or a video call | What is thrown away: the accent dims and sparkles where bins drop out, and the cut-off edge glows as it moves down with the bitrate | Shape's FFT | `TdEr` |
 
-## Additions to existing plug-ins
-
-| Plug-in | Addition | Beyond Logic | Lights react to | Builds on |
-|---|---|---|---|---|
-| **Tide Shape** | Dynamic bands: a bell or shelf can cut or boost only when its band crosses a threshold, with range, ratio, attack and release per band. Minimum and matched phase only: linear phase designs its FIR kernels ahead of time, and a moving gain would mean redesigning them all the time | Logic has no dynamic EQ: Channel EQ and Linear Phase EQ are static, and Multipressor's bands are fixed and broad | A dynamic band's light turns amber while it cuts, and stays in its colour while it boosts | Press's detector, Shape's bands and analyser |
-
-New parameters get new IDs. Shape has no side-chain input today; add one with the dynamic bands so a band can be keyed by another track. Shape isn't released yet, so changing its bus layout is safe now.
-
 ## Accents
 
 Pick each accent when work starts, and add it to the identity table in [AGENTS.md](AGENTS.md). Taken: amber (gain reduction), violet (key), northern-lights green (Press), coral pink (Shape), ice blue (Echo), lime yellow (Pulse). Still clearly free: cyan, deep blue, moonlight white and crimson.
 
 ## Suite work
 
-- **Shared DSP:** Press's crossover is in `shared/tide_dsp/`, used by Press and Pulse, and ready for Gate and Width; so are its gain computer and smoothing, ready for Shape's dynamic bands, Gate and Carve. Move more there as other plug-ins need it: Shape's bells and analyser (Carve), Shape's mid/side split (Width, Stage), Echo's delay line (Align, Stage).
+- **Shared DSP:** Press's crossover is in `shared/tide_dsp/`, used by Press and Pulse, and ready for Gate and Width; so are its gain computer and smoothing, used by Press and Shape's dynamic bands and ready for Gate and Carve. Move more there as other plug-ins need it: Shape's bells and analyser (Carve), Shape's mid/side split (Width, Stage), Echo's delay line (Align, Stage).
 - **CI:** run `scripts/check.sh` on every push with GitHub Actions on a macOS runner.
 - **Releases:** a signed and notarised installer per plug-in, or one for the suite. This needs an Apple Developer ID.

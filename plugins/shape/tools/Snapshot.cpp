@@ -1,7 +1,8 @@
 // Renders the Tide Shape editor to a PNG while it processes simulated audio, and times UI frames.
 // Lets you (and coding agents) review UI changes without a DAW:
 //   scripts/snapshot.sh shape [out.png] [scale] [seconds to time]
-// TIDE_SNAPSHOT_MODE=lr|ms shows the channel split; TIDE_REDUCE_TRANSPARENCY=1 the solid fallback.
+// TIDE_SNAPSHOT_MODE=lr|ms shows the channel split, dyn the dynamics page; TIDE_REDUCE_TRANSPARENCY=1
+// the solid fallback.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "PluginEditor.h"
@@ -96,6 +97,20 @@ int main (int argc, char* argv[])
         setParam (state, tide::shape::ids::channels, mode == "lr" ? 1.0f : 2.0f);
         setParam (state, tide::shape::ids::band (6, F::placement), 2.0f);
         setParam (state, tide::shape::ids::band (2, F::placement), 1.0f);
+    }
+
+    if (mode == "dyn")
+    {
+        // The dynamics page: the low-mid cut ducks with the music, the presence lift rises with it.
+        auto dynamic = [&] (int b, float threshold, float range)
+        {
+            setParam (state, tide::shape::ids::band (b, F::dynamic), 1.0f);
+            setParam (state, tide::shape::ids::band (b, F::threshold), threshold);
+            setParam (state, tide::shape::ids::band (b, F::range), range);
+        };
+        dynamic (2, -48.0f, -8.0f);
+        dynamic (4, -50.0f, 5.0f);
+        state.state.setProperty ("stripPage", 1, nullptr);
     }
 
     std::unique_ptr<juce::AudioProcessorEditor> editorBase (processor.createEditor());

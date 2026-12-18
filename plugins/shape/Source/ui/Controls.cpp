@@ -53,6 +53,19 @@ void ValueField::paint (juce::Graphics& g)
         glass::paintCapsule (g, r.reduced (1.0f), 7.0f, false);
 
     const float alpha = active ? 1.0f : 0.35f;
+    const auto valueText = active ? param.getCurrentValueAsText() : juce::String (juce::CharPointer_UTF8 ("\xe2\x80\x94"));
+    if (inlineLayout)
+    {
+        auto line = r.reduced (7.0f, 0.0f);
+        g.setFont (Fonts::caption (8.0f));
+        g.setColour (colours::textFaint.withMultipliedAlpha (alpha));
+        g.drawText (caption.toUpperCase(), line, juce::Justification::centredLeft, false);
+        g.setFont (Fonts::get (11.5f, Fonts::Weight::medium));
+        g.setColour ((dragging ? accent : colours::text).withMultipliedAlpha (alpha));
+        g.drawText (valueText, line, juce::Justification::centredRight, false);
+        return;
+    }
+
     auto area = r.reduced (6.0f, 2.0f);
     g.setFont (Fonts::caption (8.5f));
     g.setColour (colours::textFaint.withMultipliedAlpha (alpha));
@@ -60,7 +73,7 @@ void ValueField::paint (juce::Graphics& g)
 
     g.setFont (Fonts::get (13.0f, Fonts::Weight::medium));
     g.setColour ((dragging ? accent : colours::text).withMultipliedAlpha (alpha));
-    g.drawText (active ? param.getCurrentValueAsText() : juce::String (juce::CharPointer_UTF8 ("\xe2\x80\x94")), area, juce::Justification::centred, false);
+    g.drawText (valueText, area, juce::Justification::centred, false);
 }
 
 void ValueField::mouseEnter (const juce::MouseEvent&) { hover = true; repaint(); }
@@ -107,7 +120,8 @@ void ValueField::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWhe
 void ValueField::showEditor()
 {
     editor = std::make_unique<juce::TextEditor>();
-    editor->setBounds (getLocalBounds().reduced (2, 4).withTrimmedTop (9));
+    editor->setBounds (inlineLayout ? getLocalBounds().reduced (2, 0).withTrimmedLeft (getWidth() / 3)
+                                    : getLocalBounds().reduced (2, 4).withTrimmedTop (9));
     editor->setJustification (juce::Justification::centred);
     editor->setFont (Fonts::get (13.0f, Fonts::Weight::medium));
     editor->setText (param.getCurrentValueAsText(), false);

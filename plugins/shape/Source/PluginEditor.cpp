@@ -11,8 +11,9 @@ namespace
     const juce::Identifier uiWidthProperty { "uiWidth" };
     const juce::Identifier displayRangeProperty { "displayRange" };
     const juce::Identifier analyzerProperty { "analyzer" };
+    const juce::Identifier stripPageProperty { "stripPage" };
 
-    juce::RangedAudioParameter& param (juce::AudioProcessorValueTreeState& s, const char* id)
+    juce::RangedAudioParameter& param (juce::AudioProcessorValueTreeState& s, const juce::String& id)
     {
         auto* p = s.getParameter (id);
         jassert (p != nullptr);
@@ -53,6 +54,7 @@ public:
           state (p.state),
           displayRange (state.state, displayRangeProperty, 2),
           analyzerMode (state.state, analyzerProperty, 0),
+          stripPageSetting (state.state, stripPageProperty, 0),
           display (state),
           headerGlass (backdrop, {}, style (18.0f)),
           stripGlass (backdrop, {}, style (18.0f)),
@@ -60,7 +62,8 @@ public:
           phase (param (state, ids::phase), { "Minimum", "Matched", "Linear" }),
           channels (param (state, ids::channels), { "Stereo", "L / R", "M / S" }),
           output (param (state, ids::output), "Output"),
-          analyzer (analyzerMode.value, { "Pre", "Post", "Off" }, colours::accent)
+          analyzer (analyzerMode.value, { "Pre", "Post", "Off" }, colours::accent),
+          stripPage (stripPageSetting.value, { "EQ", "Dynamics" }, colours::accent)
     {
         display.range.referTo (displayRange.value);
 
@@ -80,7 +83,7 @@ public:
             columns.push_back (std::move (column));
         }
         for (juce::Component* c : { (juce::Component*) &presets, (juce::Component*) &phase, (juce::Component*) &channels,
-                                    (juce::Component*) &output, (juce::Component*) &analyzer })
+                                    (juce::Component*) &output, (juce::Component*) &analyzer, (juce::Component*) &stripPage })
         {
             addAndMakeVisible (c);
             c->setBufferedToImage (true);
@@ -92,6 +95,8 @@ public:
                           "keep their analog shape near the top of the range. Linear: no phase shift, at the cost of about 90 ms latency.");
         channels.setTooltip ("Stereo treats both channels alike. In L / R or M / S each band can work on one channel or both.");
         analyzer.setTooltip ("Analyser: input and output (Pre), output only (Post), or off.");
+        stripPage.setTooltip ("The band strip shows each band's EQ settings, or its dynamics: a bell or shelf can move "
+                              "its gain with the level in its band.");
 
         const auto& factory = getFactoryPresets();
         for (int i = 0; i < (int) factory.size(); ++i)
@@ -127,8 +132,18 @@ public:
         }
 
         const int channelMode = juce::roundToInt (param (state, ids::channels).convertFrom0to1 (param (state, ids::channels).getValue()));
+        const bool linear = juce::roundToInt (param (state, ids::phase).convertFrom0to1 (param (state, ids::phase).getValue())) == 2;
+        const auto page = (int) stripPageSetting.value.getValue() == 1 ? BandColumn::Page::dynamics : BandColumn::Page::eq;
         for (int b = 0; b < dsp::kNumBands; ++b)
-            columns[(size_t) b]->update (channelMode, b == display.getSelectedBand());
+            columns[(size_t) b]->update (page, channelMode, linear, b == display.getSelectedBand());
+
+        // The side-chain note under the strip's page switch, redrawn only when it changes.
+        const auto note = sideChainNote();
+        if (note != sideChainText)
+        {
+            sideChainText = note;
+            repaint (sideChainArea.getSmallestIntegerContainer());
+        }
 
         updateLights();
         syncPresetMenu();
@@ -145,6 +160,13 @@ public:
         g.drawText ("PHASE", phaseCaption, juce::Justification::centredRight, false);
         g.drawText ("CHANNELS", channelsCaption, juce::Justification::centredRight, false);
         g.drawText ("ANALYZER", analyzerCaption, juce::Justification::centred, false);
+
+        if (sideChainText.isNotEmpty())
+        {
+            g.setFont (Fonts::get (10.5f, Fonts::Weight::medium));
+            g.setColour (processor.ui.sideChainActive.load() ? colours::sidechain : colours::textDim);
+            g.drawText (sideChainText, sideChainArea, juce::Justification::centredRight, false);
+        }
     }
 
     void resized() override
@@ -165,17 +187,21 @@ public:
         }
 
         // What is left between the header and the lower glass is the clear view of the display.
-        display.setClearArea ({ 0.0f, 56.0f, 1000.0f, 368.0f });
+        display.setClearArea ({ 0.0f, 56.0f, 1000.0f, 352.0f });
 
-        stripGlass.setGlassBounds ({ 10, 430, 868, 200 });
+        stripGlass.setGlassBounds ({ 10, 414, 868, 216 });
         {
             auto r = stripGlass.getGlassBoundsInParent().reduced (10, 6);
+            auto top = r.removeFromTop (20);
+            stripPage.setBounds (top.removeFromLeft (150).reduced (4, 0));
+            sideChainArea = top.reduced (8, 0).toFloat();
+            r.removeFromTop (2);
             const int w = r.getWidth() / dsp::kNumBands;
             for (auto& c : columns)
                 c->setBounds (r.removeFromLeft (w));
         }
 
-        outputGlass.setGlassBounds ({ 886, 430, 104, 200 });
+        outputGlass.setGlassBounds ({ 886, 414, 104, 216 });
         {
             auto r = outputGlass.getContentBounds();
             analyzer.setBounds (r.removeFromBottom (22).expanded (6, 0));
@@ -227,8 +253,27 @@ private:
         outputLight.follow (levelOf (energy.takeFullPeak(), -48.0f, -6.0f), dt);
 
         // The display's own pulse works with solid panels too.
+        std::array<float, dsp::kNumBands> moves {};
+        for (int b = 0; b < dsp::kNumBands; ++b)
+            moves[(size_t) b] = processor.ui.dynamicDb[(size_t) b].load (std::memory_order_relaxed);
+        display.setDynamics (moves);
         display.setBandEnergy (energies);
         display.setOutputEnergy (outputLight.value);
+    }
+
+    /** A word about the side chain, for when a band listens to it. */
+    juce::String sideChainNote() const
+    {
+        const auto mode = (dsp::PhaseMode) juce::roundToInt (param (state, ids::phase).convertFrom0to1 (param (state, ids::phase).getValue()));
+        for (int b = 0; b < dsp::kNumBands; ++b)
+        {
+            auto plain = [&] (ids::Field f) { auto& p = param (state, ids::band (b, f)); return p.convertFrom0to1 (p.getValue()); };
+            if (plain (ids::Field::on) >= 0.5f && plain (ids::Field::dynamic) >= 0.5f && juce::roundToInt (plain (ids::Field::key)) == 1
+                && dsp::typeUsesGain ((dsp::FilterType) juce::roundToInt (plain (ids::Field::type))) && mode != dsp::PhaseMode::linear)
+                return processor.ui.sideChainActive.load() ? "Keyed by the side chain"
+                                                           : "No side chain: choose one in the plug-in header";
+        }
+        return {};
     }
 
     void updateLights()
@@ -253,15 +298,19 @@ private:
             };
             for (int b = 0; b < dsp::kNumBands; ++b)
             {
-                const float energy = bandLights[(size_t) b].value;
+                // A dynamic band that is cutting turns amber, the suite's colour for gain reduction,
+                // and glows with how deep it cuts as well as with the music.
+                const float cut = juce::jlimit (0.0f, 1.0f, -processor.ui.dynamicDb[(size_t) b].load (std::memory_order_relaxed) / 6.0f);
+                const auto colour = bandColour (b).interpolatedWith (colours::reduction, cut);
+                const float energy = juce::jmax (bandLights[(size_t) b].value, 0.7f * cut);
                 const auto col = columns[(size_t) b]->getBounds().toFloat();
-                light ({ col.getCentreX(), col.getBottom() - 10.0f }, 135.0f, bandColour (b), 0.58f * energy);
+                light ({ col.getCentreX(), col.getBottom() - 10.0f }, 135.0f, colour, 0.58f * energy);
 
                 // Rising from the band's place on the display into the header.
                 auto& freq = *state.getParameter (ids::band (b, F::freq));
                 const float x = juce::jlimit (header.getX() + 20.0f, header.getRight() - 20.0f,
                                               (float) display.getX() + display.xForFreq (freq.convertFrom0to1 (freq.getValue())));
-                light ({ x, header.getBottom() + 4.0f }, 100.0f, bandColour (b), 0.54f * energy);
+                light ({ x, header.getBottom() + 4.0f }, 100.0f, colour, 0.54f * energy);
             }
             light ({ out.getCentreX(), out.getBottom() - 20.0f }, 145.0f, colours::accent, 0.58f * outputLight.value);
         });
@@ -272,7 +321,7 @@ private:
 
     TideShapeProcessor& processor;
     juce::AudioProcessorValueTreeState& state;
-    PropertySync displayRange, analyzerMode;
+    PropertySync displayRange, analyzerMode, stripPageSetting;
 
     glass::Backdrop backdrop; // before the panels, which hold a reference to it
     juce::String backdropKey;
@@ -282,10 +331,11 @@ private:
     juce::ComboBox presets;
     tide::Segmented phase, channels;
     tide::Knob output;
-    ViewSwitch analyzer;
+    ViewSwitch analyzer, stripPage;
     std::vector<std::unique_ptr<BandColumn>> columns;
 
-    juce::Rectangle<float> phaseCaption, channelsCaption, analyzerCaption;
+    juce::Rectangle<float> phaseCaption, channelsCaption, analyzerCaption, sideChainArea;
+    juce::String sideChainText;
     std::array<Light, dsp::kNumBands> bandLights;
     std::array<float, dsp::kNumBands> energies {};
     Light outputLight;

@@ -53,6 +53,8 @@ public:
         AnalyzerFifo pre, post;
         std::atomic<bool> enabled { false }; // set by the editor while it is open
         std::atomic<double> sampleRate { 48000.0 };
+        std::array<std::atomic<float>, dsp::kNumBands> dynamicDb {}; // each band's dynamic gain move
+        std::atomic<bool> sideChainActive { false };
 
         static_assert (std::atomic<double>::is_always_lock_free);
     } ui;

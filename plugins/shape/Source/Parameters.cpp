@@ -46,6 +46,17 @@ namespace
             .withValueFromStringFunction (parseNumber);
     }
 
+    FloatAttributes msFormat()
+    {
+        return FloatAttributes()
+            .withLabel ("ms")
+            .withStringFromValueFunction ([] (float v, int) { return formatTime (v); })
+            .withValueFromStringFunction ([] (const juce::String& s) {
+                const auto v = s.retainCharacters ("0123456789.").getFloatValue();
+                return s.containsIgnoreCase ("ms") || ! s.containsIgnoreCase ("s") ? v : v * 1000.0f;
+            });
+    }
+
     FloatAttributes qFormat()
     {
         return FloatAttributes()
@@ -100,6 +111,12 @@ const juce::StringArray& placementNames()
     return names;
 }
 
+const juce::StringArray& keyNames()
+{
+    static const juce::StringArray names { "Input", "Side Chain" };
+    return names;
+}
+
 const BandDefaults& bandDefaults (int band) { return defaults[juce::jlimit (0, dsp::kNumBands - 1, band)]; }
 
 juce::String formatFrequency (float hz)
@@ -116,6 +133,15 @@ juce::String formatGain (float db)
 }
 
 juce::String formatQ (float q) { return juce::String (q, q < 10.0f ? 2 : 1); }
+
+juce::String formatTime (float ms)
+{
+    if (ms >= 1000.0f)
+        return juce::String (ms / 1000.0f, 2) + " s";
+    return juce::String (ms, ms < 10.0f ? 1 : 0) + " ms";
+}
+
+juce::String formatRatio (float ratio) { return juce::String (ratio, ratio < 10.0f ? 1 : 0) + ":1"; }
 
 juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
 {
@@ -140,6 +166,17 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
         group->addChild (std::make_unique<Float> (pid (ids::band (b, F::q)), prefix + "Q", logRange (kMinQ, kMaxQ, 0.0001f), d.q, qFormat()));
         group->addChild (std::make_unique<Choice> (pid (ids::band (b, F::slope)), prefix + "Slope", slopeNames(), d.slope));
         group->addChild (std::make_unique<Choice> (pid (ids::band (b, F::placement)), prefix + "Channel", placementNames(), 0));
+        group->addChild (std::make_unique<Bool> (pid (ids::band (b, F::dynamic)), prefix + "Dynamic", false));
+        group->addChild (std::make_unique<Float> (pid (ids::band (b, F::threshold)), prefix + "Threshold",
+                                                  juce::NormalisableRange<float> (-60.0f, 0.0f, 0.1f), -30.0f, dbFormat()));
+        group->addChild (std::make_unique<Float> (pid (ids::band (b, F::range)), prefix + "Range",
+                                                  juce::NormalisableRange<float> (-dsp::Engine::kMaxRangeDb, dsp::Engine::kMaxRangeDb, 0.1f), -6.0f, dbFormat()));
+        group->addChild (std::make_unique<Float> (pid (ids::band (b, F::ratio)), prefix + "Ratio", logRange (1.0f, 20.0f, 0.01f), 4.0f,
+                                                  FloatAttributes().withStringFromValueFunction ([] (float v, int) { return formatRatio (v); })
+                                                                   .withValueFromStringFunction (parseNumber)));
+        group->addChild (std::make_unique<Float> (pid (ids::band (b, F::attack)), prefix + "Attack", logRange (0.5f, 200.0f, 0.01f), 10.0f, msFormat()));
+        group->addChild (std::make_unique<Float> (pid (ids::band (b, F::release)), prefix + "Release", logRange (5.0f, 2000.0f, 0.1f), 150.0f, msFormat()));
+        group->addChild (std::make_unique<Choice> (pid (ids::band (b, F::key)), prefix + "Key", keyNames(), 0));
         layout.add (std::move (group));
     }
     return layout;
@@ -157,7 +194,10 @@ ParameterReader::ParameterReader (juce::AudioProcessorValueTreeState& s)
     for (int b = 0; b < dsp::kNumBands; ++b)
         bands[(size_t) b] = { get (ids::band (b, F::on)), get (ids::band (b, F::type)), get (ids::band (b, F::freq)),
                               get (ids::band (b, F::gain)), get (ids::band (b, F::q)), get (ids::band (b, F::slope)),
-                              get (ids::band (b, F::placement)) };
+                              get (ids::band (b, F::placement)),
+                              get (ids::band (b, F::dynamic)), get (ids::band (b, F::threshold)), get (ids::band (b, F::range)),
+                              get (ids::band (b, F::ratio)), get (ids::band (b, F::attack)), get (ids::band (b, F::release)),
+                              get (ids::band (b, F::key)) };
     phase = get (ids::phase);
     channels = get (ids::channels);
     output = get (ids::output);
@@ -180,6 +220,13 @@ dsp::EngineParams ParameterReader::read() const noexcept
         dst.q = f (src.q);
         dst.slope = juce::jlimit (0, dsp::kNumSlopes - 1, i (src.slope));
         dst.placement = (dsp::Placement) juce::jlimit (0, 2, i (src.placement));
+        dst.dynamic = f (src.dynamic) >= 0.5f;
+        dst.thresholdDb = f (src.threshold);
+        dst.rangeDb = f (src.range);
+        dst.ratio = f (src.ratio);
+        dst.attackMs = f (src.attack);
+        dst.releaseMs = f (src.release);
+        dst.external = i (src.key) == 1;
     }
     p.phase = (dsp::PhaseMode) juce::jlimit (0, 2, i (phase));
     p.channels = (dsp::ChannelMode) juce::jlimit (0, 2, i (channels));
