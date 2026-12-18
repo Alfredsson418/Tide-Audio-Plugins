@@ -21,6 +21,10 @@ public:
     /** Called once per frame with the analyser curves (dB at SpectrumAnalyser points). */
     void setFrame (const std::vector<float>& preLevels, const std::vector<float>& postLevels, double sampleRate, Analyzer);
 
+    /** How much is going on around each band's frequency right now, 0..1. Makes the nodes and
+        curve fills pulse with the music. Set once per frame; used at the next paint. */
+    void setBandEnergy (const std::array<float, dsp::kNumBands>& energy) { bandEnergy = energy; }
+
     /** The part of the view not covered by glass, in local coordinates. Everything live stays inside it. */
     void setClearArea (juce::Rectangle<float> area);
 
@@ -109,6 +113,7 @@ private:
     StaticLayer staticLayers[2]; // screen scale and backdrop-capture scale
     int nextStaticLayer = 0;
 
+    std::array<float, dsp::kNumBands> bandEnergy {};
     int hover = -1, dragging = -1, selected = -1;
     bool dragTurnedOn = false;
     juce::Point<float> dragOffset, dragAnchor, dragAnchorNode;

@@ -184,15 +184,16 @@ public:
 
 private:
     //==============================================================================
-    // Light behind the glass: each band's colour glows under its column with the level of the music
-    // around its frequency, and the accent follows the output level under the output panel. Drawn
-    // into the small blurred backdrop, so it costs a few gradients, not a recapture.
+    // Light that follows the music. Each band's colour glows under its column and, from the
+    // display, up under the header at the band's frequency; its node and curve pulse with it. The
+    // accent follows the output level under the output panel. Glass light is drawn into the small
+    // blurred backdrop, so it costs a few gradients, not a recapture.
     struct Light
     {
         float value = 0.0f;
         void follow (float target, float dt)
         {
-            const float tau = target > value ? 0.05f : 0.45f; // swell quickly, fade like a breath
+            const float tau = target > value ? 0.03f : 0.40f; // catch the hit, fade like a breath
             value += (target - value) * (1.0f - std::exp (-dt / tau));
         }
     };
@@ -212,9 +213,6 @@ private:
 
     void updateLights (const std::vector<float>& post, float dt)
     {
-        if (glass::prefersReducedTransparency())
-            return; // solid panels: nothing would show
-
         using F = ids::Field;
         float overall = -120.0f;
         for (float l : post)
@@ -227,9 +225,16 @@ private:
             auto& freq = *state.getParameter (ids::band (b, F::freq));
             const float level = on.getValue() >= 0.5f ? levelAround (post, freq.convertFrom0to1 (freq.getValue())) : -120.0f;
             bandLights[(size_t) b].follow (juce::jmap (juce::jlimit (-72.0f, -24.0f, level), -72.0f, -24.0f, 0.0f, 1.0f), dt);
+            energies[(size_t) b] = bandLights[(size_t) b].value;
         }
+        // The display's own pulse works with solid panels too.
+        display.setBandEnergy (energies);
+
+        if (glass::prefersReducedTransparency())
+            return; // solid panels: no light shows through them
 
         const auto out = outputGlass.getGlassBoundsInParent().toFloat();
+        const auto header = headerGlass.getGlassBoundsInParent().toFloat();
         backdrop.relight ([&] (juce::Graphics& g)
         {
             auto light = [&] (juce::Point<float> c, float radius, juce::Colour colour, float amount)
@@ -243,13 +248,20 @@ private:
             };
             for (int b = 0; b < dsp::kNumBands; ++b)
             {
+                const float energy = bandLights[(size_t) b].value;
                 const auto col = columns[(size_t) b]->getBounds().toFloat();
-                light ({ col.getCentreX(), col.getBottom() + 10.0f }, 120.0f, bandColour (b), 0.42f * bandLights[(size_t) b].value);
+                light ({ col.getCentreX(), col.getBottom() + 10.0f }, 120.0f, bandColour (b), 0.42f * energy);
+
+                // Rising from the band's place on the display into the header.
+                auto& freq = *state.getParameter (ids::band (b, F::freq));
+                const float x = juce::jlimit (header.getX() + 20.0f, header.getRight() - 20.0f,
+                                              (float) display.getX() + display.xForFreq (freq.convertFrom0to1 (freq.getValue())));
+                light ({ x, header.getBottom() + 6.0f }, 95.0f, bandColour (b), 0.38f * energy);
             }
             light ({ out.getCentreX(), out.getBottom() }, 140.0f, colours::accent, 0.45f * outputLight.value);
         });
 
-        for (auto* glass : { &stripGlass, &outputGlass })
+        for (auto* glass : { &headerGlass, &stripGlass, &outputGlass })
             glass->repaint();
     }
 
@@ -270,6 +282,7 @@ private:
 
     juce::Rectangle<float> phaseCaption, channelsCaption, analyzerCaption;
     std::array<Light, dsp::kNumBands> bandLights;
+    std::array<float, dsp::kNumBands> energies {};
     Light outputLight;
 };
 

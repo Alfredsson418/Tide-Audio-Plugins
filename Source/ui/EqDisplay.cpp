@@ -405,7 +405,8 @@ void EqDisplay::paintCurves (juce::Graphics& g)
             fill.lineTo (plot.getRight(), zeroY);
             fill.lineTo (plot.getX(), zeroY);
             fill.closeSubPath();
-            g.setColour (colour.withAlpha (focus ? 0.20f : 0.11f));
+            // The fill brightens with what the band is working on.
+            g.setColour (colour.withAlpha ((focus ? 0.20f : 0.11f) + 0.14f * bandEnergy[(size_t) b]));
             g.fillPath (fill);
         }
         g.setColour (colour.withAlpha (on ? (focus ? 0.95f : 0.55f) : 0.35f));
@@ -470,6 +471,16 @@ void EqDisplay::paintNodes (juce::Graphics& g)
 
             if (band.isOn())
             {
+                // A halo that swells and fades with the music around the band's frequency.
+                if (const float energy = bandEnergy[(size_t) b]; energy > 0.01f)
+                {
+                    const float haloRadius = r + 6.0f + 16.0f * energy;
+                    juce::ColourGradient halo (colour.withAlpha (0.55f * energy), c.x, c.y,
+                                               colour.withAlpha (0.0f), c.x + haloRadius, c.y, true);
+                    halo.addColour (r / haloRadius, colour.withAlpha (0.45f * energy));
+                    g.setGradientFill (halo);
+                    g.fillEllipse (juce::Rectangle<float> (haloRadius * 2.0f, haloRadius * 2.0f).withCentre (c));
+                }
                 g.setColour (colour.withAlpha (0.30f));
                 g.fillEllipse (circle.expanded (3.0f));
                 g.setColour (colour);
