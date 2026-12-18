@@ -1,5 +1,5 @@
 // Tide Shape — DSP tests and benchmark. Needs no JUCE:
-//   c++ -std=c++20 -O2 -I Source tests/DspTests.cpp -o dsp_tests && ./dsp_tests
+//   c++ -std=c++20 -O2 -I Source -I ../../shared tests/DspTests.cpp -o dsp_tests && ./dsp_tests
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "dsp/Engine.h"
@@ -252,7 +252,8 @@ static void testNoZipper()
     const double sr = 48000.0;
     const double w = 2.0 * kPi * 220.0 / sr;
 
-    struct Change { const char* name; void (*apply) (EngineParams&); };
+    struct Change { const char* name; void (*apply) (EngineParams&); void (*setup) (EngineParams&) = nullptr; };
+    auto dynamicBell = [] (EngineParams& p) { p.bands[0].dynamic = true; p.bands[0].thresholdDb = -40.0f; p.bands[0].rangeDb = -12.0f; p.bands[0].attackMs = 5.0f; };
     const Change changes[] = {
         { "gain jump", [] (EngineParams& p) { p.bands[0].gainDb = -18.0f; } },
         { "frequency jump", [] (EngineParams& p) { p.bands[0].freq = 4000.0f; } },
@@ -262,6 +263,11 @@ static void testNoZipper()
         { "slope change", [] (EngineParams& p) { p.bands[1].slope = 7; } },
         { "phase mode", [] (EngineParams& p) { p.phase = PhaseMode::matched; } },
         { "output jump", [] (EngineParams& p) { p.outputDb = 12.0f; } },
+        { "dynamics on", [] (EngineParams& p) { p.bands[0].dynamic = true; p.bands[0].thresholdDb = -40.0f; p.bands[0].rangeDb = -12.0f; p.bands[0].attackMs = 5.0f; } },
+        { "dynamics off", [] (EngineParams& p) { p.bands[0].dynamic = false; }, dynamicBell },
+        { "range flips to a boost", [] (EngineParams& p) { p.bands[0].rangeDb = 12.0f; }, dynamicBell },
+        { "threshold jump", [] (EngineParams& p) { p.bands[0].thresholdDb = 0.0f; }, dynamicBell },
+        { "key to an empty side chain", [] (EngineParams& p) { p.bands[0].external = true; }, dynamicBell },
     };
 
     for (const auto& change : changes)
@@ -269,21 +275,25 @@ static void testNoZipper()
         EngineParams p;
         p.bands[0] = band (FilterType::bell, 220, 12.0f, 1.0f);
         p.bands[1] = band (FilterType::highPass, 40, 0, 0.71f, 1);
+        if (change.setup != nullptr)
+            change.setup (p);
         Engine e;
         e.prepare (sr);
         e.setParams (p);
 
-        std::vector<float> out (48000);
+        std::vector<float> out (48000), side (48000, 0.0f);
+        const float* sc[] = { side.data() };
         for (size_t i = 0; i < out.size(); ++i)
             out[i] = 0.25f * (float) std::sin (w * (double) i);
         const int half = 24000;
         float* ch[] = { out.data() };
-        e.process (ch, 1, half, nullptr);
+        e.process (ch, 1, half, nullptr, sc, 1);
         const double before = roughness ({ out.begin() + half / 2, out.begin() + half }, 0);
         change.apply (p);
         e.setParams (p);
         float* rest[] = { out.data() + half };
-        e.process (rest, 1, (int) out.size() - half, nullptr);
+        const float* scRest[] = { side.data() + half };
+        e.process (rest, 1, (int) out.size() - half, nullptr, scRest, 1);
         const double during = roughness (out, (size_t) half - 2);
         // The sine's own second difference scales with its level; allow for the level change.
         double peak = 0.0;
@@ -292,6 +302,137 @@ static void testNoZipper()
         const double allowed = std::max (before, peak * w * w) * 1.5 + 1e-4;
         CHECK (during <= allowed, "%s: second difference %.4f > %.4f", change.name, during, allowed);
     }
+}
+
+/** The level change, in dB, of a sine through the engine, measured over the last half of a second
+    of audio. `extra` adds tones to the input, `key` puts tones on the side chain. */
+static double dynamicOutputDb (const EngineParams& p, double sr, double hz, float amp, const std::vector<std::pair<double, float>>& extra = {},
+                               const std::vector<std::pair<double, float>>& key = {})
+{
+    Engine e;
+    e.prepare (sr);
+    e.setParams (p);
+    const int n = (int) sr;
+    std::vector<float> x ((size_t) n), sc ((size_t) n, 0.0f);
+    for (int i = 0; i < n; ++i)
+    {
+        x[(size_t) i] = amp * (float) std::sin (2.0 * kPi * hz * i / sr);
+        for (auto [f, a] : extra)
+            x[(size_t) i] += a * (float) std::sin (2.0 * kPi * f * i / sr);
+        for (auto [f, a] : key)
+            sc[(size_t) i] += a * (float) std::sin (2.0 * kPi * f * i / sr);
+    }
+    for (int done = 0; done < n; done += 256)
+    {
+        float* c[] = { x.data() + done };
+        const float* s[] = { sc.data() + done };
+        e.process (c, 1, std::min (256, n - done), nullptr, s, 1);
+    }
+    // The tone's own level: correlate with it, so the other tones don't count.
+    std::complex<double> acc = 0.0;
+    const int from = n / 2;
+    for (int i = from; i < n; ++i)
+        acc += (double) x[(size_t) i] * std::polar (1.0, -2.0 * kPi * hz * i / sr);
+    return 20.0 * std::log10 (2.0 * std::abs (acc) / (n - from) / amp);
+}
+
+static void testDynamicBands()
+{
+    std::printf ("dynamic bands follow the level in their band\n");
+    const double sr = 48000.0;
+    EngineParams p;
+    p.bands[0] = band (FilterType::bell, 1000, 0.0f, 1.0f);
+    auto& b = p.bands[0];
+    b.dynamic = true;
+    b.thresholdDb = -30.0f;
+    b.rangeDb = -12.0f;
+    b.ratio = 20.0f;
+
+    const double quiet = dynamicOutputDb (p, sr, 1000, 0.01f); // -43 dB RMS, under the threshold
+    const double mid = dynamicOutputDb (p, sr, 1000, 0.05f);   // -29 dB RMS, just over it, inside the knee
+    const double loud = dynamicOutputDb (p, sr, 1000, 0.5f);   // far over it: the full range
+    std::printf ("  cut: quiet %.2f dB, a little over %.2f dB, loud %.2f dB\n", quiet, mid, loud);
+    CHECK (std::abs (quiet) < 0.05, "a quiet band should stay at its static gain");
+    CHECK (mid < -0.2 && mid > -6.0, "a little over the threshold should cut a little");
+    CHECK (std::abs (loud + 12.0) < 0.3, "a loud band should be cut by the full range");
+
+    const double offBand = dynamicOutputDb (p, sr, 1000, 0.01f, { { 80.0, 0.5f } });
+    std::printf ("  quiet 1 kHz under a loud 80 Hz: %.2f dB\n", offBand);
+    // The key's band pass falls at 12 dB/oct, so a tone this loud 3.6 octaves away still reaches
+    // the threshold, just: it may move the band a little, not much.
+    CHECK (offBand > -1.0, "energy outside the band should hardly move it");
+
+    b.rangeDb = 6.0f;
+    const double boost = dynamicOutputDb (p, sr, 1000, 0.5f);
+    std::printf ("  boost: loud %.2f dB\n", boost);
+    CHECK (std::abs (boost - 6.0) < 0.3, "a positive range should boost a loud band");
+
+    b.gainDb = -6.0f;
+    b.rangeDb = -6.0f;
+    const double both = dynamicOutputDb (p, sr, 1000, 0.5f);
+    std::printf ("  -6 dB bell with a -6 dB range, loud: %.2f dB\n", both);
+    CHECK (std::abs (both + 12.0) < 0.3, "the move should add to the static gain");
+    b.gainDb = 0.0f;
+    b.rangeDb = -12.0f;
+
+    EngineParams sh;
+    sh.bands[0] = band (FilterType::lowShelf, 200, 0.0f);
+    sh.bands[0].dynamic = true;
+    sh.bands[0].thresholdDb = -30.0f;
+    sh.bands[0].rangeDb = -12.0f;
+    sh.bands[0].ratio = 20.0f;
+    const double lowTriggered = dynamicOutputDb (sh, sr, 50, 0.01f, { { 60.0, 0.5f } });
+    const double highIgnored = dynamicOutputDb (sh, sr, 50, 0.01f, { { 5000.0, 0.5f } });
+    std::printf ("  low shelf: 50 Hz under a loud 60 Hz %.2f dB, under a loud 5 kHz %.2f dB\n", lowTriggered, highIgnored);
+    CHECK (lowTriggered < -10.0, "a loud low end should cut a dynamic low shelf");
+    CHECK (std::abs (highIgnored) < 0.3, "highs should not move a low shelf");
+
+    b.external = true;
+    const double silentKey = dynamicOutputDb (p, sr, 1000, 0.5f);
+    const double loudKey = dynamicOutputDb (p, sr, 1000, 0.01f, {}, { { 1000.0, 0.5f } });
+    std::printf ("  side chain: loud input, silent key %.2f dB; quiet input, loud key %.2f dB\n", silentKey, loudKey);
+    CHECK (std::abs (silentKey) < 0.05, "with the side chain as key, the input's level should not matter");
+    CHECK (std::abs (loudKey + 12.0) < 0.3, "a loud key should cut the band");
+    b.external = false;
+
+    p.phase = PhaseMode::linear;
+    const double linear = dynamicOutputDb (p, sr, 1000, 0.5f);
+    std::printf ("  linear phase, loud: %.2f dB\n", linear);
+    CHECK (std::abs (linear) < 0.1, "linear phase should keep the band static");
+}
+
+static void testDynamicTimes()
+{
+    std::printf ("dynamic attack is sample-rate independent\n");
+    auto attackMs = [] (double sr)
+    {
+        EngineParams p;
+        p.bands[0] = band (FilterType::bell, 1000, 0.0f, 1.0f);
+        p.bands[0].dynamic = true;
+        p.bands[0].thresholdDb = -60.0f;
+        p.bands[0].rangeDb = -12.0f;
+        p.bands[0].ratio = 100.0f;
+        p.bands[0].attackMs = 20.0f;
+        Engine e;
+        e.prepare (sr);
+        e.setParams (p);
+        const int block = (int) (sr * 0.0005); // half a millisecond
+        std::vector<float> x ((size_t) block);
+        for (int done = 0; done < (int) sr; done += block)
+        {
+            for (int i = 0; i < block; ++i)
+                x[(size_t) i] = 0.5f * (float) std::sin (2.0 * kPi * 1000.0 * (done + i) / sr);
+            float* ch[] = { x.data() };
+            e.process (ch, 1, block, nullptr);
+            if (e.getDynamicGainDb()[0] <= -12.0f * 0.632f)
+                return (done + block) * 1000.0 / sr;
+        }
+        return -1.0;
+    };
+    const double a44 = attackMs (44100.0), a96 = attackMs (96000.0), a192 = attackMs (192000.0);
+    std::printf ("  44.1k %.2f ms, 96k %.2f ms, 192k %.2f ms\n", a44, a96, a192);
+    CHECK (a44 > 2.0 && a44 < 30.0, "attack should take no more than about 20 ms");
+    CHECK (std::abs (a96 - a44) < 1.0 && std::abs (a192 - a44) < 1.0, "attack time drifts with the sample rate");
 }
 
 static void testRouting()
@@ -384,6 +525,13 @@ static void testStabilityAndRealtime()
                     b.q = 0.1f * std::pow (400.0f, u (rng));
                     b.slope = (int) (u (rng) * 7.99f);
                     b.placement = (Placement) (int) (u (rng) * 2.99f);
+                    b.dynamic = u (rng) < 0.5f;
+                    b.external = u (rng) < 0.3f;
+                    b.thresholdDb = -60.0f + 60.0f * u (rng);
+                    b.rangeDb = -24.0f + 48.0f * u (rng);
+                    b.ratio = 1.0f + 19.0f * u (rng);
+                    b.attackMs = 0.5f + 100.0f * u (rng);
+                    b.releaseMs = 5.0f + 1000.0f * u (rng);
                 }
                 p.outputDb = -12.0f + 24.0f * u (rng);
                 e.setParams (p);
@@ -394,10 +542,11 @@ static void testStabilityAndRealtime()
                 r[i] = 0.2f * (u (rng) - 0.5f);
             }
             float* ch[] = { l.data(), r.data() };
+            const float* sc[] = { r.data(), l.data() }; // a key that differs from the input
             if (block % 400 == 399)
                 e.processBypassed (ch, 2, (int) l.size());
             else
-                e.process (ch, 2, (int) l.size(), nullptr);
+                e.process (ch, 2, (int) l.size(), nullptr, sc, block % 3 == 0 ? 1 : 2);
             for (size_t i = 0; i < l.size(); ++i)
             {
                 finite = finite && std::isfinite (l[i]) && std::isfinite (r[i]);
@@ -444,8 +593,9 @@ static void testBypassKeepsTime()
 static void benchmark()
 {
     std::printf ("benchmark: 8 bands, stereo, 48 kHz\n");
-    for (auto mode : { PhaseMode::minimum, PhaseMode::matched, PhaseMode::linear })
+    for (int run = 0; run < 4; ++run)
     {
+        const auto mode = run == 3 ? PhaseMode::minimum : (PhaseMode) run;
         EngineParams p;
         p.phase = mode;
         p.bands[0] = band (FilterType::highPass, 30, 0, 0.71f, 3);
@@ -454,11 +604,24 @@ static void benchmark()
             p.bands[(size_t) i] = band (FilterType::bell, 200.0f * (float) i, -3.0f, 1.5f);
         p.bands[6] = band (FilterType::highShelf, 9000, 2.0f);
         p.bands[7] = band (FilterType::lowPass, 18000, 0, 0.71f, 3);
+        if (run == 3) // dynamic bells and shelves, moving all the time
+            for (int i = 1; i < 7; ++i)
+            {
+                p.bands[(size_t) i].dynamic = true;
+                p.bands[(size_t) i].thresholdDb = -40.0f;
+                p.bands[(size_t) i].attackMs = 1.0f;
+                p.bands[(size_t) i].releaseMs = 20.0f;
+            }
 
         Engine e;
         e.prepare (48000.0);
         e.setParams (p);
-        std::vector<float> l (512, 0.1f), r (512, -0.1f);
+        std::vector<float> l (512), r (512);
+        for (int i = 0; i < 512; ++i) // a burst every block: the dynamics keep moving
+        {
+            l[(size_t) i] = i < 64 ? 0.5f * (float) std::sin (i * 0.3) : 0.001f;
+            r[(size_t) i] = -l[(size_t) i];
+        }
         float* ch[] = { l.data(), r.data() };
         const int blocks = 48000 * 10 / 512;
         const auto t0 = std::chrono::steady_clock::now();
@@ -472,7 +635,7 @@ static void benchmark()
             e.process (ch, 2, 512, nullptr);
         }
         const double secs = std::chrono::duration<double> (std::chrono::steady_clock::now() - t0).count();
-        std::printf ("  %-8s %.2f %% of one core\n", modeName (mode), 100.0 * secs / 10.0);
+        std::printf ("  %-8s %.2f %% of one core\n", run == 3 ? "dynamic" : modeName (mode), 100.0 * secs / 10.0);
     }
 }
 
@@ -484,6 +647,8 @@ int main()
     testFlatWhenOff();
     testLinearPhase();
     testNoZipper();
+    testDynamicBands();
+    testDynamicTimes();
     testRouting();
     testStabilityAndRealtime();
     testBypassKeepsTime();

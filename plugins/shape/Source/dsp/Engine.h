@@ -1,10 +1,13 @@
 // Tide Shape — the audio engine: eight bands in minimum-phase, matched or linear-phase mode,
-// on stereo, left/right or mid/side. No JUCE; prepare() is the only place it allocates.
+// on stereo, left/right or mid/side. Bells and shelves can be dynamic: their gain moves with the
+// level in their band, of the input or of the side chain. No JUCE; prepare() is the only place it
+// allocates.
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
 #include "Filters.h"
 #include "LinearPhase.h"
+#include "tide_dsp/Dynamics.h"
 
 #include <algorithm>
 #include <array>
@@ -35,6 +38,14 @@ struct BandParams
     int slope = 1;
     Placement placement = Placement::both;
 
+    // Dynamic gain, for bells and shelves in minimum phase or matched. Above the threshold the
+    // band's gain moves away from `gainDb` by up to `rangeDb`: down when the range is negative (a
+    // cut that follows the level), up when it is positive.
+    bool dynamic = false;
+    bool external = false; // key: the side chain instead of the band's own input
+    float thresholdDb = -30.0f, rangeDb = -6.0f, ratio = 4.0f;
+    float attackMs = 10.0f, releaseMs = 150.0f;
+
     bool operator== (const BandParams&) const = default;
 };
 
@@ -54,6 +65,13 @@ public:
     virtual void pushAnalysis (const float* pre, const float* post, int numSamples) noexcept = 0;
 };
 
+/** Whether a band's dynamic settings act: they need a gain to move and filters that can move it
+    every few samples. Linear phase designs its kernels ahead of time, so its bands stay static. */
+constexpr bool bandIsDynamic (const BandParams& p, PhaseMode mode) noexcept
+{
+    return p.dynamic && typeUsesGain (p.type) && mode != PhaseMode::linear;
+}
+
 class Engine
 {
 public:
@@ -62,6 +80,9 @@ public:
     static constexpr int kSubBlock = 32;    // coefficients are recomputed at most this often, and interpolated in between
     static constexpr double kSmoothingMs = 20.0;
     static constexpr double kFadeMs = 12.0; // band on/off and type changes crossfade over this
+    static constexpr double kDetectorRmsMs = 10.0; // the level a dynamic band follows: RMS over this
+    static constexpr float kDynamicKneeDb = 6.0f;
+    static constexpr float kMaxRangeDb = 24.0f;
 
     void prepare (double newSampleRate)
     {
@@ -81,10 +102,14 @@ public:
             s.assign ((size_t) kChunk, 0.0f);
         pre.assign ((size_t) kChunk, 0.0f);
         post.assign ((size_t) kChunk, 0.0f);
+        for (auto& k : keyInput)
+            k.assign ((size_t) kChunk, 0.0f);
+        keySide.assign ((size_t) kChunk, 0.0f);
 
         smoothingStep = 1.0 / (kSmoothingMs * 0.001 * sampleRate);
         fadeStep = (float) (1.0 / (kFadeMs * 0.001 * sampleRate));
         outputCoeff = (float) (1.0 - std::exp (-1.0 / (0.02 * sampleRate)));
+        rmsCoeff = timeConstantCoeff (kDetectorRmsMs, sampleRate);
         reset();
     }
 
@@ -96,7 +121,9 @@ public:
             b.wet = { 0.0f, 0.0f };
             b.designedValid = false;
             b.magnitudeValid = false;
+            b.resetDynamics();
         }
+        dynamicDb = {};
         linear.reset();
         linearValid = false;
         for (auto& line : bypassLine)
@@ -112,11 +139,16 @@ public:
     int getLatencySamples() const noexcept { return latencyFor (params.phase); }
     int latencyFor (PhaseMode mode) const noexcept { return mode == PhaseMode::linear ? linear.getLatencySamples() : 0; }
 
-    void process (float* const* audio, int numChannels, int numSamples, AnalyzerSink* sink) noexcept
+    /** audio: numChannels (1 or 2) channels, processed in place. sidechain: numSidechain (0..2)
+        channels, the key for bands set to it; may be null when numSidechain is 0. */
+    void process (float* const* audio, int numChannels, int numSamples, AnalyzerSink* sink,
+                  const float* const* sidechain = nullptr, int numSidechain = 0) noexcept
     {
         numChannels = std::min (numChannels, kMaxChannels);
         if (numChannels <= 0)
             return;
+        if (sidechain == nullptr)
+            numSidechain = 0;
 
         if (! primed || params.phase != activePhase)
             switchPhase (numChannels);
@@ -127,7 +159,11 @@ public:
             float* io[kMaxChannels] = {};
             for (int c = 0; c < numChannels; ++c)
                 io[c] = audio[c] + done;
-            processChunk (io, numChannels, n, sink);
+            if (numSidechain > 0)
+                for (int i = 0; i < n; ++i)
+                    keySide[(size_t) i] = numSidechain > 1 ? 0.5f * (sidechain[0][done + i] + sidechain[1][done + i])
+                                                           : sidechain[0][done + i];
+            processChunk (io, numChannels, n, sink, numSidechain > 0);
             done += n;
         }
     }
@@ -165,7 +201,11 @@ public:
             {
                 // The bands fade back in when bypass is switched off.
                 for (auto& b : bands)
+                {
                     b.wet = { 0.0f, 0.0f };
+                    b.resetDynamics();
+                }
+                dynamicDb = {};
                 writeDry (io, numChannels, n);
             }
             done += n;
@@ -174,7 +214,27 @@ public:
 
     double getSampleRate() const noexcept { return sampleRate; }
 
+    /** How far each band's dynamics have moved its gain, in dB, at the end of the last block. */
+    const std::array<float, kNumBands>& getDynamicGainDb() const noexcept { return dynamicDb; }
+
 private:
+    /** Second-order TPT state-variable filter: the band-limited key a dynamic band listens to. */
+    struct Detector
+    {
+        double ic1 = 0.0, ic2 = 0.0;
+
+        /** Returns the band-pass, low-pass or high-pass output for a = 1 / (1 + g (g + k)). */
+        double tick (double x, double g, double k, double a, int output) noexcept
+        {
+            const double v3 = x - ic2;
+            const double v1 = a * (ic1 + g * v3);
+            const double v2 = ic2 + g * v1;
+            ic1 = 2.0 * v1 - ic1;
+            ic2 = 2.0 * v2 - ic2;
+            return output == 0 ? v1 * k : (output == 1 ? v2 : x - k * v1 - v2);
+        }
+    };
+
     struct Band
     {
         bool built = false;
@@ -192,6 +252,23 @@ private:
 
         bool magnitudeValid = false;
         BandParams magnitudeFor {};
+
+        // Dynamics: the detectors (one per channel plus the side chain), the RMS level, the gain
+        // move, smoothed by attack and release, in dB.
+        std::array<Detector, kMaxChannels + 1> detectors {};
+        std::array<float, kMaxChannels + 1> power {};
+        GainSmoother smoother;
+        GainComputer computer;
+        double dynDb = 0.0;
+        float moveSign = -1.0f; // -1: the move cuts, +1: it boosts
+
+        void resetDynamics() noexcept
+        {
+            detectors = {};
+            power = {};
+            smoother.state = 0.0f;
+            dynDb = 0.0;
+        }
     };
 
     static int effectiveSlope (const BandParams& p) noexcept { return typeUsesSlope (p.type) ? std::clamp (p.slope, 0, kNumSlopes - 1) : 0; }
@@ -217,6 +294,9 @@ private:
 
         if (activePhase == PhaseMode::linear)
         {
+            for (auto& b : bands)
+                b.resetDynamics(); // linear phase keeps every band static
+            dynamicDb = {};
             linear.reset();
             linearValid = false;
             updateLinearKernel (numChannels, true);
@@ -284,7 +364,7 @@ private:
         bypassWrite = (bypassWrite + n) & bypassMask;
     }
 
-    void processChunk (float* const* io, int numChannels, int n, AnalyzerSink* sink) noexcept
+    void processChunk (float* const* io, int numChannels, int n, AnalyzerSink* sink, bool haveSidechain) noexcept
     {
         writeDry (io, numChannels, n);
         if (sink != nullptr)
@@ -294,12 +374,22 @@ private:
         if (activePhase == PhaseMode::linear)
             linear.process (io, numChannels, n, [&] { updateLinearKernel (numChannels); });
         else
+        {
+            // Dynamic bands listen to the input before any band has shaped it, so each one reacts
+            // to its own range of the source, whatever the bands before it did.
+            for (int c = 0; c < numChannels; ++c)
+                std::copy (io[c], io[c] + n, keyInput[(size_t) c].begin());
+
             for (int start = 0; start < n; start += kSubBlock)
             {
                 const int m = std::min (kSubBlock, n - start);
                 for (int i = 0; i < kNumBands; ++i)
+                {
+                    detect (i, numChannels, start, m, haveSidechain);
                     processBand (bands[(size_t) i], params.bands[(size_t) i], io, numChannels, start, m);
+                }
             }
+        }
         decode (io, numChannels, n);
 
         const float target = std::pow (10.0f, params.outputDb / 20.0f);
@@ -338,6 +428,7 @@ private:
         b.logFreq = std::log ((double) p.freq);
         b.gainDb = effectiveGain (p);
         b.logQ = std::log ((double) p.q);
+        b.resetDynamics();
         design (b, b.current);
         b.target = b.current;
         b.step = {};
@@ -346,11 +437,12 @@ private:
 
     int design (Band& b, std::array<Coeffs, kMaxSections>& out) noexcept
     {
-        const auto proto = makePrototype (b.type, b.gainDb, std::exp (b.logQ), b.slope);
+        const double gain = std::clamp (b.gainDb + b.dynDb, -48.0, 48.0);
+        const auto proto = makePrototype (b.type, gain, std::exp (b.logQ), b.slope);
         b.count = designBand (proto, b.type, activePhase, std::exp (b.logFreq), sampleRate, out);
         b.designedValid = true;
         b.designedLogFreq = b.logFreq;
-        b.designedGain = b.gainDb;
+        b.designedGain = gain;
         b.designedLogQ = b.logQ;
         b.designedMode = activePhase;
         return b.count;
@@ -389,6 +481,7 @@ private:
         if (! sounding && ! wanted)
         {
             b.designedValid = false; // idle: it is rebuilt, settled, when it is next switched on
+            b.resetDynamics();
             return;
         }
 
@@ -406,7 +499,7 @@ private:
             smooth (b.logQ, std::log ((double) p.q), alpha);
 
             if (! b.designedValid || b.designedMode != activePhase || b.designedLogFreq != b.logFreq
-                || b.designedGain != b.gainDb || b.designedLogQ != b.logQ)
+                || b.designedGain != std::clamp (b.gainDb + b.dynDb, -48.0, 48.0) || b.designedLogQ != b.logQ)
             {
                 design (b, b.target);
                 const double inv = 1.0 / m;
@@ -461,6 +554,78 @@ private:
 
         if (moving)
             b.current = b.target; // exact, whatever rounding the per-sample steps collected
+    }
+
+    //==============================================================================
+    // Dynamics: the band-limited key's level drives a gain move, after the static gain's own glide.
+
+    void detect (int index, int numChannels, int start, int m, bool haveSidechain) noexcept
+    {
+        auto& b = bands[(size_t) index];
+        const auto& p = params.bands[(size_t) index];
+        bool sounding = false;
+        for (int c = 0; c < numChannels; ++c)
+            sounding = sounding || b.wet[(size_t) c] > 0.0f || b.wetTarget[(size_t) c] > 0.0f;
+
+        const bool active = bandIsDynamic (p, activePhase) && b.built && b.type == p.type && sounding;
+        if (! active)
+        {
+            // Settings that stop the dynamics let the move release back to the static gain.
+            if (b.dynDb != 0.0)
+            {
+                b.smoother.setTimes (p.attackMs, p.releaseMs, sampleRate);
+                for (int i = 0; i < m; ++i)
+                    b.smoother.process (0.0f);
+                b.dynDb = std::abs (b.smoother.state) < 1.0e-4f ? 0.0 : -(double) b.moveSign * (double) b.smoother.state;
+                if (b.dynDb == 0.0)
+                    b.resetDynamics();
+            }
+            dynamicDb[(size_t) index] = (float) b.dynDb;
+            return;
+        }
+
+        // The detector follows the band: a band pass at a bell's frequency and Q, a low pass under
+        // a low shelf, a high pass over a high shelf. It uses the smoothed frequency, so it glides too.
+        const int output = p.type == FilterType::bell ? 0 : (p.type == FilterType::lowShelf ? 1 : 2);
+        const double fc = clampFrequency (std::exp (b.logFreq), sampleRate);
+        const double g = std::tan (kPi * fc / sampleRate);
+        const double k = output == 0 ? 1.0 / std::clamp (std::exp (b.logQ), 0.1, 40.0) : std::sqrt (2.0);
+        const double a = 1.0 / (1.0 + g * (g + k));
+
+        const float range = std::clamp (p.rangeDb, -kMaxRangeDb, kMaxRangeDb);
+        b.computer.set (p.thresholdDb, p.ratio, kDynamicKneeDb);
+        b.smoother.setTimes (p.attackMs, p.releaseMs, sampleRate);
+        const bool fromSide = p.external && haveSidechain;
+
+        for (int i = start; i < start + m; ++i)
+        {
+            float level = 0.0f;
+            auto listen = [&] (int slot, float x)
+            {
+                const float y = (float) b.detectors[(size_t) slot].tick ((double) x, g, k, a, output);
+                float& pw = b.power[(size_t) slot];
+                pw = y * y + rmsCoeff * (pw - y * y);
+                level = std::max (level, pw);
+            };
+            if (fromSide)
+                listen (kMaxChannels, keySide[(size_t) i]);
+            else
+                for (int c = 0; c < numChannels; ++c)
+                    if (applies (p, c, numChannels))
+                        listen (c, keyInput[(size_t) c][(size_t) i]);
+
+            // The move is smoothed as an amount of gain reduction, so attack always means "moving
+            // away from the static gain", for a cut and for a boost alike. When the range changes
+            // sign, the move releases to the static gain before it heads the other way.
+            const float sign = range < 0.0f ? -1.0f : 1.0f;
+            if (sign != b.moveSign && b.smoother.state > -1.0e-3f)
+                b.moveSign = sign;
+            const float reduction = sign == b.moveSign ? std::max (b.computer.gainDb (powerToDb (level)), -std::abs (range)) : 0.0f;
+            b.smoother.process (reduction);
+        }
+
+        b.dynDb = -(double) b.moveSign * (double) b.smoother.state;
+        dynamicDb[(size_t) index] = (float) b.dynDb;
     }
 
     //==============================================================================
@@ -519,7 +684,10 @@ private:
 
     std::array<Band, kNumBands> bands {};
     double smoothingStep = 0.0;
-    float fadeStep = 0.0f, outputGain = 1.0f, outputCoeff = 0.0f;
+    float fadeStep = 0.0f, outputGain = 1.0f, outputCoeff = 0.0f, rmsCoeff = 0.0f;
+    std::array<float, kNumBands> dynamicDb {};
+    std::array<std::vector<float>, kMaxChannels> keyInput;
+    std::vector<float> keySide;
 
     LinearPhaseConvolver linear;
     std::array<std::vector<float>, kNumBands> bandMagnitude;
