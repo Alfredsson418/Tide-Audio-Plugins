@@ -12,11 +12,15 @@ namespace
 
     juce::ParameterID pid (const juce::String& id) { return { id, kParameterVersion }; }
 
-    /** Logarithmic range: equal travel per octave (frequency) or per doubling (Q). */
-    juce::NormalisableRange<float> logRange (float lo, float hi)
+    /** Logarithmic range: equal travel per octave (frequency) or per doubling (Q). Values are rounded
+        to `step`, so a value survives the trip to 0..1 and back exactly: auval checks that a
+        parameter set to its default reads back as its default (500 Hz came back as 499.99997). */
+    juce::NormalisableRange<float> logRange (float lo, float hi, float step)
     {
         return juce::NormalisableRange<float> { lo, hi,
-                 [] (float start, float end, float t) { return start * std::pow (end / start, t); },
+                 [step] (float start, float end, float t) {
+                     return juce::jlimit (start, end, std::round (start * std::pow (end / start, t) / step) * step);
+                 },
                  [] (float start, float end, float v) { return std::log (v / start) / std::log (end / start); },
                  [] (float start, float end, float v) { return juce::jlimit (start, end, v); } };
     }
@@ -131,9 +135,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
         auto group = std::make_unique<juce::AudioProcessorParameterGroup> ("band" + juce::String (b + 1), "Band " + juce::String (b + 1), " | ");
         group->addChild (std::make_unique<Bool> (pid (ids::band (b, F::on)), prefix + "On", false));
         group->addChild (std::make_unique<Choice> (pid (ids::band (b, F::type)), prefix + "Type", typeNames(), (int) d.type));
-        group->addChild (std::make_unique<Float> (pid (ids::band (b, F::freq)), prefix + "Frequency", logRange (kMinFreq, kMaxFreq), d.freq, hzFormat()));
+        group->addChild (std::make_unique<Float> (pid (ids::band (b, F::freq)), prefix + "Frequency", logRange (kMinFreq, kMaxFreq, 0.01f), d.freq, hzFormat()));
         group->addChild (std::make_unique<Float> (pid (ids::band (b, F::gain)), prefix + "Gain", juce::NormalisableRange<float> (-kMaxGainDb, kMaxGainDb, 0.0f), 0.0f, dbFormat()));
-        group->addChild (std::make_unique<Float> (pid (ids::band (b, F::q)), prefix + "Q", logRange (kMinQ, kMaxQ), d.q, qFormat()));
+        group->addChild (std::make_unique<Float> (pid (ids::band (b, F::q)), prefix + "Q", logRange (kMinQ, kMaxQ, 0.0001f), d.q, qFormat()));
         group->addChild (std::make_unique<Choice> (pid (ids::band (b, F::slope)), prefix + "Slope", slopeNames(), d.slope));
         group->addChild (std::make_unique<Choice> (pid (ids::band (b, F::placement)), prefix + "Channel", placementNames(), 0));
         layout.add (std::move (group));
