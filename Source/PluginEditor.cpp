@@ -227,8 +227,7 @@ private:
     //==============================================================================
     // Light behind the glass: amber swells with gain reduction under the dynamics and the meter,
     // violet follows the key under the side chain panel, and the accent follows the level in the
-    // band, sitting under the band's own frequencies; the top bar gets a little of the band and
-    // key light. Drawn into the small blurred backdrop,
+    // band, sitting under the band's own frequencies. Drawn into the small blurred backdrop,
     // so it costs a few gradients on a quarter-size image, not a recapture.
     struct Light
     {
@@ -279,7 +278,6 @@ private:
         const auto sc = sidechainGlass.getGlassBoundsInParent().toFloat();
         const auto mtr = meterGlass.getGlassBoundsInParent().toFloat();
         const auto hist = historyGlass.getGlassBoundsInParent().toFloat();
-        const auto head = headerGlass.getGlassBoundsInParent().toFloat();
 
         backdrop.relight ([&] (juce::Graphics& g)
         {
@@ -296,13 +294,9 @@ private:
             light ({ sc.getCentreX(), sc.getCentreY() + 30.0f }, 220.0f, colours::sidechain, 0.55f * keyLight.value);
             light ({ dyn.getCentreX(), dyn.getCentreY() + 20.0f }, 250.0f, colours::reduction, 0.60f * reductionLight.value);
             light ({ mtr.getCentreX(), mtr.getCentreY() + 40.0f }, 150.0f, colours::reduction, 0.50f * reductionLight.value);
-
-            // The top bar: the band under the wordmark, the key under the side-chain switch.
-            light ({ head.getX() + 110.0f, head.getCentreY() }, 170.0f, colours::accent, 0.45f * bandLight.value);
-            light ({ head.getRight() - 230.0f, head.getCentreY() }, 190.0f, colours::sidechain, 0.45f * keyLight.value);
         });
 
-        for (auto* glass : { &headerGlass, &historyGlass, &meterGlass, &bandGlass, &dynamicsGlass, &sidechainGlass })
+        for (auto* glass : { &historyGlass, &meterGlass, &bandGlass, &dynamicsGlass, &sidechainGlass })
             glass->repaint();
     }
 

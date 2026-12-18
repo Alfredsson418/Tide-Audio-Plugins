@@ -232,7 +232,8 @@ void SpectrumView::paintSpectrum (juce::Graphics& g, const std::vector<float>& l
 
 void SpectrumView::paintBandShading (juce::Graphics& g)
 {
-    // Band shading, fading with the crossover slopes; it runs on under the glass.
+    // Band shading, fading with the crossover slopes. It runs the full height, so the top bar
+    // and the panels below pick up the band's colour through the glass.
     juce::ColourGradient shade (colours::accent.withAlpha (0.0f), plot.getX(), 0.0f, colours::accent.withAlpha (0.0f), plot.getRight(), 0.0f, false);
     constexpr int stops = 96;
     for (int i = 1; i < stops; ++i)
@@ -242,7 +243,7 @@ void SpectrumView::paintBandShading (juce::Graphics& g)
         shade.addColour (t, colours::accent.withAlpha (0.15f * w));
     }
     g.setGradientFill (shade);
-    g.fillRect (plot.withBottom ((float) getHeight()));
+    g.fillRect (plot.withY (0.0f).withBottom ((float) getHeight()));
 }
 
 void SpectrumView::paintBand (juce::Graphics& g)
