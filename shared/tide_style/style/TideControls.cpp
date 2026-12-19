@@ -44,6 +44,26 @@ void Knob::setArcOrigin (float plainValue)
     slider.repaint();
 }
 
+void Knob::setReach (std::optional<float> plainValue)
+{
+    auto& props = slider.getProperties();
+    const bool had = props.contains (LookAndFeel::arcReachProperty);
+    if (! plainValue.has_value())
+    {
+        if (had)
+        {
+            props.remove (LookAndFeel::arcReachProperty);
+            slider.repaint();
+        }
+        return;
+    }
+    // Repaint only on a visible change: callers may set it every display frame.
+    if (had && std::abs ((double) props[LookAndFeel::arcReachProperty] - (double) *plainValue) < 1.0e-3 * (slider.getMaximum() - slider.getMinimum()))
+        return;
+    props.set (LookAndFeel::arcReachProperty, *plainValue);
+    slider.repaint();
+}
+
 void Knob::setCaptionVisible (bool shouldShow)
 {
     showCaption = shouldShow;
