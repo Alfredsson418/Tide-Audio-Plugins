@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "ShapeView.h"
 
+#include <tide_analysis/tide_analysis.h>
+
 namespace tide::swell
 {
 namespace
@@ -20,7 +22,9 @@ namespace
 } // namespace
 
 ShapeView::ShapeView (juce::AudioProcessorValueTreeState& s, juce::Value lane)
-    : editLane (lane)
+    : editLane (lane),
+      spectra ((size_t) (kSpectrogramColumns * SpectrumAnalyser::kNumPoints), -120.0f),
+      spectrogram (juce::Image::ARGB, kSpectrogramColumns, kSpectrogramRows, true)
 {
     auto bind = [&] (Bound& b, const char* id) {
         b.param = &param (s, id);
@@ -58,6 +62,56 @@ void ShapeView::setFrame (const dsp::EngineParams& p, float ph, float g, float f
     filterValue = fv;
     // Only the clear area moves; repainting all of it would redraw every glass panel too.
     repaint (clear.getSmallestIntegerContainer());
+}
+
+void ShapeView::pushSpectrum (const std::vector<float>& levels)
+{
+    if ((int) levels.size() != SpectrumAnalyser::kNumPoints)
+        return;
+
+    // A new Low..High range maps the rows to other frequencies: redraw the whole image.
+    const auto range = juce::String (params.lowHz, 1) + "|" + juce::String (params.highHz, 1);
+    if (range != spectrogramRange)
+    {
+        spectrogramRange = range;
+        for (int c = 0; c < kSpectrogramColumns; ++c)
+            writeSpectrogramColumn (c);
+    }
+
+    // Every column the playhead has passed since the last frame gets this spectrum, so a short
+    // cycle leaves no gaps; a jump (the song was moved) writes only where the playhead is now.
+    const int column = juce::jlimit (0, kSpectrogramColumns - 1, (int) (phase * (float) kSpectrogramColumns));
+    int steps = lastColumn < 0 ? 1 : (column - lastColumn + kSpectrogramColumns) % kSpectrogramColumns;
+    if (steps > kSpectrogramColumns * 3 / 4)
+        steps = 1;
+    for (int n = steps - 1; n >= 0; --n)
+    {
+        const int c = (column - n + kSpectrogramColumns) % kSpectrogramColumns;
+        std::copy (levels.begin(), levels.end(), spectra.begin() + (std::ptrdiff_t) c * SpectrumAnalyser::kNumPoints);
+        writeSpectrogramColumn (c);
+    }
+    lastColumn = column;
+}
+
+void ShapeView::writeSpectrogramColumn (int column)
+{
+    const float* levels = spectra.data() + (std::ptrdiff_t) column * SpectrumAnalyser::kNumPoints;
+    const float lo = std::log2 (juce::jlimit (20.0f, 20000.0f, params.lowHz));
+    const float hi = std::log2 (juce::jlimit (20.0f, 20000.0f, params.highHz));
+    const float pointsPerOctave = (float) (SpectrumAnalyser::kNumPoints - 1) / std::log2 (SpectrumAnalyser::kMaxHz / SpectrumAnalyser::kMinHz);
+
+    juce::Image::BitmapData pixels (spectrogram, column, 0, 1, kSpectrogramRows, juce::Image::BitmapData::writeOnly);
+    for (int row = 0; row < kSpectrogramRows; ++row)
+    {
+        // Row 0 is the top of the lane: High.
+        const float octave = hi + (lo - hi) * (float) row / (float) (kSpectrogramRows - 1);
+        const float pos = juce::jlimit (0.0f, (float) (SpectrumAnalyser::kNumPoints - 1), (octave - std::log2 (SpectrumAnalyser::kMinHz)) * pointsPerOctave);
+        const int i0 = (int) pos;
+        const int i1 = juce::jmin (SpectrumAnalyser::kNumPoints - 1, i0 + 1);
+        const float db = levels[i0] + (pos - (float) i0) * (levels[i1] - levels[i0]);
+        const float level = std::pow (juce::jlimit (0.0f, 1.0f, (db + 72.0f) / 60.0f), 1.6f);
+        pixels.setPixelColour (0, row, colours::accent.withAlpha (0.75f * level));
+    }
 }
 
 void ShapeView::setClearArea (juce::Rectangle<float> area)
@@ -274,11 +328,16 @@ void ShapeView::paintLane (juce::Graphics& g, LaneId which, bool active)
     }
     else
     {
+        if (active)
+            paintSpectrogram (g, line);
+
+        // The side of the line the filter lets through: below it for a low-pass, above for a high-pass.
+        const float edge = params.filterType == dsp::FilterType::highpass ? plot.getY() : plot.getBottom();
         fill = line;
-        fill.lineTo (plot.getRight(), plot.getBottom());
-        fill.lineTo (plot.getX(), plot.getBottom());
+        fill.lineTo (plot.getRight(), edge);
+        fill.lineTo (plot.getX(), edge);
         fill.closeSubPath();
-        g.setColour (colours::accent.withAlpha (! live ? 0.04f : (active ? 0.16f : 0.07f)));
+        g.setColour (colours::accent.withAlpha (! live ? 0.04f : (active ? 0.10f : 0.07f)));
         g.fillPath (fill);
     }
 
@@ -312,6 +371,27 @@ void ShapeView::paintLane (juce::Graphics& g, LaneId which, bool active)
             g.drawText (text, juce::Rectangle<float> (c.x - 50.0f, c.y - 22.0f, 100.0f, 13.0f), juce::Justification::centred, false);
         }
     }
+}
+
+void ShapeView::paintSpectrogram (juce::Graphics& g, const juce::Path& line)
+{
+    {
+        juce::Graphics::ScopedSaveState s (g);
+        g.setImageResamplingQuality (juce::Graphics::mediumResamplingQuality);
+        g.setOpacity (1.0f);
+        g.drawImage (spectrogram, plot);
+    }
+    if (! params.filterOn)
+        return;
+
+    // What the filter takes away: above the line for a low-pass, below it for a high-pass.
+    const float edge = params.filterType == dsp::FilterType::highpass ? plot.getBottom() : plot.getY();
+    auto removed = line;
+    removed.lineTo (plot.getRight(), edge);
+    removed.lineTo (plot.getX(), edge);
+    removed.closeSubPath();
+    g.setColour (juce::Colours::black.withAlpha (0.6f));
+    g.fillPath (removed);
 }
 
 void ShapeView::paintPlayhead (juce::Graphics& g)
