@@ -13,7 +13,7 @@ Tape and cassette wear (Audio Unit, AUv2 + AUv3, for macOS), part of the **Tide*
 - **Wear:** dulls the high end, from open down to about 2.5 kHz. **Hiss:** bright tape hiss, under the same wear.
 - **Output** and **Mix** with the dry signal, lined up.
 - **Display:** the tape's speed in cents, scrolling past the head between two reels that turn at its speed, and dimmed at each dropout; the tone Wear leaves, over the hiss floor. Drag the knee of the curve to set Wear (Option-click resets).
-- **What Memory does, shown:** a faint arc on each knob out to where Memory takes it, and a lamp that lights at every dropout. Point at a control and the header says what it does.
+- **What Memory does, shown:** a faint arc on each knob out to where Memory takes it, and a lamp that lights at every dropout.
 - **Glass interface:** lit from behind with the wobble, the saturation, Memory and the level going out, dimming at each dropout. With *Reduce Transparency* on, the panels turn solid.
 - Factory presets: gentle drift for pads, warm tape, an old cassette, a faded memory, an answering machine, and more.
 - Full automation, click-free changes, real-time safe. A fixed latency of 10 ms plus 31 samples (511 samples at 48 kHz).

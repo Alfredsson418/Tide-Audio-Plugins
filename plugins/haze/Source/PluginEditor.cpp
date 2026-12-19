@@ -63,21 +63,17 @@ public:
         }
         output.setArcOrigin (0.0f);
 
-        // What each control does, shown in the header at once while the mouse is over it, in
-        // place of tooltips.
-        hints = {
-            { &memory, "Memory", "Ages the whole tape: turns every control up together. The faint arcs show where it takes each." },
-            { &wow, "Wow", "A slow drift in pitch, up to 1.2 % either way: the long waves in the trace." },
-            { &flutter, "Flutter", "A fast wobble in pitch, up to 0.3 %, as a capstan not quite round: the ripples in the trace." },
-            { &dropouts, "Dropouts", "The level dips and the top goes dull for a moment. The lamp lights at each; Memory adds some too." },
-            { &saturation, "Saturation", "Warms and rounds off the loud parts, adding harmonics. Quiet parts keep their level." },
-            { &wear, "Wear", "Dulls the high end, down to about 2.5 kHz. Drag the knee of the Tone curve to set it too." },
-            { &hiss, "Hiss", "Tape hiss under the music: the grey floor in the Tone plot." },
-            { &output, "Output", "The level coming out, after the tape." },
-            { &mix, "Mix", "Blends the tape with the dry signal, lined up." },
-        };
-        for (auto& h : hints)
-            h.knob->addMouseListener (this, true);
+        memory.getSlider().setTooltip ("Ages the whole tape: turns every control below up together, each by its own share. The "
+                                       "controls keep their own settings; the faint arcs on them show where Memory takes each.");
+        wow.getSlider().setTooltip ("A slow drift in pitch, up to 1.2 % either way, as a tape running unevenly: the long waves in the trace.");
+        flutter.getSlider().setTooltip ("A fast wobble in pitch, up to 0.3 %, as a capstan not quite round: the ripples in the trace.");
+        dropouts.getSlider().setTooltip ("Moments where the level dips and the top goes dull, where the oxide has worn thin. The lamp above "
+                                         "lights at each one; Memory adds some too. The same each time the song plays.");
+        saturation.getSlider().setTooltip ("Warms and rounds off the loud parts, adding harmonics, even ones too. Quiet parts keep their level.");
+        wear.getSlider().setTooltip ("Dulls the high end, down to about 2.5 kHz, as a worn copy does. Drag the knee of the Tone curve to set it too.");
+        hiss.getSlider().setTooltip ("Tape hiss under the music, bright and under the same wear: the grey floor in the Tone plot.");
+        output.getSlider().setTooltip ("The level coming out, after the tape.");
+        mix.getSlider().setTooltip ("Blends the tape with the dry signal, which is delayed to line up.");
 
         const auto& factory = getFactoryPresets();
         for (int i = 0; i < (int) factory.size(); ++i)
@@ -90,22 +86,6 @@ public:
                 processor.setCurrentProgram (index);
         };
         syncPresetMenu();
-    }
-
-    void mouseEnter (const juce::MouseEvent& e) override { setHint (hintFor (e.eventComponent)); }
-    void mouseExit (const juce::MouseEvent& e) override
-    {
-        // Moving between a knob's own parts exits one and enters the next; keep the hint while
-        // the mouse is still over the same knob, or still dragging it.
-        if (e.mods.isAnyMouseButtonDown())
-            return;
-        const auto* under = juce::Desktop::getInstance().getMainMouseSource().getComponentUnderMouse();
-        setHint (hintFor (under));
-    }
-    void mouseUp (const juce::MouseEvent& e) override
-    {
-        const auto* under = juce::Desktop::getInstance().getMainMouseSource().getComponentUnderMouse();
-        setHint (under != nullptr ? hintFor (under) : hintFor (e.eventComponent));
     }
 
     void syncPresetMenu() { presets.setSelectedId (processor.getCurrentProgram() + 1, juce::dontSendNotification); }
@@ -144,18 +124,6 @@ public:
     {
         const auto headerArea = headerGlass.getGlassBoundsInParent().toFloat();
         paint::wordmark (g, headerArea.withTrimmedLeft (22.0f).withWidth (200.0f).reduced (0.0f, 9.0f), "Haze");
-
-        // The hint: the control's name, then what it does.
-        const auto hintArea = hintBounds().toFloat();
-        if (hint != nullptr)
-        {
-            juce::AttributedString text;
-            text.append (juce::String (hint->name) + "  ", Fonts::get (12.5f, Fonts::Weight::semibold), colours::accent);
-            text.append (hint->text, Fonts::get (12.5f), colours::text);
-            text.setJustification (juce::Justification::centredLeft);
-            text.setWordWrap (juce::AttributedString::none);
-            text.draw (g, hintArea);
-        }
 
         // The dropout lamp, on the Motion panel's caption row: lit while the tape is in one.
         const auto lamp = lampBounds().toFloat();
@@ -209,36 +177,6 @@ public:
     }
 
 private:
-    struct Hint
-    {
-        juce::Component* knob;
-        const char* name;
-        const char* text;
-    };
-
-    const Hint* hintFor (const juce::Component* c) const
-    {
-        for (const auto& h : hints)
-            if (c != nullptr && (c == h.knob || h.knob->isParentOf (c)))
-                return &h;
-        return nullptr;
-    }
-
-    void setHint (const Hint* h)
-    {
-        if (h != hint)
-        {
-            hint = h;
-            repaint (hintBounds());
-        }
-    }
-
-    juce::Rectangle<int> hintBounds() const
-    {
-        const auto h = headerGlass.getGlassBoundsInParent();
-        return juce::Rectangle<int>::leftTopRightBottom (presets.getRight() + 24, h.getY(), h.getRight() - 20, h.getBottom());
-    }
-
     juce::Rectangle<int> lampBounds() const
     {
         return motionGlass.getCaptionBounds().removeFromRight (120).withSizeKeepingCentre (120, 16);
@@ -323,8 +261,6 @@ private:
     tide::Knob memory, wow, flutter, dropouts, saturation, wear, hiss, output, mix;
 
     Light outLight, ageLight, motionLight, toneLight;
-    std::vector<Hint> hints;
-    const Hint* hint = nullptr;
     bool lampEnabled = false;
     float lampLevel = 0.0f;
 };
