@@ -28,6 +28,13 @@ A suite of audio plug-ins for Logic Pro (AUv2 + AUv3, macOS). They share one loo
       Tremolo, auto-pan and harmonic tremolo, locked to the song, on one band or all of it.
     </td>
   </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="plugins/carve/README.md"><img src="plugins/carve/docs/screenshot.png" alt="Tide Carve" width="100%"></a>
+      <h3><a href="plugins/carve/README.md">Tide Carve</a></h3>
+      Makes room in a track for a key track: 30 bands each cut by as much as the key is loud there.
+    </td>
+  </tr>
 </table>
 
 ## Building
