@@ -1,0 +1,95 @@
+// What Haze does, over the whole window. On the left, the tape's speed: a trace of its pitch in
+// cents scrolling past the head, dimmed where a dropout thinned the oxide. On the right, the tone:
+// the high end Wear leaves, over the hiss floor. Drag the knee of the curve to set Wear;
+// Option-click it to reset. Both show the controls as Memory has aged them.
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+
+#include "../PluginProcessor.h"
+
+#include <juce_audio_processors/juce_audio_processors.h>
+#include <tide_style/tide_style.h>
+
+#include <functional>
+#include <vector>
+
+namespace tide::haze
+{
+class HazeView : public juce::Component,
+                 public juce::SettableTooltipClient
+{
+public:
+    using Chunk = TideHazeProcessor::UiFeed::Chunk;
+    static constexpr int kHistory = 400; // chunks of 10 ms: 4 s across the trace
+    static constexpr float kCentsRange = 25.0f;
+
+    explicit HazeView (juce::AudioProcessorValueTreeState&);
+
+    /** Chunks the engine made since the last display frame, oldest first. */
+    void pushChunks (const Chunk* chunks, int count);
+    /** Once per display frame: the settings, the time since the last one, and whether audio is running. */
+    void setFrame (const dsp::EngineParams&, float dt, bool audio);
+
+    /** For the editor's lights: how far the tape is off speed just now (0..1 of the range), and
+        how deep a dropout it is in (0 none, 1 silent). */
+    float wobble() const noexcept { return wobbleNow; }
+    float dropout() const noexcept { return dropoutNow; }
+
+    /** The part of the view not covered by glass, in local coordinates. Live drawing stays inside it. */
+    void setClearArea (juce::Rectangle<float> area);
+    /** Changes whenever what lies under the glass changes. */
+    juce::String staticKey() const;
+
+    void paint (juce::Graphics&) override;
+    void resized() override;
+    void mouseMove (const juce::MouseEvent&) override;
+    void mouseExit (const juce::MouseEvent&) override;
+    void mouseDown (const juce::MouseEvent&) override;
+    void mouseDrag (const juce::MouseEvent&) override;
+    void mouseUp (const juce::MouseEvent&) override;
+
+private:
+    static constexpr float kTopDb = 6.0f, kFloorDb = -96.0f;
+    static constexpr float kLowHz = 20.0f, kHighHz = 20000.0f;
+
+    float centsToY (float cents) const noexcept;
+    float hzToX (float hz) const noexcept;
+    float xToHz (float x) const noexcept;
+    float dbToY (float db) const noexcept;
+    /** The tone Wear leaves at hz (dB), with the effective wear w: the same blend as the engine's. */
+    static float wearDb (float hz, float w) noexcept;
+    juce::Point<float> knee() const noexcept;
+    bool overKnee (juce::Point<float>) const noexcept;
+
+    void drawStaticLayer (juce::Graphics&);
+    void paintBackground (juce::Graphics&);
+    void paintGrid (juce::Graphics&);
+    void paintTrace (juce::Graphics&);
+    void paintTone (juce::Graphics&);
+    void paintReadouts (juce::Graphics&);
+
+    juce::RangedAudioParameter& wear;
+    juce::ParameterAttachment wearAttachment; // carries the drag gestures
+    bool hover = false, dragging = false;
+
+    dsp::EngineParams params;
+    dsp::Effective effective {};
+    std::vector<Chunk> history; // a ring of kHistory, oldest at `write`
+    int write = 0;
+    float silentFor = 1.0f;
+    float wobbleNow = 0.0f, dropoutNow = 0.0f;
+    bool running = false;
+
+    juce::Image headImage;
+    juce::Rectangle<float> clear, speedPlot, tonePlot;
+
+    struct StaticLayer
+    {
+        juce::Image image;
+        juce::String key;
+        float scale = 0.0f;
+    };
+    StaticLayer staticLayers[2]; // screen scale and backdrop-capture scale
+    int nextStaticLayer = 0;
+};
+} // namespace tide::haze

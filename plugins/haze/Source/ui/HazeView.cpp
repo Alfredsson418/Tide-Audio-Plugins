@@ -1,0 +1,439 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "HazeView.h"
+
+#include <complex>
+
+namespace tide::haze
+{
+namespace
+{
+    constexpr float kGrab = 9.0f;
+    const float kDashes[] = { 4.0f, 4.0f };
+
+    juce::RangedAudioParameter& param (juce::AudioProcessorValueTreeState& s, const char* id)
+    {
+        auto* p = s.getParameter (id);
+        jassert (p != nullptr);
+        return *p;
+    }
+
+    float follow (float value, float target, float dt, float tau)
+    {
+        return value + (target - value) * (1.0f - std::exp (-dt / tau));
+    }
+
+    float centsToPercent (float cents) { return 100.0f * (std::pow (2.0f, cents / 1200.0f) - 1.0f); }
+} // namespace
+
+HazeView::HazeView (juce::AudioProcessorValueTreeState& s)
+    : wear (param (s, ids::wear)),
+      wearAttachment (wear, [] (float) {}),
+      history ((size_t) kHistory)
+{
+    setOpaque (true);
+    setTitle ("Haze");
+    setTooltip ("Left: the tape's speed, in cents off pitch, scrolling past the head; dimmed where a dropout thinned the oxide. "
+                "Right: the high end Wear leaves, over the hiss. Drag the knee of the curve to set Wear (Option-click resets). "
+                "Both show the controls as Memory has aged them.");
+}
+
+void HazeView::pushChunks (const Chunk* chunks, int count)
+{
+    float deepest = 0.0f, cents = 0.0f;
+    for (int i = 0; i < count; ++i)
+    {
+        history[(size_t) write] = chunks[i];
+        write = (write + 1) % kHistory;
+        deepest = juce::jmin (deepest, chunks[i].dropoutDb);
+        cents = chunks[i].cents;
+    }
+    if (count > 0)
+    {
+        silentFor = 0.0f;
+        wobbleNow = juce::jlimit (0.0f, 1.0f, std::abs (cents) / kCentsRange);
+        dropoutNow = juce::jmax (dropoutNow, 1.0f - std::pow (10.0f, deepest / 20.0f));
+    }
+}
+
+void HazeView::setFrame (const dsp::EngineParams& p, float dt, bool audio)
+{
+    params = p;
+    effective = dsp::Effective::of (p);
+    silentFor += dt;
+    running = audio && silentFor < 0.1f;
+    if (! running)
+        wobbleNow = follow (wobbleNow, 0.0f, dt, 0.2f);
+    dropoutNow = follow (dropoutNow, 0.0f, dt, 0.12f);
+    repaint (clear.getSmallestIntegerContainer());
+}
+
+void HazeView::setClearArea (juce::Rectangle<float> area)
+{
+    clear = area;
+    resized();
+    repaint();
+}
+
+juce::String HazeView::staticKey() const
+{
+    return juce::String (getWidth()) + "x" + juce::String (getHeight()) + "/" + clear.toString();
+}
+
+void HazeView::resized()
+{
+    if (clear.isEmpty())
+        clear = getLocalBounds().toFloat();
+    const float top = clear.getY() + 40.0f, bottom = clear.getBottom() - 30.0f;
+    speedPlot = juce::Rectangle<float>::leftTopRightBottom (clear.getX() + 64.0f, top, clear.getX() + 612.0f, bottom);
+    tonePlot = juce::Rectangle<float>::leftTopRightBottom (clear.getX() + 690.0f, top, clear.getRight() - 30.0f, bottom);
+}
+
+float HazeView::centsToY (float cents) const noexcept
+{
+    const float t = juce::jlimit (-1.0f, 1.0f, cents / kCentsRange);
+    return speedPlot.getCentreY() - 0.5f * speedPlot.getHeight() * t;
+}
+
+float HazeView::hzToX (float hz) const noexcept
+{
+    const float t = std::log (juce::jmax (hz, 1.0f) / kLowHz) / std::log (kHighHz / kLowHz);
+    return tonePlot.getX() + tonePlot.getWidth() * juce::jlimit (0.0f, 1.0f, t);
+}
+
+float HazeView::xToHz (float x) const noexcept
+{
+    const float t = juce::jlimit (0.0f, 1.0f, (x - tonePlot.getX()) / tonePlot.getWidth());
+    return kLowHz * std::pow (kHighHz / kLowHz, t);
+}
+
+float HazeView::dbToY (float db) const noexcept
+{
+    const float t = juce::jlimit (0.0f, 1.0f, (kTopDb - db) / (kTopDb - kFloorDb));
+    return tonePlot.getY() + tonePlot.getHeight() * t;
+}
+
+float HazeView::wearDb (float hz, float w) noexcept
+{
+    const float r = hz / dsp::wearCutoffHz (w);
+    const std::complex<float> lowpass = 1.0f / std::complex<float> (1.0f - r * r, r / 0.6f);
+    const float blend = juce::jmin (1.0f, 8.0f * w);
+    return 20.0f * std::log10 (std::abs (1.0f + (lowpass - 1.0f) * blend) + 1.0e-9f);
+}
+
+juce::Point<float> HazeView::knee() const noexcept
+{
+    const float hz = dsp::wearCutoffHz (effective.wear);
+    return { hzToX (hz), dbToY (wearDb (hz, effective.wear)) };
+}
+
+bool HazeView::overKnee (juce::Point<float> p) const noexcept
+{
+    return p.getDistanceFrom (knee()) <= kGrab || (std::abs (p.x - knee().x) <= kGrab * 0.6f && tonePlot.contains (p));
+}
+
+//==============================================================================
+void HazeView::mouseMove (const juce::MouseEvent& e)
+{
+    const bool over = overKnee (e.position);
+    if (over != hover)
+    {
+        hover = over;
+        setMouseCursor (over ? juce::MouseCursor::LeftRightResizeCursor : juce::MouseCursor::NormalCursor);
+        repaint (clear.getSmallestIntegerContainer());
+    }
+}
+
+void HazeView::mouseExit (const juce::MouseEvent&)
+{
+    if (hover && ! dragging)
+    {
+        hover = false;
+        repaint (clear.getSmallestIntegerContainer());
+    }
+}
+
+void HazeView::mouseDown (const juce::MouseEvent& e)
+{
+    if (! overKnee (e.position))
+        return;
+    if (e.mods.isAltDown())
+    {
+        wearAttachment.setValueAsCompleteGesture (wear.convertFrom0to1 (wear.getDefaultValue()));
+        return;
+    }
+    dragging = true;
+    wearAttachment.beginGesture();
+    mouseDrag (e);
+}
+
+void HazeView::mouseDrag (const juce::MouseEvent& e)
+{
+    if (! dragging)
+        return;
+    // The knee sits where Wear and Memory together put it: find the Wear that puts it under the mouse.
+    const float hz = juce::jlimit (dsp::kWearToHz, dsp::kWearFromHz, xToHz (e.position.x));
+    const float aged = std::log (hz / dsp::kWearFromHz) / std::log (dsp::kWearToHz / dsp::kWearFromHz);
+    const float pull = 1.0f - params.memory * dsp::MemoryWeights::wear;
+    const float own = juce::jlimit (0.0f, 1.0f, 1.0f - (1.0f - aged) / pull);
+    wearAttachment.setValueAsPartOfGesture (wear.convertFrom0to1 (wear.convertTo0to1 (100.0f * own)));
+}
+
+void HazeView::mouseUp (const juce::MouseEvent&)
+{
+    if (dragging)
+        wearAttachment.endGesture();
+    dragging = false;
+}
+
+//==============================================================================
+void HazeView::paint (juce::Graphics& g)
+{
+    drawStaticLayer (g);
+    juce::Graphics::ScopedSaveState s (g);
+    g.reduceClipRegion (clear.getSmallestIntegerContainer());
+    paintTrace (g);
+    paintTone (g);
+    paintReadouts (g);
+}
+
+void HazeView::drawStaticLayer (juce::Graphics& g)
+{
+    // The background and grid change only with the size, but the gradients are the most
+    // expensive things on screen. Cache them once per render scale: the screen and the
+    // quarter-size backdrop capture both paint this view.
+    const float scale = juce::jmax (0.1f, g.getInternalContext().getPhysicalPixelScaleFactor());
+    const auto staticId = staticKey();
+
+    auto* layer = std::find_if (std::begin (staticLayers), std::end (staticLayers),
+                                [&] (const StaticLayer& l) { return juce::approximatelyEqual (l.scale, scale); });
+    if (layer == std::end (staticLayers))
+    {
+        layer = &staticLayers[nextStaticLayer];
+        nextStaticLayer = (nextStaticLayer + 1) % (int) std::size (staticLayers);
+        layer->key.clear();
+    }
+
+    if (layer->key != staticId || ! layer->image.isValid())
+    {
+        layer->image = juce::Image (juce::Image::RGB, juce::jmax (1, juce::roundToInt ((float) getWidth() * scale)),
+                                    juce::jmax (1, juce::roundToInt ((float) getHeight() * scale)), false);
+        juce::Graphics lg (layer->image);
+        lg.addTransform (juce::AffineTransform::scale (scale));
+        paintBackground (lg);
+        paintGrid (lg);
+        layer->key = staticId;
+        layer->scale = scale;
+    }
+    g.drawImage (layer->image, getLocalBounds().toFloat());
+}
+
+void HazeView::paintBackground (juce::Graphics& g)
+{
+    const auto b = getLocalBounds().toFloat();
+    g.setGradientFill (juce::ColourGradient (juce::Colour (0xff0a0a09), 0.0f, 0.0f, juce::Colours::black, 0.0f, b.getBottom(), false));
+    g.fillAll();
+
+    // A faint warm haze, low and to the left, for the glass to pick up.
+    auto glow = [&] (juce::Point<float> c, float radius, juce::Colour colour)
+    {
+        g.setGradientFill (juce::ColourGradient (colour, c.x, c.y, colour.withAlpha (0.0f), c.x + radius, c.y, true));
+        g.fillRect (juce::Rectangle<float> (radius * 2.0f, radius * 2.0f).withCentre (c).getIntersection (b));
+    };
+    glow ({ b.getWidth() * 0.32f, b.getBottom() }, b.getWidth() * 0.6f, colours::accent.withAlpha (0.07f));
+    glow ({ b.getWidth() * 0.9f, 0.0f }, b.getWidth() * 0.3f, colours::accent.withAlpha (0.03f));
+}
+
+void HazeView::paintGrid (juce::Graphics& g)
+{
+    g.setFont (Fonts::get (10.5f));
+
+    // Speed: cents either way of true pitch.
+    for (float c : { -20.0f, -10.0f, 10.0f, 20.0f })
+    {
+        const float y = std::round (centsToY (c));
+        g.setColour (colours::grid);
+        g.fillRect (juce::Rectangle<float> (speedPlot.getX(), y, speedPlot.getWidth(), 1.0f));
+        g.setColour (colours::textFaint);
+        g.drawText ((c > 0.0f ? "+" : juce::String (juce::CharPointer_UTF8 ("\xe2\x88\x92"))) + juce::String (juce::roundToInt (std::abs (c))),
+                    juce::Rectangle<float> (speedPlot.getX() - 44.0f, y - 7.0f, 36.0f, 14.0f), juce::Justification::centredRight, false);
+    }
+    g.setColour (colours::gridStrong);
+    g.fillRect (juce::Rectangle<float> (speedPlot.getX(), std::round (centsToY (0.0f)), speedPlot.getWidth(), 1.0f));
+    g.setColour (colours::textFaint);
+    g.drawText ("0 ct", juce::Rectangle<float> (speedPlot.getX() - 44.0f, centsToY (0.0f) - 7.0f, 36.0f, 14.0f), juce::Justification::centredRight, false);
+    for (int s = 1; s < 4; ++s)
+    {
+        const float x = std::round (speedPlot.getX() + speedPlot.getWidth() * (float) s / 4.0f);
+        g.setColour (colours::grid);
+        g.fillRect (juce::Rectangle<float> (x, speedPlot.getY(), 1.0f, speedPlot.getHeight()));
+        g.setColour (colours::textFaint);
+        g.drawText (juce::String (s - 4) + " s", juce::Rectangle<float> (x - 20.0f, speedPlot.getBottom() + 4.0f, 40.0f, 14.0f), juce::Justification::centred, false);
+    }
+    g.drawText ("now", juce::Rectangle<float> (speedPlot.getRight() - 40.0f, speedPlot.getBottom() + 4.0f, 40.0f, 14.0f), juce::Justification::centredRight, false);
+
+    // Tone: the high end and the hiss.
+    for (float db = 0.0f; db > kFloorDb; db -= 24.0f)
+    {
+        const float y = std::round (dbToY (db));
+        g.setColour (db == 0.0f ? colours::gridStrong : colours::grid);
+        g.fillRect (juce::Rectangle<float> (tonePlot.getX(), y, tonePlot.getWidth(), 1.0f));
+        g.setColour (colours::textFaint);
+        g.drawText (juce::String (juce::roundToInt (db)), juce::Rectangle<float> (tonePlot.getX() - 40.0f, y - 7.0f, 34.0f, 14.0f),
+                    juce::Justification::centredRight, false);
+    }
+    for (float hz : { 100.0f, 1000.0f, 10000.0f })
+    {
+        const float x = std::round (hzToX (hz));
+        g.setColour (colours::grid);
+        g.fillRect (juce::Rectangle<float> (x, tonePlot.getY(), 1.0f, tonePlot.getHeight()));
+        g.setColour (colours::textFaint);
+        g.drawText (hz >= 1000.0f ? juce::String (juce::roundToInt (hz / 1000.0f)) + "k" : juce::String (juce::roundToInt (hz)),
+                    juce::Rectangle<float> (x - 20.0f, tonePlot.getBottom() + 4.0f, 40.0f, 14.0f), juce::Justification::centred, false);
+    }
+    g.setColour (colours::gridStrong);
+    g.fillRect (juce::Rectangle<float> (tonePlot.getX(), std::round (tonePlot.getBottom()), tonePlot.getWidth(), 1.0f));
+
+    g.setFont (Fonts::caption());
+    g.setColour (colours::textDim);
+    g.drawText ("TAPE SPEED", juce::Rectangle<float> (clear.getX() + 24.0f, clear.getY() + 12.0f, 200.0f, 14.0f), juce::Justification::centredLeft, false);
+    g.drawText ("TONE", juce::Rectangle<float> (tonePlot.getX() - 40.0f, clear.getY() + 12.0f, 200.0f, 14.0f), juce::Justification::centredLeft, false);
+}
+
+void HazeView::paintTrace (juce::Graphics& g)
+{
+    const float step = speedPlot.getWidth() / (float) (kHistory - 1);
+
+    juce::Path trace;
+    for (int i = 0; i < kHistory; ++i)
+    {
+        const auto& c = history[(size_t) ((write + i) % kHistory)];
+        const float x = speedPlot.getX() + step * (float) i, y = centsToY (c.cents);
+        if (i == 0)
+            trace.startNewSubPath (x, y);
+        else
+            trace.lineTo (x, y);
+    }
+    const float alpha = running ? 1.0f : 0.55f;
+    g.setColour (colours::accent.withAlpha (0.12f * alpha));
+    g.strokePath (trace, juce::PathStrokeType (7.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    g.setColour (colours::accent.withAlpha (0.9f * alpha));
+    g.strokePath (trace, juce::PathStrokeType (1.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+
+    // Where the oxide thinned: darken the trace and everything around it, by how far it dipped.
+    for (int i = 0; i < kHistory;)
+    {
+        const float db = history[(size_t) ((write + i) % kHistory)].dropoutDb;
+        if (db > -0.5f)
+        {
+            ++i;
+            continue;
+        }
+        int j = i;
+        float deepest = 0.0f;
+        while (j < kHistory && history[(size_t) ((write + j) % kHistory)].dropoutDb <= -0.5f)
+            deepest = juce::jmin (deepest, history[(size_t) ((write + j++) % kHistory)].dropoutDb);
+        const auto band = juce::Rectangle<float>::leftTopRightBottom (speedPlot.getX() + step * (float) i - step * 0.5f, speedPlot.getY(),
+                                                                       speedPlot.getX() + step * (float) (j - 1) + step * 0.5f, speedPlot.getBottom());
+        const float depth = 1.0f - std::pow (10.0f, deepest / 20.0f);
+        g.setColour (juce::Colours::black.withAlpha (0.25f + 0.5f * depth));
+        g.fillRect (band);
+        g.setColour (colours::accent.withAlpha (0.25f));
+        g.fillRect (band.withHeight (2.0f).withY (speedPlot.getBottom() - 2.0f));
+        i = j;
+    }
+
+    // The head: where the tape is being read now.
+    if (! headImage.isValid())
+    {
+        constexpr int size = 48;
+        headImage = juce::Image (juce::Image::ARGB, size, size, true);
+        juce::Graphics ig (headImage);
+        const auto c = colours::accent.interpolatedWith (juce::Colours::white, 0.35f);
+        juce::ColourGradient grad (c, size * 0.5f, size * 0.5f, c.withAlpha (0.0f), size, size * 0.5f, true);
+        grad.addColour (0.18, c.withAlpha (0.85f));
+        grad.addColour (0.4, c.withAlpha (0.25f));
+        ig.setGradientFill (grad);
+        ig.fillEllipse (0.0f, 0.0f, (float) size, (float) size);
+    }
+    const auto& now = history[(size_t) ((write + kHistory - 1) % kHistory)];
+    const float level = juce::jlimit (0.0f, 1.0f, (20.0f * std::log10 (now.peak + 1.0e-6f) + 48.0f) / 48.0f);
+    const float size = 18.0f + 22.0f * (running ? level : 0.0f);
+    g.setOpacity (alpha * (1.0f - 0.7f * dropoutNow));
+    g.drawImage (headImage, juce::Rectangle<float> (size, size).withCentre ({ speedPlot.getRight(), centsToY (now.cents) }),
+                 juce::RectanglePlacement::stretchToFit);
+    g.setOpacity (1.0f);
+}
+
+void HazeView::paintTone (juce::Graphics& g)
+{
+    constexpr int points = 120;
+    auto x = [&] (int i) { return tonePlot.getX() + tonePlot.getWidth() * (float) i / (float) (points - 1); };
+
+    // The hiss: bright as tape's (rising to 800 Hz), and under the same wear as the music.
+    if (effective.hiss > 0.0f)
+    {
+        juce::Path floor;
+        floor.startNewSubPath (tonePlot.getX(), tonePlot.getBottom());
+        const float level = dsp::hissDb (effective.hiss);
+        for (int i = 0; i < points; ++i)
+        {
+            const float hz = xToHz (x (i)), r = hz / 800.0f;
+            const float db = level + 20.0f * std::log10 (r / std::sqrt (1.0f + r * r)) + wearDb (hz, effective.wear);
+            floor.lineTo (x (i), dbToY (db));
+        }
+        floor.lineTo (tonePlot.getRight(), tonePlot.getBottom());
+        floor.closeSubPath();
+        g.setColour (juce::Colours::white.withAlpha (0.10f));
+        g.fillPath (floor);
+        g.setColour (juce::Colours::white.withAlpha (0.3f));
+        g.strokePath (floor, juce::PathStrokeType (1.0f));
+    }
+
+    juce::Path curve;
+    for (int i = 0; i < points; ++i)
+    {
+        const float y = dbToY (wearDb (xToHz (x (i)), effective.wear));
+        if (i == 0)
+            curve.startNewSubPath (x (i), y);
+        else
+            curve.lineTo (x (i), y);
+    }
+    juce::Path fill (curve);
+    fill.lineTo (tonePlot.getRight(), tonePlot.getBottom());
+    fill.lineTo (tonePlot.getX(), tonePlot.getBottom());
+    fill.closeSubPath();
+    g.setGradientFill (juce::ColourGradient (colours::accent.withAlpha (0.16f), 0.0f, tonePlot.getY(), colours::accent.withAlpha (0.0f), 0.0f,
+                                             tonePlot.getBottom(), false));
+    g.fillPath (fill);
+    const bool lit = hover || dragging;
+    g.setColour (colours::accent.withAlpha (lit ? 1.0f : 0.85f));
+    g.strokePath (curve, juce::PathStrokeType (lit ? 2.2f : 1.6f));
+
+    const auto k = knee();
+    g.setColour (colours::accent.withAlpha (0.4f));
+    g.drawDashedLine (juce::Line<float> (k.x + 0.5f, k.y + 6.0f, k.x + 0.5f, tonePlot.getBottom()), kDashes, 2, 1.0f);
+    g.setColour (juce::Colour (0xff101010));
+    g.fillEllipse (juce::Rectangle<float> (11.0f, 11.0f).withCentre (k));
+    g.setColour (colours::accent);
+    g.drawEllipse (juce::Rectangle<float> (11.0f, 11.0f).withCentre (k), lit ? 2.0f : 1.5f);
+}
+
+void HazeView::paintReadouts (juce::Graphics& g)
+{
+    // The deepest swing on the trace, and the tone in words.
+    float swing = 0.0f;
+    for (const auto& c : history)
+        swing = juce::jmax (swing, std::abs (c.cents));
+    g.setFont (Fonts::get (13.0f, Fonts::Weight::semibold));
+    g.setColour (colours::text);
+    const auto speed = juce::String (juce::CharPointer_UTF8 ("\xc2\xb1")) + juce::String (centsToPercent (swing), 2) + " %  ("
+                       + juce::String (juce::roundToInt (swing)) + " ct)";
+    g.drawText (speed, juce::Rectangle<float> (speedPlot.getRight() - 300.0f, clear.getY() + 9.0f, 300.0f, 20.0f), juce::Justification::centredRight, false);
+
+    const bool dull = effective.wear > 0.0f;
+    const auto hissText = juce::String (juce::CharPointer_UTF8 ("\xe2\x88\x92")) + juce::String (juce::roundToInt (-dsp::hissDb (effective.hiss))) + " dB";
+    const auto tone = (dull ? "Top " + formatHz (dsp::wearCutoffHz (effective.wear)) : juce::String ("Open top"))
+                      + (effective.hiss > 0.0f ? juce::String (juce::CharPointer_UTF8 ("  \xc2\xb7  hiss ")) + hissText : juce::String());
+    g.drawText (tone, juce::Rectangle<float> (tonePlot.getRight() - 240.0f, clear.getY() + 9.0f, 240.0f, 20.0f), juce::Justification::centredRight, false);
+}
+} // namespace tide::haze
