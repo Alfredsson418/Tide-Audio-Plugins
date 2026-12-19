@@ -7,16 +7,17 @@ namespace
 {
     constexpr float kReadoutRow = 30.0f; // room above the plot for the readout
     constexpr float kLabelRow = 20.0f;   // room below the plot for the time labels
-
-    /** The second curve (right channel, or the highs): the accent's partner, a soft white. */
-    juce::Colour secondColour() { return colours::text.withAlpha (0.75f); }
+    constexpr float kHalfGap = 6.0f;
+    /** The highs, in harmonic mode: the soft white the Band panel draws them in. */
+    juce::Colour highsColour() { return colours::text.withAlpha (0.75f); }     // between the halves, so the two floors read as one centre line
 } // namespace
 
 PulseView::PulseView()
 {
     setOpaque (true);
     setTitle ("Modulation");
-    setTooltip ("Two cycles of the gain the plug-in applies, against the beat. The line shows where it is now.");
+    setTooltip ("Two cycles of the gain the plug-in applies, against the beat: the left (or the lows) above the centre line, "
+                "the right (or the highs) below it. The line shows where it is now.");
 }
 
 void PulseView::setFrame (const dsp::EngineParams& p, float tempo, float playheadCycles, bool locked, std::array<float, 2> liveGains)
@@ -48,14 +49,11 @@ float PulseView::xForCycles (float c) const noexcept { return plot.getX() + plot
 
 float PulseView::gainMax() const noexcept { return params.mode == dsp::Mode::pan ? 1.41421356f : 1.0f; }
 
-float PulseView::yForGain (float g) const noexcept
+float PulseView::yForGain (float g, int half) const noexcept
 {
-    return plot.getBottom() - plot.getHeight() * juce::jlimit (0.0f, 1.0f, g / gainMax());
-}
-
-bool PulseView::showsSecondCurve() const noexcept
-{
-    return params.mode != dsp::Mode::tremolo || params.stereo > 0.001f;
+    const float centre = plot.getCentreY();
+    const float reach = (plot.getHeight() - kHalfGap) * 0.5f * juce::jlimit (0.0f, 1.0f, g / gainMax());
+    return half == 0 ? centre - kHalfGap * 0.5f - reach : centre + kHalfGap * 0.5f + reach;
 }
 
 std::array<float, 2> PulseView::curveGains (double c) const noexcept
@@ -164,73 +162,65 @@ void PulseView::paintGrid (juce::Graphics& g)
             }
     }
 
-    // Horizontal: full level, and the floor the depth reaches.
-    g.setColour (colours::gridStrong);
-    g.fillRect (juce::Rectangle<float> (plot.getX(), std::round (yForGain (1.0f)), plot.getWidth(), 1.0f));
-    g.setColour (colours::grid);
-    g.fillRect (juce::Rectangle<float> (plot.getX(), std::round (yForGain (0.0f)), plot.getWidth(), 1.0f));
-    g.setColour (colours::textFaint);
+    // Horizontal: full level in each half (the centre line goes over the curves, in paintCurves).
+    const bool harmonic = params.mode == dsp::Mode::harmonic;
     g.setFont (Fonts::get (10.0f));
-    g.drawText ("0 dB", juce::Rectangle<float> (plot.getX() - 40.0f, yForGain (1.0f) - 7.0f, 34.0f, 14.0f), juce::Justification::centredRight, false);
+    for (int half = 0; half < 2; ++half)
+    {
+        const float y = std::round (yForGain (1.0f, half));
+        g.setColour (colours::gridStrong);
+        g.fillRect (juce::Rectangle<float> (plot.getX(), y, plot.getWidth(), 1.0f));
+        g.setColour (colours::textFaint);
+        g.drawText ("0 dB", juce::Rectangle<float> (plot.getX() - 40.0f, y - 7.0f, 34.0f, 14.0f), juce::Justification::centredRight, false);
+        // Which part each half is, next to the centre line.
+        const auto name = harmonic ? (half == 0 ? "Lows" : "Highs") : (half == 0 ? "L" : "R");
+        const float cy = plot.getCentreY() + (half == 0 ? -12.0f : 12.0f);
+        g.drawText (name, juce::Rectangle<float> (plot.getX() - 40.0f, cy - 7.0f, 34.0f, 14.0f), juce::Justification::centredRight, false);
+    }
 }
 
 void PulseView::paintCurves (juce::Graphics& g)
 {
     const int steps = juce::jmax (200, (int) plot.getWidth());
-    juce::Path first, second;
+    std::array<juce::Path, 2> curves;
     for (int i = 0; i <= steps; ++i)
     {
         const float c = (float) kCycles * (float) i / (float) steps;
         const auto gains = curveGains (c);
         const float x = xForCycles (c);
-        if (i == 0)
+        for (int half = 0; half < 2; ++half)
         {
-            first.startNewSubPath (x, yForGain (gains[0]));
-            second.startNewSubPath (x, yForGain (gains[1]));
-        }
-        else
-        {
-            first.lineTo (x, yForGain (gains[0]));
-            second.lineTo (x, yForGain (gains[1]));
+            if (i == 0) curves[(size_t) half].startNewSubPath (x, yForGain (gains[(size_t) half], half));
+            else        curves[(size_t) half].lineTo (x, yForGain (gains[(size_t) half], half));
         }
     }
 
-    // The first curve gets a body that fades down to the floor.
-    auto body = first;
-    body.lineTo (plot.getRight(), plot.getBottom());
-    body.lineTo (plot.getX(), plot.getBottom());
-    body.closeSubPath();
-    g.setGradientFill (juce::ColourGradient (colours::accent.withAlpha (0.22f), 0.0f, plot.getY(), colours::accent.withAlpha (0.02f), 0.0f, plot.getBottom(), false));
-    g.fillPath (body);
-
-    if (showsSecondCurve())
+    for (int half = 0; half < 2; ++half)
     {
-        g.setColour (secondColour());
-        const float dashes[] = { 5.0f, 4.0f };
-        juce::Path dashed;
-        juce::PathStrokeType (1.4f).createDashedStroke (dashed, second, dashes, 2);
-        g.fillPath (dashed);
-    }
-    g.setColour (colours::accent.withAlpha (0.3f));
-    g.strokePath (first, juce::PathStrokeType (5.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded)); // glow
-    g.setColour (colours::accent);
-    g.strokePath (first, juce::PathStrokeType (1.8f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        // Each curve gets a body that fades towards the centre line.
+        const auto& curve = curves[(size_t) half];
+        const auto colour = half == 1 && params.mode == dsp::Mode::harmonic ? highsColour() : colours::accent;
+        const float floorY = yForGain (0.0f, half), fullY = yForGain (1.0f, half);
+        auto body = curve;
+        body.lineTo (plot.getRight(), floorY);
+        body.lineTo (plot.getX(), floorY);
+        body.closeSubPath();
+        g.setGradientFill (juce::ColourGradient (colour.withAlpha (0.22f), 0.0f, fullY, colour.withAlpha (0.02f), 0.0f, floorY, false));
+        g.fillPath (body);
 
-    // Legend, top left of the plot.
-    if (showsSecondCurve())
-    {
-        const bool harmonic = params.mode == dsp::Mode::harmonic;
-        auto legend = juce::Rectangle<float> (plot.getX() + 8.0f, plot.getY() + 6.0f, 200.0f, 14.0f);
-        g.setFont (Fonts::get (10.5f, Fonts::Weight::medium));
-        g.setColour (colours::accent);
-        g.fillRect (legend.removeFromLeft (14.0f).withSizeKeepingCentre (14.0f, 2.0f));
-        legend.removeFromLeft (6.0f);
-        g.drawText (harmonic ? "lows" : "left", legend.removeFromLeft (40.0f), juce::Justification::centredLeft, false);
-        g.setColour (secondColour());
-        g.fillRect (legend.removeFromLeft (14.0f).withSizeKeepingCentre (14.0f, 2.0f));
-        legend.removeFromLeft (6.0f);
-        g.drawText (harmonic ? "highs" : "right", legend, juce::Justification::centredLeft, false);
+        g.setColour (colour.withAlpha (0.3f));
+        g.strokePath (curve, juce::PathStrokeType (5.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded)); // glow
+        g.setColour (colour);
+        g.strokePath (curve, juce::PathStrokeType (1.8f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
     }
+
+    // The centre line both halves start from, over the bodies so it always reads: a dark gap
+    // between the halves with a clear line along it.
+    const float cy = plot.getCentreY();
+    g.setColour (juce::Colours::black.withAlpha (0.55f));
+    g.fillRect (juce::Rectangle<float> (plot.getX(), cy - kHalfGap * 0.5f, plot.getWidth(), kHalfGap));
+    g.setColour (colours::text.withAlpha (0.5f));
+    g.fillRect (juce::Rectangle<float> (plot.getX(), cy - 0.75f, plot.getWidth(), 1.5f));
 }
 
 void PulseView::paintLive (juce::Graphics& g)
@@ -242,17 +232,15 @@ void PulseView::paintLive (juce::Graphics& g)
     g.setColour (colours::text.withAlpha (0.55f));
     g.fillRect (juce::Rectangle<float> (x - 0.5f, plot.getY(), 1.0f, plot.getHeight()));
 
-    auto dot = [&] (float gain, juce::Colour colour)
+    for (int half = 0; half < 2; ++half)
     {
-        const auto c = juce::Point<float> (x, yForGain (gain));
+        const auto c = juce::Point<float> (x, yForGain (live[(size_t) half], half));
+        const auto colour = half == 1 && params.mode == dsp::Mode::harmonic ? colours::text : colours::accent;
         g.setColour (colour.withAlpha (0.3f));
         g.fillEllipse (juce::Rectangle<float> (16.0f, 16.0f).withCentre (c));
         g.setColour (colour);
         g.fillEllipse (juce::Rectangle<float> (7.0f, 7.0f).withCentre (c));
-    };
-    if (showsSecondCurve())
-        dot (live[1], colours::text);
-    dot (live[0], colours::accent);
+    }
 
     // Readout: what the cycle is, and what it follows.
     const auto row = clear.withHeight (kReadoutRow).reduced (plot.getX() - clear.getX(), 6.0f);

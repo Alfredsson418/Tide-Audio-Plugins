@@ -7,7 +7,7 @@ Tide Pulse is a tremolo, auto-pan and harmonic tremolo, locked to the song. The 
 | Path | What lives there |
 |---|---|
 | `Source/dsp/` | LFO, shapes, gains and the band split: the whole engine. `Engine::wave()` and `gains()` are static so the display draws what the engine plays. The crossover comes from `shared/tide_dsp/` |
-| `Source/ui/` | The two-cycle wave display with its playhead, and the Band panel's display |
+| `Source/ui/` | The two-cycle wave display, split into left (or lows) above and right (or highs) below, with its playhead, and the Band panel's display |
 
 ## Rules
 
