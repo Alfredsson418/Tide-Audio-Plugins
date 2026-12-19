@@ -14,6 +14,7 @@ namespace
     constexpr float kHandleGrab = 7.0f;
     constexpr float kPillRow = 30.0f;                  // room above the plot for the edge labels
     constexpr float kLabelRow = 20.0f;                 // room below the plot for the frequency labels
+    constexpr float kFilterLane = 64.0f;               // the side-chain filters' response: the bottom of the plot
 
     juce::RangedAudioParameter& param (juce::AudioProcessorValueTreeState& s, const char* id)
     {
@@ -37,19 +38,25 @@ SpectrumView::SpectrumView (juce::AudioProcessorValueTreeState& s)
       scHpfFreq (param (s, ids::scHpfFreq)),
       scLpfOn (param (s, ids::scLpfOn)),
       scLpfFreq (param (s, ids::scLpfFreq)),
+      hpfAttachment (scHpfFreq, [] (float) {}),
+      lpfAttachment (scLpfFreq, [] (float) {}),
       output ((size_t) SpectrumAnalyser::kNumPoints, -120.0f),
-      sidechain ((size_t) SpectrumAnalyser::kNumPoints, -120.0f)
+      sidechain ((size_t) SpectrumAnalyser::kNumPoints, -120.0f),
+      sidechainUnfiltered ((size_t) SpectrumAnalyser::kNumPoints, -120.0f)
 {
     setOpaque (true);
     setTitle ("Spectrum and band");
-    setTooltip ("Drag an edge to set the band, drag inside it to move it. Double-click an edge to switch it on or off.");
+    setTooltip ("Drag an edge to set the band, drag inside it to move it. Double-click an edge to switch it on or off. "
+                "Violet: the key the detector hears, dashed before the side-chain filters. Drag the HP and LP pills to set "
+                "the filters; double-click one to switch it on or off.");
 }
 
 void SpectrumView::setFrame (const std::vector<float>& outputLevels, const std::vector<float>& sidechainLevels,
-                             float gainReductionDb, bool showSidechain)
+                             const std::vector<float>& sidechainUnfilteredLevels, float gainReductionDb, bool showSidechain)
 {
     output = outputLevels;
     sidechain = sidechainLevels;
+    sidechainUnfiltered = sidechainUnfilteredLevels;
     gainReduction = gainReductionDb;
     sidechainVisible = showSidechain;
     // Only the clear area moves; repainting all of it would redraw every glass panel too.
@@ -105,7 +112,26 @@ void SpectrumView::paint (juce::Graphics& g)
 {
     drawStaticLayer (g);
     if (sidechainVisible)
+    {
+        // The key before the filters, dashed and faint, when a filter takes something away.
+        if (scHpfOn.getValue() >= 0.5f || scLpfOn.getValue() >= 0.5f)
+        {
+            juce::Path line;
+            for (int i = 0; i < (int) sidechainUnfiltered.size(); ++i)
+            {
+                const juce::Point<float> pt { xForFreq (SpectrumAnalyser::frequencyAt (i)),
+                                              juce::jlimit (plot.getY(), plot.getBottom(), yForLevel (sidechainUnfiltered[(size_t) i])) };
+                if (i == 0) line.startNewSubPath (pt);
+                else        line.lineTo (pt);
+            }
+            juce::Path dashed;
+            const float dashes[] = { 3.0f, 3.0f };
+            juce::PathStrokeType (1.0f).createDashedStroke (dashed, line, dashes, 2);
+            g.setColour (colours::sidechain.withAlpha (0.4f));
+            g.fillPath (dashed);
+        }
         paintSpectrum (g, sidechain, colours::sidechain, false);
+    }
     paintSpectrum (g, output, colours::text, true);
     paintBand (g);
     paintSidechainFilters (g);
@@ -313,26 +339,89 @@ void SpectrumView::paintBand (juce::Graphics& g)
     drawEdge (high, Target::high, xForFreq (high.hz()));
 }
 
+float SpectrumView::keyFilterWeight (float hz) const noexcept
+{
+    // The side-chain filters are fourth-order Butterworths: |H| = 1 / sqrt (1 + (f / fc)^8).
+    float w = 1.0f;
+    if (scHpfOn.getValue() >= 0.5f)
+        w /= std::sqrt (1.0f + std::pow (scHpfFreq.convertFrom0to1 (scHpfFreq.getValue()) / hz, 8.0f));
+    if (scLpfOn.getValue() >= 0.5f)
+        w /= std::sqrt (1.0f + std::pow (hz / scLpfFreq.convertFrom0to1 (scLpfFreq.getValue()), 8.0f));
+    return w;
+}
+
+juce::Rectangle<float> SpectrumView::filterPill (bool highPass) const
+{
+    // Along the top of the filters' lane, at each filter's frequency; the low-pass steps aside
+    // when the two would overlap.
+    constexpr float w = 74.0f, h = 18.0f;
+    const auto& freq = highPass ? scHpfFreq : scLpfFreq;
+    const float y = plot.getBottom() - kFilterLane - h - 4.0f;
+    auto pill = juce::Rectangle<float> (w, h).withCentre ({ xForFreq (freq.convertFrom0to1 (freq.getValue())), y + h * 0.5f });
+    if (! highPass)
+    {
+        const auto hp = filterPill (true);
+        if (pill.intersects (hp.expanded (2.0f, 0.0f)))
+            pill.setX (hp.getRight() + 4.0f);
+    }
+    return pill.withX (juce::jlimit (plot.getX() + 2.0f, plot.getRight() - w - 2.0f, pill.getX()));
+}
+
 void SpectrumView::paintSidechainFilters (juce::Graphics& g)
 {
-    auto marker = [&] (juce::RangedAudioParameter& on, juce::RangedAudioParameter& freq, bool isHighPass)
+    const bool hpOn = scHpfOn.getValue() >= 0.5f, lpOn = scLpfOn.getValue() >= 0.5f;
+    if (hpOn || lpOn)
     {
-        if (on.getValue() < 0.5f)
-            return;
-        const float x = xForFreq (freq.convertFrom0to1 (freq.getValue()));
-        const float y = plot.getBottom();
-        juce::Path tri;
-        tri.addTriangle (x, y - 9.0f, x - 5.0f, y, x + 5.0f, y);
-        g.setColour (colours::sidechain.withAlpha (0.9f));
-        g.fillPath (tri);
-        // Shade what the detector cannot hear.
-        const auto deaf = (isHighPass ? plot.withRight (x) : plot.withLeft (x)).withTop (y - 18.0f).withBottom (y);
-        g.setGradientFill (juce::ColourGradient (colours::sidechain.withAlpha (0.0f), 0.0f, deaf.getY(),
-                                                 colours::sidechain.withAlpha (0.16f), 0.0f, deaf.getBottom(), false));
-        g.fillRect (deaf);
-    };
-    marker (scHpfOn, scHpfFreq, true);
-    marker (scLpfOn, scLpfFreq, false);
+        // The filters' response along the bottom of the plot: the violet line is how much of the
+        // key the detector hears; the shaded part above it is what the filters take away.
+        const float bottom = plot.getBottom(), top = bottom - kFilterLane;
+        juce::Path curve, deaf;
+        constexpr int steps = 160;
+        for (int i = 0; i <= steps; ++i)
+        {
+            const float x = plot.getX() + plot.getWidth() * (float) i / (float) steps;
+            const float y = bottom - kFilterLane * keyFilterWeight (freqForX (x));
+            if (i == 0)
+            {
+                curve.startNewSubPath (x, y);
+                deaf.startNewSubPath (x, top);
+                deaf.lineTo (x, y);
+            }
+            else
+            {
+                curve.lineTo (x, y);
+                deaf.lineTo (x, y);
+            }
+        }
+        deaf.lineTo (plot.getRight(), top);
+        deaf.closeSubPath();
+        g.setGradientFill (juce::ColourGradient (colours::sidechain.withAlpha (0.05f), 0.0f, top,
+                                                 colours::sidechain.withAlpha (0.22f), 0.0f, bottom, false));
+        g.fillPath (deaf);
+        g.setColour (colours::sidechain.withAlpha (0.85f));
+        g.strokePath (curve, juce::PathStrokeType (1.4f));
+    }
+
+    // A pill per filter, draggable, dimmed while off.
+    for (bool highPass : { true, false })
+    {
+        const bool on = highPass ? hpOn : lpOn;
+        const auto t = highPass ? Target::hpf : Target::lpf;
+        const bool hot = hover == t || dragging == t;
+        const auto& freq = highPass ? scHpfFreq : scLpfFreq;
+        const auto pill = filterPill (highPass);
+        glass::paintCapsule (g, pill, pill.getHeight() * 0.5f, true, hot);
+        if (on)
+        {
+            g.setColour (colours::sidechain.withAlpha (hot ? 0.45f : 0.30f));
+            g.fillRoundedRectangle (pill.reduced (1.0f), pill.getHeight() * 0.5f - 1.0f);
+        }
+        g.setColour (on ? colours::text : colours::textFaint);
+        g.setFont (Fonts::get (10.5f, Fonts::Weight::medium));
+        const auto hz = juce::roundToInt (freq.convertFrom0to1 (freq.getValue()));
+        const auto value = hz >= 1000 ? juce::String ((float) hz / 1000.0f, 1) + "k" : juce::String (hz);
+        g.drawText ((highPass ? "HP " : "LP ") + (on ? value : juce::String ("off")), pill, juce::Justification::centred, false);
+    }
 }
 
 //==============================================================================
@@ -340,6 +429,10 @@ SpectrumView::Target SpectrumView::targetAt (juce::Point<float> p) const
 {
     if (! clear.contains (p))
         return Target::none; // under the glass
+    if (filterPill (true).expanded (3.0f).contains (p))
+        return Target::hpf;
+    if (filterPill (false).expanded (3.0f).contains (p))
+        return Target::lpf;
     const float xl = xForFreq (low.hz()), xh = xForFreq (high.hz());
     const float dl = std::abs (p.x - xl), dh = std::abs (p.x - xh);
     // The line itself, or the label pill above the plot.
@@ -375,6 +468,12 @@ void SpectrumView::mouseDown (const juce::MouseEvent& e)
     dragStartLow = low.hz();
     dragStartHigh = high.hz();
     dragStartX = e.position.x;
+    if (dragging == Target::hpf || dragging == Target::lpf)
+    {
+        auto& freq = dragging == Target::hpf ? scHpfFreq : scLpfFreq;
+        dragStartFilter = freq.convertFrom0to1 (freq.getValue());
+        (dragging == Target::hpf ? hpfAttachment : lpfAttachment).beginGesture();
+    }
     if (dragging == Target::low || dragging == Target::band)  low.freqAttachment.beginGesture();
     if (dragging == Target::high || dragging == Target::band) high.freqAttachment.beginGesture();
 }
@@ -408,6 +507,10 @@ void SpectrumView::mouseDrag (const juce::MouseEvent& e)
             high.freqAttachment.setValueAsPartOfGesture (dragStartHigh * r);
             break;
         }
+        case Target::hpf:
+        case Target::lpf:
+            (dragging == Target::hpf ? hpfAttachment : lpfAttachment).setValueAsPartOfGesture (juce::jlimit (kMinFreq, kMaxFreq, dragStartFilter * ratio));
+            break;
         case Target::none:
             break;
     }
@@ -418,6 +521,8 @@ void SpectrumView::mouseUp (const juce::MouseEvent&)
 {
     if (dragging == Target::low || dragging == Target::band)  low.freqAttachment.endGesture();
     if (dragging == Target::high || dragging == Target::band) high.freqAttachment.endGesture();
+    if (dragging == Target::hpf) hpfAttachment.endGesture();
+    if (dragging == Target::lpf) lpfAttachment.endGesture();
     dragging = Target::none;
 }
 
@@ -427,6 +532,8 @@ void SpectrumView::mouseDoubleClick (const juce::MouseEvent& e)
     {
         case Target::low:  toggle (low.on); break;
         case Target::high: toggle (high.on); break;
+        case Target::hpf:  toggle (scHpfOn); break;
+        case Target::lpf:  toggle (scLpfOn); break;
         case Target::band:
         case Target::none: break;
     }

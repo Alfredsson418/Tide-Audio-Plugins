@@ -9,7 +9,7 @@ A band-limited sidechain compressor (Audio Unit, AUv2 + AUv3, for macOS), part o
 - **Band:** low and high edges with 12/24/48 dB/oct Linkwitz-Riley slopes. Switch an edge off for low- or high-shelf compression, both off for full-band.
 - **Sidechain:** external (the host's side-chain input) or internal, with a high-pass and low-pass on the detector and *Listen* to hear it.
 - **Dynamics:** threshold, ratio, knee, attack, release, makeup, lookahead (0–10 ms), mix, peak/RMS, stereo link.
-- **Display:** live spectrum with draggable band edges, gain-reduction curve, meter and 6 s history.
+- **Display:** live spectrum with draggable band edges, gain-reduction curve, meter and 6 s history. The key is shown before (dashed) and after the side-chain filters, over their response; drag the HP and LP pills to set them, double-click one to switch it on or off.
 - **Glass interface:** controls on frosted glass, lit from behind by the audio: amber for gain reduction, violet for the key, green for the band. With *Reduce Transparency* on, the panels turn solid.
 - Factory presets, full automation, constant 10 ms latency, real-time safe, about 0.2 % of one core.
 

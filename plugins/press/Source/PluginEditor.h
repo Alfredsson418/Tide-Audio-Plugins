@@ -34,7 +34,7 @@ private:
     tide::LookAndFeel lookAndFeel; // must outlive every child component
     std::unique_ptr<Content> content;
     juce::TooltipWindow tooltips { this, 700 };
-    SpectrumAnalyser outputAnalyser, sidechainAnalyser;
+    SpectrumAnalyser outputAnalyser, sidechainAnalyser, sidechainUnfilteredAnalyser;
     double lastFrameTime = 0.0;
 
     // Display frames and audio blocks don't line up: a frame can arrive before the next block.

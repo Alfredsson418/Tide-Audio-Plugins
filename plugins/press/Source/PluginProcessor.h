@@ -50,7 +50,7 @@ public:
     // Read by the editor. Everything here is written by the audio thread without locks.
     struct UiFeed
     {
-        AnalyzerFifo output, sidechain;
+        AnalyzerFifo output, sidechain, sidechainUnfiltered; // the key after and before the side-chain filters
         std::atomic<bool> enabled { false };            // set by the editor while it is open
         std::atomic<float> gainReductionDb { 0.0f };    // max since the editor last read it (positive dB)
         std::atomic<float> sidechainDb { -120.0f };     // max since the editor last read it
@@ -64,7 +64,7 @@ public:
     } ui;
 
 private:
-    void pushAnalysis (const float* output, const float* sidechain, int numSamples) noexcept override;
+    void pushAnalysis (const float* output, const float* sidechain, const float* sidechainUnfiltered, int numSamples) noexcept override;
     static void storeMax (std::atomic<float>& target, float value) noexcept;
 
     ParameterReader params;

@@ -55,12 +55,13 @@ struct EngineMeters
     float maxSidechainDb = -120.0f;  // detector input peak after the SC filters
 };
 
-/** Receives mono analysis signals in chunks of at most Engine::kSubBlock samples. */
+/** Receives mono analysis signals in chunks of at most Engine::kSubBlock samples: the output, the
+    key as the detector hears it (after the side-chain filters), and the key before those filters. */
 class AnalyzerSink
 {
 public:
     virtual ~AnalyzerSink() = default;
-    virtual void pushAnalysis (const float* output, const float* sidechain, int numSamples) noexcept = 0;
+    virtual void pushAnalysis (const float* output, const float* sidechain, const float* sidechainUnfiltered, int numSamples) noexcept = 0;
 };
 
 class Engine
@@ -124,7 +125,7 @@ public:
         updateBlockParams();
 
         float grMax = 0.0f, scPeak = 0.0f;
-        float outTap[kSubBlock], scTap[kSubBlock];
+        float outTap[kSubBlock], scTap[kSubBlock], scRawTap[kSubBlock];
 
         for (int start = 0; start < numSamples; start += kSubBlock)
         {
@@ -135,6 +136,7 @@ public:
             {
                 const int n = start + i;
                 float scSig[kMaxChannels], level[kMaxChannels];
+                float scRawSum = 0.0f;
 
                 // 1. Sidechain: pick the source, apply the lookahead offset, filter, detect.
                 for (int c = 0; c < numMain; ++c)
@@ -151,6 +153,7 @@ public:
 
                     auto& ch = chans[(size_t) c];
                     s = ch.scDelay.process (s, scDelaySamples);
+                    scRawSum += s;
                     s = ch.lpf.process (ch.hpf.process (s));
                     scSig[c] = s;
 
@@ -195,10 +198,11 @@ public:
 
                 outTap[i] = outSum;
                 scTap[i] = scSum;
+                scRawTap[i] = scRawSum;
             }
 
             if (analyzer != nullptr)
-                analyzer->pushAnalysis (outTap, scTap, len);
+                analyzer->pushAnalysis (outTap, scTap, scRawTap, len);
         }
 
         meters.maxGainReductionDb = grMax;
