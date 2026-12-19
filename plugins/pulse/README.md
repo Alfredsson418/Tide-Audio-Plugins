@@ -1,13 +1,13 @@
 # Tide Pulse
 
-A tremolo, auto-pan and harmonic tremolo for Logic Pro (AUv2 + AUv3, macOS), part of the **Tide** plug-in suite. The cycle locks to the song, and it can move just one band of the spectrum. All code is original.
+A tremolo, auto-pan and harmonic tremolo (Audio Unit, AUv2 + AUv3, for macOS), part of the **Tide** plug-in suite. The cycle locks to the song, and it can move just one band of the spectrum. All code is original.
 
 ![Tide Pulse: two cycles of the left and right gain against the beat, and the Rate, Shape and Band panels](docs/screenshot.png)
 
 ## Features
 
 - **Modes:** *Tremolo* moves the level, *Pan* moves it between left and right at constant power, *Harmonic* moves the lows and highs in turn, like a vintage amp.
-- **Rate:** synced to Logic's tempo (1/32 to 4 bars, straight, dotted and triplet) or free from 0.05 to 20 Hz. While Logic plays, the cycle follows the song position, so it lands on the beat wherever you start.
+- **Rate:** synced to the song's tempo (1/32 to 4 bars, straight, dotted and triplet) or free from 0.05 to 20 Hz. While the song plays, the cycle follows the song position, so it lands on the beat wherever you start.
 - **Shapes:** sine, triangle, square, ramp up (a pump on the beat) and ramp down, with *Smooth* to round the edges. Even a hard square fades over 2 ms, so it never clicks.
 - **Phase** sets where in the beat the cycle starts; **Stereo** runs the right channel ahead, up to 180°.
 - **Band:** low and high edges (24 dB/oct) limit the effect to one range, so only the lows pump or only the highs shimmer.
@@ -26,7 +26,7 @@ scripts/snapshot.sh pulse out.png       # render the editor to a PNG and time a 
 scripts/validate.sh pulse               # install the AU and run auval
 ```
 
-Outputs are in `build/plugins/pulse/TidePulse_artefacts/Release/`. Never change the AU codes (`Tide` / `TdPu`): Logic stores them in sessions.
+Outputs are in `build/plugins/pulse/TidePulse_artefacts/Release/`. Never change the AU codes (`Tide` / `TdPu`): hosts store them in sessions.
 
 ## Code
 

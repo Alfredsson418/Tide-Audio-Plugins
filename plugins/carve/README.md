@@ -1,6 +1,6 @@
 # Tide Carve
 
-Makes room in a track for another one, for Logic Pro (AUv2 + AUv3, macOS), part of the **Tide** plug-in suite. Put it on the guitars, choose the vocal in Logic's *Side Chain* menu, and the guitars step back only where the voice is singing and only while it sings. All code is original.
+Makes room in a track for another one, (Audio Unit, AUv2 + AUv3, for macOS), part of the **Tide** plug-in suite. Put it on the guitars, route the vocal to its side chain, and the guitars step back only where the voice is singing and only while it sings. All code is original.
 
 ![Tide Carve: the key's level in 30 bands in violet, the cut it carves into the track in amber, and the Key, Cut and Output panels](docs/screenshot.png)
 
@@ -25,7 +25,7 @@ scripts/snapshot.sh carve out.png       # render the editor to a PNG and time a 
 scripts/validate.sh carve               # install the AU and run auval
 ```
 
-Outputs are in `build/plugins/carve/TideCarve_artefacts/Release/`. Never change the AU codes (`Tide` / `TdCv`): Logic stores them in sessions.
+Outputs are in `build/plugins/carve/TideCarve_artefacts/Release/`. Never change the AU codes (`Tide` / `TdCv`): hosts store them in sessions.
 
 ## Code
 

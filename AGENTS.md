@@ -1,6 +1,6 @@
 # Tide suite: instructions for coding agents
 
-This repository holds every plug-in of the **Tide** suite for Logic Pro (AUv2 + AUv3, macOS, JUCE, C++20). Read [README.md](README.md) for the plug-ins and building. Each plug-in has its own `plugins/<name>/AGENTS.md` with the rules that apply only to it; read it before you change that plug-in.
+This repository holds every plug-in of the **Tide** suite of Audio Units (AUv2 + AUv3, macOS, JUCE, C++20). They are made with Logic Pro in mind: each one must do something Logic's own plug-ins don't, or clearly expand one that has few features (see [ROADMAP.md](ROADMAP.md)). Keep that rationale here and in the roadmap; the READMEs and the GitHub templates name no host. Read [README.md](README.md) for the plug-ins and building. Each plug-in has its own `plugins/<name>/AGENTS.md` with the rules that apply only to it; read it before you change that plug-in.
 
 ## Layout
 
@@ -59,7 +59,7 @@ JUCE_DIR=/path/to/JUCE scripts/check.sh
 
   `prepare()` is the only place an engine allocates. Each plug-in's allocation-counting test must stay at zero.
 - **Sample-rate independence.** Express every time and frequency constant in ms or Hz and convert it using the sample rate.
-- **Stable identifiers.** Logic stores these in sessions, so never rename or renumber them:
+- **Stable identifiers.** Hosts store these in sessions, so never rename or renumber them:
   - parameter IDs (`Source/Parameters.h`)
   - choice-parameter value lists
   - plug-in codes (manufacturer `Tide`, each plug-in's subtype)
