@@ -1,5 +1,8 @@
 # Tide
 
+[![Check](https://github.com/Alfredsson418/Tide-Audio-Plugins/actions/workflows/check.yml/badge.svg?branch=main)](https://github.com/Alfredsson418/Tide-Audio-Plugins/actions/workflows/check.yml?query=branch%3Amain)
+[![Compatibility](https://github.com/Alfredsson418/Tide-Audio-Plugins/actions/workflows/compat.yml/badge.svg?branch=main)](https://github.com/Alfredsson418/Tide-Audio-Plugins/actions/workflows/compat.yml?query=branch%3Amain)
+
 A suite of Audio Unit plug-ins (AUv2 + AUv3) for macOS. They share one look: controls on frosted glass, lit from behind by whatever the plug-in is doing (the compressor glows with its gain reduction, the EQ with each band's energy), and each plug-in has its own accent colour.
 
 ## Plug-ins
@@ -63,6 +66,20 @@ A suite of Audio Unit plug-ins (AUv2 + AUv3) for macOS. They share one look: con
     </td>
   </tr>
 </table>
+
+## Compatibility
+
+Every plug-in ships as AUv2 and AUv3, for Apple Silicon Macs on macOS 12 or later. *Built for* is the lowest macOS the binaries ask for. *Validated in CI* means the [Compatibility](https://github.com/Alfredsson418/Tide-Audio-Plugins/actions/workflows/compat.yml?query=branch%3Amain) workflow builds the suite on that macOS with the oldest and newest Xcode and runs Apple's auval on the AUv2; its badge above shows the latest result. *Tried in a host* means every plug-in has been used in a host on that macOS, AUv3 included.
+
+| macOS | Built for | Validated in CI | Tried in a host |
+|---|---|---|---|
+| 26 Tahoe | ✅ | ✅ | ➖ |
+| 15 Sequoia | ✅ | ✅ | ➖ |
+| 14 Sonoma | ✅ | ➖ | ➖ |
+| 13 Ventura | ✅ | ➖ | ➖ |
+| 12 Monterey | ✅ | ➖ | ➖ |
+
+Intel Macs: the plug-ins are built as universal binaries, but not tested or supported.
 
 ## Building
 
