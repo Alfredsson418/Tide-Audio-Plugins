@@ -1,0 +1,80 @@
+# Runs the suite's checks on every pull request into dev or main, and again on each merge (push)
+# into them: every plug-in's DSP tests, the JUCE build (AUv2 + Standalone) and Apple's auval.
+# A merge also keeps the built AUv2 components as a download for a couple of weeks.
+name: Check
+
+on:
+  pull_request:
+    branches: [dev, main]
+  push:
+    branches: [dev, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: macos-15
+    timeout-minutes: 90
+    env:
+      BUILD_DIR: build-check
+      JUCE_DIR: ${{ github.workspace }}/.ci/JUCE
+    steps:
+      - uses: actions/checkout@v4
+
+      # The JUCE release the build pins (TIDE_JUCE_TAG in CMakeLists.txt), cloned once and cached.
+      - name: Read the JUCE version
+        id: juce
+        run: echo "tag=$(sed -n 's/.*TIDE_JUCE_TAG "\([^"]*\)".*/\1/p' CMakeLists.txt)" >> "$GITHUB_OUTPUT"
+      - name: Cache JUCE
+        uses: actions/cache@v4
+        with:
+          path: .ci/JUCE
+          key: juce-${{ steps.juce.outputs.tag }}
+      - name: Get JUCE
+        run: |
+          [[ -d "$JUCE_DIR" ]] || git clone --quiet --depth 1 --branch "${{ steps.juce.outputs.tag }}" \
+              https://github.com/juce-framework/JUCE.git "$JUCE_DIR"
+
+      - name: Install Ninja
+        run: brew install ninja
+
+      - name: DSP tests and build
+        run: scripts/check.sh
+
+      - name: Show the configure log
+        if: failure()
+        run: cat "$BUILD_DIR/configure.log" || true
+
+      # auval installs each component into this runner's own Components folder, which is thrown away
+      # with the runner.
+      - name: auval
+        run: |
+          for dir in plugins/*/CMakeLists.txt; do
+              plugin="${dir#plugins/}"
+              plugin="${plugin%/CMakeLists.txt}"
+              echo "::group::auval $plugin"
+              scripts/validate.sh "$plugin" | tee "$BUILD_DIR/auval-$plugin.log"
+              grep -q "AU VALIDATION SUCCEEDED" "$BUILD_DIR/auval-$plugin.log"
+              echo "::endgroup::"
+          done
+
+      - name: Pack the components
+        if: github.event_name == 'push'
+        run: |
+          mkdir -p dist
+          find "$BUILD_DIR/plugins" -maxdepth 5 -path "*/Release/AU/*.component" -prune \
+              -exec sh -c 'tar -czf "dist/$(basename "$1" .component | tr " " "-").tar.gz" -C "$(dirname "$1")" "$(basename "$1")"' _ {} \;
+          ls -l dist
+      - name: Keep the components
+        if: github.event_name == 'push'
+        uses: actions/upload-artifact@v4
+        with:
+          name: tide-au-${{ github.ref_name }}-${{ github.sha }}
+          path: dist/*.tar.gz
+          retention-days: 14

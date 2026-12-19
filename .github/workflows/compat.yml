@@ -1,0 +1,116 @@
+# Builds the suite on each macOS that GitHub's runners offer, with the oldest and newest Xcode on
+# each, and runs scripts/compat.sh there: auval, and the lowest macOS the binaries need. Only Apple
+# Silicon is supported: the builds stay universal, but nothing here runs the Intel half. Heavier than Check, so it runs on pull requests
+# into main, once a week and on demand, not on every change. The last job gathers one row per
+# runner into the run's summary, which the README's badge links to.
+# GitHub retires old runner images: when one disappears, drop it from the matrix.
+name: Compatibility
+
+on:
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: "0 4 * * 1" # Mondays, 04:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: compat-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  compat:
+    name: ${{ matrix.runner }}, ${{ matrix.xcode }} Xcode
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-26]
+        xcode: [oldest, newest]
+    env:
+      BUILD_DIR: build-check
+      JUCE_DIR: ${{ github.workspace }}/.ci/JUCE
+    steps:
+      - uses: actions/checkout@v4
+
+      # Release versions only (Xcode_16.4.app), not betas or release candidates.
+      - name: Pick the ${{ matrix.xcode }} Xcode
+        run: |
+          xcodes="$(ls -d /Applications/Xcode_*.app | grep -E '/Xcode_[0-9.]+\.app$' | sort -V)"
+          if [[ "${{ matrix.xcode }}" == "oldest" ]]; then app="$(head -n 1 <<< "$xcodes")"; else app="$(tail -n 1 <<< "$xcodes")"; fi
+          echo "DEVELOPER_DIR=$app/Contents/Developer" >> "$GITHUB_ENV"
+          echo "Using $app"
+
+      - name: Read the JUCE version
+        id: juce
+        run: echo "tag=$(sed -n 's/.*TIDE_JUCE_TAG "\([^"]*\)".*/\1/p' CMakeLists.txt)" >> "$GITHUB_OUTPUT"
+      - name: Cache JUCE
+        uses: actions/cache@v4
+        with:
+          path: .ci/JUCE
+          key: juce-${{ steps.juce.outputs.tag }}
+      - name: Get JUCE
+        run: |
+          [[ -d "$JUCE_DIR" ]] || git clone --quiet --depth 1 --branch "${{ steps.juce.outputs.tag }}" \
+              https://github.com/juce-framework/JUCE.git "$JUCE_DIR"
+
+      - name: Install Ninja
+        run: brew install ninja
+
+      # Carries on when the build fails, so the summary still gets this runner's row.
+      - name: DSP tests and build
+        id: build
+        continue-on-error: true
+        run: scripts/check.sh
+
+      - name: auval and minimum macOS
+        run: |
+          mkdir -p results
+          scripts/compat.sh "${{ matrix.runner }}" "${{ steps.build.outcome }}" | tee "results/${{ matrix.runner }}-${{ matrix.xcode }}.md"
+
+      - name: Show the logs
+        if: failure()
+        run: |
+          cat "$BUILD_DIR/configure.log" 2>/dev/null || true
+          for log in "$BUILD_DIR"/auval-*.log; do
+              [[ -f "$log" ]] || continue
+              grep -q "AU VALIDATION SUCCEEDED" "$log" && continue
+              echo "::group::$log"; cat "$log"; echo "::endgroup::"
+          done
+
+      - name: Keep the row
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: compat-${{ matrix.runner }}-${{ matrix.xcode }}
+          path: results/*.md
+          retention-days: 7
+
+  summary:
+    needs: compat
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: compat-*
+          path: results
+          merge-multiple: true
+      - name: Write the summary
+        run: |
+          {
+              echo "## Compatibility"
+              echo
+              echo "| Runner | macOS | Xcode | Build | auval | Needs macOS | Failed |"
+              echo "|---|---|---|---|---|---|---|"
+              cat results/*.md 2>/dev/null | sort -V || true
+              echo
+              echo "A runner missing from the table didn't report (cancelled, timed out or no longer offered)."
+          } >> "$GITHUB_STEP_SUMMARY"
