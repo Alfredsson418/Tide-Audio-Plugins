@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "SpectrumAnalyser.h"
 
-namespace tide::press
+namespace tide
 {
 SpectrumAnalyser::SpectrumAnalyser()
     : ring ((size_t) kSize, 0.0f), scratch (4096, 0.0f), fftData ((size_t) kSize * 2, 0.0f), levels ((size_t) kNumPoints, -120.0f)
@@ -18,6 +18,8 @@ void SpectrumAnalyser::update (AnalyzerFifo& fifo, double sampleRate, float dt)
     int received = 0;
     for (int n; (n = fifo.pull (scratch.data(), (int) scratch.size())) > 0;)
     {
+        if (onSamples)
+            onSamples (scratch.data(), n);
         for (int i = 0; i < n; ++i)
         {
             ring[(size_t) writePos] = scratch[(size_t) i];
@@ -76,4 +78,4 @@ void SpectrumAnalyser::update (AnalyzerFifo& fifo, double sampleRate, float dt)
         l = db > l ? db : juce::jmax (db, l - fall);
     }
 }
-} // namespace tide::press
+} // namespace tide

@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
-#include "AnalyzerFifo.h"
 #include "Parameters.h"
 #include "dsp/Engine.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
+#include <tide_analysis/tide_analysis.h>
 
 #include <cstdint>
 

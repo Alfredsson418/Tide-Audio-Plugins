@@ -39,7 +39,6 @@ set(TIDE_PRESS_SOURCES
     Source/PluginEditor.cpp
     Source/Parameters.cpp
     Source/Presets.cpp
-    Source/ui/SpectrumAnalyser.cpp
     Source/ui/SpectrumView.cpp
     Source/ui/Meters.cpp)
 
@@ -61,6 +60,7 @@ target_compile_definitions(TidePress PUBLIC
 target_link_libraries(TidePress
     PRIVATE
         tide_style
+        tide_analysis
         tide_dsp
         juce::juce_audio_utils
         juce::juce_dsp
@@ -83,6 +83,7 @@ if(TIDE_BUILD_SNAPSHOT)
         ${TIDE_PRESS_STYLE_DEFINITIONS})
     target_link_libraries(TidePressSnapshot PRIVATE
         tide_style
+        tide_analysis
         tide_dsp
         juce::juce_audio_utils
         juce::juce_dsp

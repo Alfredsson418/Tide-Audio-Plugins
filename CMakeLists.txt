@@ -37,6 +37,9 @@ endif()
 # gets its own TIDE_ACCENT_COLOUR.
 juce_add_module("${CMAKE_CURRENT_SOURCE_DIR}/shared/tide_style")
 
+# The sample FIFO and spectrum analyser, for the plug-ins that draw a spectrum.
+juce_add_module("${CMAKE_CURRENT_SOURCE_DIR}/shared/tide_analysis")
+
 # JUCE builds AUv3 app extensions with the Xcode generator only. The extension lives inside the
 # Standalone app, which is what registers it with the system.
 set(TIDE_FORMATS AU Standalone)
