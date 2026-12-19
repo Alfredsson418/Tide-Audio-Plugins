@@ -24,11 +24,11 @@ The user wants a steady history of small commits.
 - **Commit after every self-contained change that passes `scripts/check.sh`.** Examples: one fix, one feature, one refactor, one docs update. Don't let unrelated changes pile up in the working tree, and don't wait until the end of a session.
 - **One logical change per commit.** If you notice an unrelated problem, finish and commit the current change first, then fix the other one in its own commit. A change to one plug-in and a change to another are two commits.
 - **Never commit a broken state.** Run `scripts/check.sh` before every commit that touches code. Docs-only commits don't need it.
-- **Message format:** a short imperative subject (at most 72 characters, no trailing period), a blank line, then a body explaining *why*, plus anything a reviewer should know. Say what you verified, and what you couldn't verify (for example "not tested in Logic").
+- **Message format:** a short imperative subject (at most 72 characters, no trailing period), a blank line, then a body explaining *why*, plus anything a reviewer should know. Say what you verified, and what you couldn't verify (for example "not tried in a host").
 - **Branches:** work on a feature branch (`feat/…`, `fix/…`, `docs/…`), never directly on `main` or `dev`. Don't push, merge, rebase published history, or force-push unless the user asks.
 - **Pull requests, `dev` before `main`:** a ruleset on GitHub protects `main` and `dev`. Every change reaches them through a pull request; direct pushes, force pushes and deletions are refused, for the user too.
   - When the user asks to merge or push, push the feature branch and open a pull request into `dev` (`gh pr create --base dev`). Merge it only when the user asks.
-  - Open a pull request from `dev` into `main` only after the user says they have tested the plug-ins built from `dev` (in Logic, for example). A request to merge into `main` before then is a request for a pull request into `dev`: say so, and ask whether they have tested it.
+  - Open a pull request from `dev` into `main` only after the user says they have tried out the plug-ins built from `dev`. A request to merge into `main` before then is a request for a pull request into `dev`: say so, and ask whether they have tested it.
   - Merge with a merge commit, not squash or rebase: feature branches keep their small commits, and `dev` and `main` keep the same history, so the next `dev` to `main` pull request merges cleanly.
   - After a merge, update the local `dev` (or `main`) from GitHub before starting the next branch from it.
 - **Never commit:**
