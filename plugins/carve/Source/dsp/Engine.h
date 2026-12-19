@@ -3,10 +3,16 @@
 //
 // Signal flow:
 //
-//   side chain ──► mono ──► 30 band passes (third-octave centres, 24 dB/oct skirts) ──► RMS ──► dB ──►
-//     cut wanted per band: max(0, level − threshold), at most Depth, inside the frequency range ──►
-//     attack/release ──► bell gains that add up to those cuts ──┐
+//   side chain ──► mono ──► 30 band passes (third-octave centres, 24 dB/oct skirts) ──► RMS ──► dB ──┐
+//   main in ──► mono ──► the same 30 band passes ──► RMS ──► dB (the track, before any cut) ──────────┤
+//     cut wanted per band, at most Depth, inside the frequency range:                                │
+//       Key mode:    level of the key − threshold                                                   ◄┘
+//       Unmask mode: track − key + margin (as much as the track covers the key), where the key is over the threshold
+//     ──► attack/release ──► bell gains that add up to those cuts ──┐
 //   main in ──► 30 matched bells in series (one gain per band, both channels) ──► output gain ──► out
+//
+// The track is measured before the bells: measured after them, an Unmask cut would lower the level
+// that asked for it, let go, and never settle.
 //
 // The bells overlap, so a cut in one band also cuts its neighbours a little. prepare() works out
 // how much (the overlap matrix) and its inverse; each sub-block the wanted cuts go through the
@@ -34,8 +40,17 @@ namespace tide::dsp
 {
 inline constexpr int kNumBands = 30;
 
+/** How a band's cut is worked out. Stored by index in sessions: append only. */
+enum class Mode
+{
+    key,    // by how far the key is over the threshold, whatever the track has there
+    unmask, // by how much the track covers the key there, plus the margin
+};
+
 struct EngineParams
 {
+    Mode mode = Mode::key;
+    float marginDb = 3.0f;      // Unmask: how far the key should end up over the track in each band
     float thresholdDb = -36.0f; // key level per band, dB RMS, above which the track is cut
     float depthDb = 6.0f;       // the deepest cut in any band
     float attackMs = 10.0f, releaseMs = 150.0f;
@@ -45,7 +60,8 @@ struct EngineParams
 
 struct EngineMeters
 {
-    std::array<float, kNumBands> keyDb {}; // the loudest key level in each band, dB RMS
+    std::array<float, kNumBands> keyDb {};   // the loudest key level in each band, dB RMS
+    std::array<float, kNumBands> trackDb {}; // the loudest track level in each band before the cut, dB RMS
     std::array<float, kNumBands> cutDb {}; // each band's cut at the end of the block, dB (<= 0)
     float maxCutDb = 0.0f;                 // the deepest of those, dB (<= 0)
     float maxKeyDb = -120.0f;              // the side chain's peak, dB
@@ -60,6 +76,7 @@ public:
     static constexpr double kMinRmsMs = 10.0; // the detector's RMS window, and at least two periods of the band
     static constexpr float kKneeDb = 6.0f;
     static constexpr float kMaxDepthDb = 24.0f;
+    static constexpr float kMinMarginDb = -6.0f, kMaxMarginDb = 12.0f;
     static constexpr double kMaxBandRatio = 0.45; // bands above this fraction of the sample rate are left out
     static constexpr double kRangeTaperOctaves = 1.0 / 3.0; // bands fade in and out of the range over this
     static constexpr double kOutputGlideMs = 20.0;
@@ -97,6 +114,7 @@ public:
             d.k = 1.0 / kBellQ;
             d.a = 1.0 / (1.0 + d.g * (d.g + d.k));
             d.rmsCoeff = timeConstantCoeff (std::max (kMinRmsMs, 2000.0 / bandHz (k)), sampleRate);
+            trackDetectors[(size_t) k] = d;
         }
         buildOverlapInverse();
         outputGlide = (float) (1.0 - std::exp (-1.0 / (kOutputGlideMs * 0.001 * sampleRate)));
@@ -106,6 +124,8 @@ public:
     void reset() noexcept
     {
         for (auto& d : detectors)
+            d.ic = {}, d.power = 0.0f;
+        for (auto& d : trackDetectors)
             d.ic = {}, d.power = 0.0f;
         for (auto& s : smoothers)
             s.state = 0.0f;
@@ -134,6 +154,8 @@ public:
 
         computer.set (params.thresholdDb, 1.0e6f, kKneeDb); // one dB of cut per dB over the threshold
         const float depth = std::clamp (params.depthDb, 0.0f, kMaxDepthDb);
+        const bool unmask = params.mode == Mode::unmask;
+        const float margin = std::clamp (params.marginDb, kMinMarginDb, kMaxMarginDb);
         for (int k = 0; k < numActive; ++k)
         {
             smoothers[(size_t) k].setTimes (params.attackMs, params.releaseMs, sampleRate);
@@ -142,6 +164,7 @@ public:
         const float outputTarget = dbToGain (params.outputDb);
 
         meters.keyDb.fill (-120.0f);
+        meters.trackDb.fill (-120.0f);
         float keyPeak = 0.0f;
 
         for (int start = 0; start < numSamples; start += kSubBlock)
@@ -149,9 +172,11 @@ public:
             const int m = std::min (kSubBlock, numSamples - start);
 
             // 1. The key: each band's level, and the cut it asks for, smoothed.
-            std::array<float, kNumBands> loudest {};
+            std::array<float, kNumBands> loudest {}, loudestTrack {};
             for (int i = start; i < start + m; ++i)
             {
+                // The track as it comes in: the bells run on this sub-block only after this loop.
+                const float track = numMain == 1 ? main[0][i] : 0.5f * (main[0][i] + main[1][i]);
                 float key = 0.0f;
                 if (numSidechain == 1)
                     key = sidechain[0][i];
@@ -165,12 +190,30 @@ public:
                     const float y = (float) d.bandPass (key);
                     d.power = y * y + d.rmsCoeff * (d.power - y * y);
                     loudest[(size_t) k] = std::max (loudest[(size_t) k], d.power);
-                    const float wanted = std::max (computer.gainDb (powerToDb (d.power)), -depth) * weights[(size_t) k];
-                    smoothers[(size_t) k].process (wanted);
+                    auto& t = trackDetectors[(size_t) k];
+                    const float yt = (float) t.bandPass (track);
+                    t.power = yt * yt + t.rmsCoeff * (t.power - yt * yt);
+                    loudestTrack[(size_t) k] = std::max (loudestTrack[(size_t) k], t.power);
+
+                    const float keyDb = powerToDb (d.power);
+                    float wanted = 0.0f;
+                    if (unmask)
+                    {
+                        // Opens over the same knee as Key mode's threshold, so the key must be there at all.
+                        const float gate = std::clamp ((keyDb - params.thresholdDb) / kKneeDb + 0.5f, 0.0f, 1.0f);
+                        const float covered = std::max (0.0f, powerToDb (t.power) - keyDb + margin);
+                        wanted = -std::min (covered, depth) * gate;
+                    }
+                    else
+                        wanted = std::max (computer.gainDb (keyDb), -depth);
+                    smoothers[(size_t) k].process (wanted * weights[(size_t) k]);
                 }
             }
             for (int k = 0; k < numActive; ++k)
+            {
                 meters.keyDb[(size_t) k] = std::max (meters.keyDb[(size_t) k], powerToDb (loudest[(size_t) k]));
+                meters.trackDb[(size_t) k] = std::max (meters.trackDb[(size_t) k], powerToDb (loudestTrack[(size_t) k]));
+            }
 
             // 2. Bell gains whose cascade gives each band its cut, then the coefficients to glide to.
             for (int j = 0; j < numActive; ++j)
@@ -324,7 +367,8 @@ private:
     double sampleRate = 48000.0;
     int numActive = kNumBands;
 
-    std::array<Detector, kNumBands> detectors {};
+    std::array<Detector, kNumBands> detectors {};      // the key
+    std::array<Detector, kNumBands> trackDetectors {}; // the track, before the cut
     std::array<GainSmoother, kNumBands> smoothers {};
     std::array<float, kNumBands> weights {};
     std::array<Bell, kNumBands> bells {};

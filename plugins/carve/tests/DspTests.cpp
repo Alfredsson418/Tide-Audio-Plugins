@@ -175,6 +175,62 @@ static void testThresholdAndDepth()
     }
 }
 
+/** A sine whose RMS is `db` dB. */
+static float ampForRms (float db) { return std::sqrt (2.0f) * std::pow (10.0f, db / 20.0f); }
+
+static void testUnmask()
+{
+    std::printf ("Unmask cuts only as much as the track covers the key, plus the margin\n");
+    const double sr = 48000.0;
+    EngineParams p;
+    p.mode = Mode::unmask;
+    p.marginDb = 3.0f;
+    p.thresholdDb = -40.0f;
+    p.depthDb = 24.0f;
+    const float keyDb = -20.0f;
+    struct Case { float trackDb, keyDb; double expectedCut; const char* what; };
+    const Case cases[] = {
+        { -30.0f, keyDb, 0.0, "track 10 dB under the key: nothing to uncover" },
+        { -14.0f, keyDb, 9.0, "track 6 dB over the key: 6 dB plus the 3 dB margin" },
+        { -2.0f, keyDb, 21.0, "track 18 dB over the key: 18 plus 3" },
+        { -2.0f, -60.0f, 0.0, "key under the threshold: no cut, however loud the track" },
+    };
+    for (const auto& c : cases)
+    {
+        Engine e = make (sr, p);
+        auto key = sine (1000.0, ampForRms (c.keyDb), sr);
+        const float amp = ampForRms (c.trackDb);
+        EngineMeters m;
+        auto out = run (e, sr, 1.0, sine (1000.0, amp, sr), &key, &m);
+        const double db = toneDb (out, 1000.0, amp, sr, (int) sr / 2);
+        std::printf ("  %s: %+.2f dB\n", c.what, db);
+        // As in Key mode, clipping the bell gains that would boost makes big cuts a little deeper.
+        CHECK (std::abs (db + c.expectedCut) < 1.5, "expected a cut of %.0f dB, got %+.2f", c.expectedCut, db);
+        // The meter reads the track as it came in, before the cut.
+        CHECK (std::abs (m.trackDb[16] - c.trackDb) < 1.0, "track meter %.2f dB, expected %.0f", m.trackDb[16], c.trackDb);
+    }
+
+    // The depth still caps it, and Key mode on the same material ignores the track.
+    p.depthDb = 6.0f;
+    {
+        Engine e = make (sr, p);
+        auto key = sine (1000.0, ampForRms (keyDb), sr);
+        auto out = run (e, sr, 1.0, sine (1000.0, ampForRms (-2.0f), sr), &key);
+        const double db = toneDb (out, 1000.0, ampForRms (-2.0f), sr, (int) sr / 2);
+        CHECK (std::abs (db + 6.0) < 0.6, "the depth should cap an Unmask cut (%+.2f dB)", db);
+    }
+    p.mode = Mode::key;
+    p.depthDb = 24.0f;
+    {
+        Engine e = make (sr, p);
+        auto key = sine (1000.0, ampForRms (keyDb), sr);
+        auto out = run (e, sr, 1.0, sine (1000.0, ampForRms (-30.0f), sr), &key);
+        const double db = toneDb (out, 1000.0, ampForRms (-30.0f), sr, (int) sr / 2);
+        std::printf ("  Key mode, track under the key: %+.2f dB\n", db);
+        CHECK (std::abs (db + 20.0) < 1.5, "Key mode should cut by the key's excess (about 20 dB), whatever the track");
+    }
+}
+
 static void testTimesAreSampleRateIndependent()
 {
     std::printf ("attack and release hold at any sample rate\n");
@@ -239,6 +295,8 @@ static void testNoClicks()
         { "threshold jump", [] (EngineParams& p) { p.thresholdDb = -60.0f; } },
         { "range jump", [] (EngineParams& p) { p.lowHz = 2000.0f; } },
         { "output jump", [] (EngineParams& p) { p.outputDb = 12.0f; } },
+        { "to Unmask", [] (EngineParams& p) { p.mode = Mode::unmask; } },
+        { "to Unmask, margin 12 dB", [] (EngineParams& p) { p.mode = Mode::unmask; p.marginDb = 12.0f; p.depthDb = 24.0f; } },
     };
     for (int c = 0; c < (int) std::size (changes); ++c)
     {
@@ -297,6 +355,8 @@ static void testStabilityAndRealtime()
                 p.lowHz = 20.0f * std::pow (1000.0f, u (rng));
                 p.highHz = 20.0f * std::pow (1000.0f, u (rng));
                 p.outputDb = -12.0f + 24.0f * u (rng);
+                p.mode = u (rng) < 0.5f ? Mode::key : Mode::unmask;
+                p.marginDb = -6.0f + 18.0f * u (rng);
                 e.setParams (p);
             }
             for (size_t i = 0; i < l.size(); ++i)
@@ -356,6 +416,7 @@ int main()
     testTransparentWithoutKey();
     testCutFollowsKey();
     testThresholdAndDepth();
+    testUnmask();
     testTimesAreSampleRateIndependent();
     testNoClicks();
     testStabilityAndRealtime();
