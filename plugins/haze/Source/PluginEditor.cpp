@@ -63,35 +63,21 @@ public:
         }
         output.setArcOrigin (0.0f);
 
-        // What each control does, shown in the header while the mouse is over it: the tooltips
-        // say the same at more length, but only after a wait.
+        // What each control does, shown in the header at once while the mouse is over it, in
+        // place of tooltips.
         hints = {
             { &memory, "Memory", "Ages the whole tape: turns every control up together. The faint arcs show where it takes each." },
-            { &wow, "Wow", "A slow drift in pitch, as a tape running unevenly. Seen as the long waves in the trace." },
-            { &flutter, "Flutter", "A fast wobble in pitch, as a capstan not quite round. Seen as the ripples in the trace." },
-            { &dropouts, "Dropouts", "Moments where the level dips and the top goes dull. The lamp above lights at each one; Memory adds them too." },
+            { &wow, "Wow", "A slow drift in pitch, up to 1.2 % either way: the long waves in the trace." },
+            { &flutter, "Flutter", "A fast wobble in pitch, up to 0.3 %, as a capstan not quite round: the ripples in the trace." },
+            { &dropouts, "Dropouts", "The level dips and the top goes dull for a moment. The lamp lights at each; Memory adds some too." },
             { &saturation, "Saturation", "Warms and rounds off the loud parts, adding harmonics. Quiet parts keep their level." },
-            { &wear, "Wear", "Dulls the high end, as a worn copy does. Drag the knee of the Tone curve to set it too." },
+            { &wear, "Wear", "Dulls the high end, down to about 2.5 kHz. Drag the knee of the Tone curve to set it too." },
             { &hiss, "Hiss", "Tape hiss under the music: the grey floor in the Tone plot." },
             { &output, "Output", "The level coming out, after the tape." },
             { &mix, "Mix", "Blends the tape with the dry signal, lined up." },
         };
         for (auto& h : hints)
             h.knob->addMouseListener (this, true);
-
-        memory.getSlider().setTooltip ("Ages the tape: turns every control below up together, each by its own share, so one knob takes "
-                                       "a clean copy to a worn one. The controls keep their own settings; Memory adds to them.");
-        wow.getSlider().setTooltip ("A slow drift in speed, and so in pitch: up to 1.2 % either way, half a cycle a second with a "
-                                    "slower wander on top.");
-        flutter.getSlider().setTooltip ("A fast wobble in speed, from a capstan that is not quite round: up to 0.3 %, at 7 and 11 Hz.");
-        dropouts.getSlider().setTooltip ("Moments where the oxide has worn thin: the level dips and the top goes dull for up to a fifth "
-                                         "of a second. More of them, and deeper, as it goes up. The same each time the song plays.");
-        saturation.getSlider().setTooltip ("Tape's soft saturation, slightly off centre so it adds even harmonics too. Quiet parts keep "
-                                           "their level; loud ones are rounded off.");
-        wear.getSlider().setTooltip ("Dulls the high end, from open down to about 2.5 kHz, as a worn copy does.");
-        hiss.getSlider().setTooltip ("Tape hiss, bright and under the same wear as the music.");
-        output.getSlider().setTooltip ("The level coming out, after the tape.");
-        mix.getSlider().setTooltip ("Blends the tape with the dry signal, which is delayed to line up.");
 
         const auto& factory = getFactoryPresets();
         for (int i = 0; i < (int) factory.size(); ++i)
