@@ -254,11 +254,13 @@ static void testWearAndHiss()
 struct Chunks : ChunkSink
 {
     std::vector<float> cents, drops, peaks;
-    void pushChunk (float c, float d, float p) noexcept override
+    int pops = 0;
+    void pushChunk (float c, float d, float p, int n) noexcept override
     {
         cents.push_back (c);
         drops.push_back (d);
         peaks.push_back (p);
+        pops += n;
     }
     int dips (float belowDb) const
     {
@@ -334,6 +336,7 @@ static void testDropoutsAndMemory()
     same.hiss = aged (0.0f, 1.0f, MemoryWeights::hiss);
     same.wear = aged (0.0f, 1.0f, MemoryWeights::wear);
     same.dropouts = aged (0.0f, 1.0f, MemoryWeights::dropouts);
+    same.artefacts = aged (0.0f, 1.0f, MemoryWeights::artefacts);
     auto byMemory = make (sr, m), byHand = make (sr, same);
     const auto probe = sine (700.0, sr, 2.0, 0.3f);
     CHECK (run (*byMemory, probe) == run (*byHand, probe), "Memory alone differs from the controls it stands for");
@@ -360,6 +363,118 @@ static void testMixAndOutput()
     CHECK (std::abs (db (toneAmp (yo, 300.0, sr, (size_t) (0.1 * sr))) - db (0.3) + 6.0) < 0.1, "output -6 dB is not -6 dB");
 }
 
+
+/** Stereo run: returns left and right. */
+static std::pair<std::vector<float>, std::vector<float>> runStereo (Engine& e, const std::vector<float>& x, ChunkSink* sink = nullptr,
+                                                                  const EngineParams* p = nullptr)
+{
+    std::vector<float> l = x, r = x;
+    for (size_t done = 0; done < x.size(); done += 256)
+    {
+        if (p != nullptr)
+            e.setParams (*p);
+        const int len = (int) std::min<size_t> (256, x.size() - done);
+        float* ch[] = { l.data() + done, r.data() + done };
+        e.process (ch, 2, len, sink);
+    }
+    return { l, r };
+}
+
+static void testArtefactsAndSwitches()
+{
+    std::printf ("artefacts: each does its part, and each switch turns its part off\n");
+    const double sr = 48000.0;
+    const auto x = sine (1000.0, sr, 10.0, 0.3f);
+    auto none = [] (EngineParams& q) { q.crinkles = q.azimuth = q.crackle = false; };
+
+    // Everything off but the amount: the same as a clean tape, to the sample.
+    {
+        auto a = make (sr, clean()), b = make (sr, with ([&] (EngineParams& q) { q.artefacts = 1.0f; none (q); }));
+        CHECK (runStereo (*a, x) == runStereo (*b, x), "artefacts with every switch off still change the sound");
+        auto c = make (sr, clean()), d = make (sr, with ([] (EngineParams& q) { q.dropouts = 1.0f; q.dropoutsOn = false; }));
+        CHECK (run (*c, x) == run (*d, x), "dropouts switched off still change the sound");
+        auto m = make (sr, with ([] (EngineParams& q) { q.memory = 1.0f; q.dropoutsOn = false; }));
+        Chunks cm;
+        run (*m, x, 256, &cm);
+        CHECK (cm.dips (-2.0f) == 0, "Memory still adds dropouts with them switched off (%d)", cm.dips (-2.0f));
+
+        // Switched off in the middle of a dip: it lets go within the release.
+        auto mid = make (sr, with ([] (EngineParams& q) { q.dropouts = 1.0f; }));
+        Chunks cd;
+        const auto loop = sine (500.0, sr, 0.2, 0.3f);
+        size_t played = 0;
+        while (cd.drops.empty() || cd.drops.back() > -6.0f) // play until one is under way
+        {
+            run (*mid, loop, 256, &cd);
+            played += loop.size();
+            if (played > (size_t) (sr * 30.0))
+                break;
+        }
+        auto off = with ([] (EngineParams& q) { q.dropouts = 1.0f; q.dropoutsOn = false; });
+        Chunks after;
+        run (*mid, sine (500.0, sr, 0.5, 0.3f), 256, &after, &off);
+        const float tail = *std::min_element (after.drops.begin() + 15, after.drops.end());
+        CHECK (! cd.drops.empty() && cd.drops.back() <= -6.0f && tail > -0.1f, "switched off mid-dip, it still dips %.1f dB 150 ms on", tail);
+    }
+
+    // Crinkles: chirps in pitch, as often as they say.
+    {
+        auto e = make (sr, with ([&] (EngineParams& q) { q.artefacts = 1.0f; none (q); q.crinkles = true; }));
+        Chunks c;
+        const auto y = run (*e, x, 256, &c);
+        int chirps = 0;
+        for (size_t i = 1; i < c.cents.size(); ++i)
+            chirps += std::abs (c.cents[i]) > 30.0f && std::abs (c.cents[i - 1]) <= 30.0f ? 1 : 0;
+        const double perSecond = chirps / 10.0;
+        std::printf ("  crinkles: %.2f chirps a second\n", perSecond);
+        // Each crinkle chirps up and back: two crossings of the threshold, or one if it is short.
+        CHECK (perSecond > 0.6 * kMaxCrinklesPerSecond && perSecond < 2.4 * kMaxCrinklesPerSecond, "crinkles: %.2f chirps a second", perSecond);
+        // And the level stutters through them.
+        double quietest = 0.0;
+        const size_t win = (size_t) (0.004 * sr);
+        for (size_t at = (size_t) sr; at + win < y.size(); at += win)
+            quietest = std::min (quietest, db (rms (std::vector<float> (y.begin() + (long) at, y.begin() + (long) (at + win)), 0)) - db (0.3 / std::sqrt (2.0)));
+        CHECK (quietest < -3.0, "crinkles do not stutter the level (quietest 4 ms at %.1f dB)", quietest);
+    }
+
+    // Azimuth: the channels part, the top more than the bottom; with one channel, nothing.
+    {
+        const auto mixTone = [&] {
+            std::vector<float> m ((size_t) (sr * 4.0));
+            for (size_t i = 0; i < m.size(); ++i)
+                m[i] = 0.2f * (float) (std::sin (2.0 * kPi * 200.0 * (double) i / sr) + std::sin (2.0 * kPi * 12000.0 * (double) i / sr));
+            return m;
+        }();
+        auto e = make (sr, with ([&] (EngineParams& q) { q.artefacts = 1.0f; none (q); q.azimuth = true; }));
+        const auto [l, r] = runStereo (*e, mixTone);
+        std::vector<float> side (l.size());
+        for (size_t i = 0; i < l.size(); ++i)
+            side[i] = 0.5f * (l[i] - r[i]);
+        const size_t from = (size_t) sr;
+        const double lowSide = db (toneAmp (side, 200.0, sr, from)) - db (0.2), highSide = db (toneAmp (side, 12000.0, sr, from)) - db (0.2);
+        std::printf ("  azimuth: the side carries 200 Hz at %.1f dB, 12 kHz at %.1f dB\n", lowSide, highSide);
+        CHECK (highSide > -20.0 && lowSide < -24.0, "azimuth: side at 200 Hz %.1f dB, at 12 kHz %.1f dB", lowSide, highSide);
+    }
+
+    // Crackle: pops on silence, at the rate they say, and none when switched off.
+    for (bool on : { true, false })
+    {
+        auto e = make (sr, with ([&] (EngineParams& q) { q.artefacts = 1.0f; none (q); q.crackle = on; }));
+        Chunks c;
+        const auto y = run (*e, std::vector<float> ((size_t) (sr * 10.0), 0.0f), 256, &c);
+        double loudest = 0.0;
+        for (float v : y)
+            loudest = std::max (loudest, (double) std::abs (v));
+        const double perSecond = c.pops / 10.0;
+        std::printf ("  crackle %s: %.1f pops a second, loudest %.1f dB\n", on ? "on " : "off", perSecond, db (loudest));
+        if (on)
+            CHECK (std::abs (perSecond - (kMaxCracklePerSecond + kMaxClicksPerSecond)) < 6.0 && db (loudest) > -30.0 && db (loudest) < -10.0,
+                   "crackle: %.1f pops a second, loudest %.1f dB", perSecond, db (loudest));
+        else
+            CHECK (loudest == 0.0 && c.pops == 0, "crackle off still pops");
+    }
+}
+
 static double roughness (const std::vector<float>& x, size_t from, size_t to)
 {
     double worst = 0.0;
@@ -381,6 +496,10 @@ static void testNoClicks()
         { "wear", clean(), with ([] (EngineParams& p) { p.wear = 1.0f; }) },
         { "output", clean(), with ([] (EngineParams& p) { p.outputDb = -12.0f; }) },
         { "mix", with ([] (EngineParams& p) { p.wear = 1.0f; }), with ([] (EngineParams& p) { p.wear = 1.0f; p.mix = 0.0f; }) },
+        { "azimuth on", with ([] (EngineParams& p) { p.artefacts = 1.0f; p.crinkles = p.crackle = p.azimuth = false; }),
+          with ([] (EngineParams& p) { p.artefacts = 1.0f; p.crinkles = p.crackle = false; }) },
+        { "azimuth off", with ([] (EngineParams& p) { p.artefacts = 1.0f; p.crinkles = p.crackle = false; }),
+          with ([] (EngineParams& p) { p.artefacts = 1.0f; p.crinkles = p.crackle = p.azimuth = false; }) },
     };
     for (const auto& c : changes)
     {
@@ -410,7 +529,7 @@ static void testRealtimeAndStability()
     std::mt19937 rng (7);
     std::uniform_real_distribution<float> u (0.0f, 1.0f), s (-1.0f, 1.0f);
     std::vector<float> l (512), r (512);
-    struct Sink : ChunkSink { void pushChunk (float, float, float) noexcept override {} } sink;
+    struct Sink : ChunkSink { void pushChunk (float, float, float, int) noexcept override {} } sink;
     const long before = gAllocations.load();
     for (int b = 0; b < 800; ++b)
     {
@@ -423,6 +542,11 @@ static void testRealtimeAndStability()
             p.hiss = u (rng);
             p.wear = u (rng);
             p.dropouts = u (rng);
+            p.artefacts = u (rng);
+            p.dropoutsOn = u (rng) < 0.8f;
+            p.crinkles = u (rng) < 0.7f;
+            p.azimuth = u (rng) < 0.7f;
+            p.crackle = u (rng) < 0.7f;
             p.outputDb = 24.0f * u (rng) - 18.0f;
             p.mix = u (rng);
             e->setParams (p);
@@ -471,6 +595,7 @@ int main()
     testWearAndHiss();
     testDropoutsAndMemory();
     testMixAndOutput();
+    testArtefactsAndSwitches();
     testNoClicks();
     testRealtimeAndStability();
     benchmark();

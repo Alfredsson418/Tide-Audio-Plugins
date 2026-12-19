@@ -7,6 +7,7 @@ namespace
 {
     using Float = juce::AudioParameterFloat;
     using FloatAttributes = juce::AudioParameterFloatAttributes;
+    using Bool = juce::AudioParameterBool;
 
     juce::ParameterID pid (const char* id) { return { id, kParameterVersion }; }
 
@@ -47,11 +48,16 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
 
     auto age = std::make_unique<juce::AudioProcessorParameterGroup> ("age", "Age", " | ");
     age->addChild (percent (ids::memory, "Memory", 100.0f * d.memory));
+    age->addChild (percent (ids::artefacts, "Artefacts", 100.0f * d.artefacts));
+    age->addChild (std::make_unique<Bool> (pid (ids::crinkles), "Crinkles", d.crinkles));
+    age->addChild (std::make_unique<Bool> (pid (ids::azimuth), "Azimuth Drift", d.azimuth));
+    age->addChild (std::make_unique<Bool> (pid (ids::crackle), "Crackle", d.crackle));
 
     auto motion = std::make_unique<juce::AudioProcessorParameterGroup> ("motion", "Motion", " | ");
     motion->addChild (percent (ids::wow, "Wow", 100.0f * d.wow));
     motion->addChild (percent (ids::flutter, "Flutter", 100.0f * d.flutter));
     motion->addChild (percent (ids::dropouts, "Dropouts", 100.0f * d.dropouts));
+    motion->addChild (std::make_unique<Bool> (pid (ids::dropoutsOn), "Dropouts On", d.dropoutsOn));
 
     auto tone = std::make_unique<juce::AudioProcessorParameterGroup> ("tone", "Tone", " | ");
     tone->addChild (percent (ids::saturation, "Saturation", 100.0f * d.saturation));
@@ -72,7 +78,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
 
 ParameterReader::ParameterReader (juce::AudioProcessorValueTreeState& s)
     : memory (get (s, ids::memory)), wow (get (s, ids::wow)), flutter (get (s, ids::flutter)), saturation (get (s, ids::saturation)),
-      hiss (get (s, ids::hiss)), wear (get (s, ids::wear)), dropouts (get (s, ids::dropouts)), output (get (s, ids::output)), mix (get (s, ids::mix))
+      hiss (get (s, ids::hiss)), wear (get (s, ids::wear)), dropouts (get (s, ids::dropouts)), output (get (s, ids::output)), mix (get (s, ids::mix)),
+      artefacts (get (s, ids::artefacts)), dropoutsOn (get (s, ids::dropoutsOn)), crinkles (get (s, ids::crinkles)),
+      azimuth (get (s, ids::azimuth)), crackle (get (s, ids::crackle))
 {
 }
 
@@ -97,6 +105,11 @@ dsp::EngineParams ParameterReader::read() const noexcept
     p.dropouts = share (dropouts);
     p.outputDb = juce::jlimit (kMinOutputDb, kMaxOutputDb, f (output));
     p.mix = share (mix);
+    p.artefacts = share (artefacts);
+    p.dropoutsOn = f (dropoutsOn) >= 0.5f;
+    p.crinkles = f (crinkles) >= 0.5f;
+    p.azimuth = f (azimuth) >= 0.5f;
+    p.crackle = f (crackle) >= 0.5f;
     return p;
 }
 

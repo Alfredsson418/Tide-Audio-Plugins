@@ -1,5 +1,5 @@
 // What Haze does, over the whole window. On the left, the tape's speed: a trace of its pitch in
-// cents scrolling past the head, dimmed where a dropout thinned the oxide. On the right, the tone:
+// cents scrolling past the head, dimmed where a dropout thinned the oxide and specked with crackle. On the right, the tone:
 // the high end Wear leaves, over the hiss floor. Drag the knee of the curve to set Wear;
 // Option-click it to reset. Both show the controls as Memory has aged them. Behind the trace, two
 // cassette reels turn at the tape's speed, and above it the preset is written on the tape's label.
@@ -37,6 +37,8 @@ public:
         how deep a dropout it is in (0 none, 1 silent). */
     float wobble() const noexcept { return wobbleNow; }
     float dropout() const noexcept { return dropoutNow; }
+    /** A flash for crackle and clicks just now (0..1). */
+    float pops() const noexcept { return popFlash; }
 
     /** The part of the view not covered by glass, in local coordinates. Live drawing stays inside it. */
     void setClearArea (juce::Rectangle<float> area);
@@ -74,6 +76,7 @@ private:
     void paintReelBodies (juce::Graphics&);
     void paintReels (juce::Graphics&);
     void paintTrace (juce::Graphics&);
+    void paintDust (juce::Graphics&);
     void paintTone (juce::Graphics&);
     void paintReadouts (juce::Graphics&);
 
@@ -85,8 +88,11 @@ private:
     dsp::Effective effective {};
     std::vector<Chunk> history; // a ring of kHistory, oldest at `write`
     int write = 0;
+    uint32_t chunksSeen = 0; // every chunk so far, so a speck keeps its place as it scrolls
+    /** The running number of the chunk at place i of the trace (0 oldest). */
+    uint32_t serial (int i) const noexcept { return chunksSeen - (uint32_t) kHistory + (uint32_t) i; }
     float silentFor = 1.0f;
-    float wobbleNow = 0.0f, dropoutNow = 0.0f, centsNow = 0.0f;
+    float wobbleNow = 0.0f, dropoutNow = 0.0f, centsNow = 0.0f, popFlash = 0.0f;
     // The reels: how far each has turned, and how fast the tape runs (1 playing, 0 stopped).
     float reelAngle[2] {}, transport = 0.0f;
     juce::String label;

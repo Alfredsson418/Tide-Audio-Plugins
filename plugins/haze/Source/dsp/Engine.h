@@ -1,6 +1,7 @@
 // Tide Haze — the engine: tape and cassette wear. Saturation (at twice the rate), wow and flutter
-// (a delay line read around a fixed centre), hiss, a high end that dulls with wear, and dropouts.
-// Memory ages all of them together; each stays its own parameter.
+// (a delay line read around a fixed centre), hiss, a high end that dulls with wear, dropouts, and
+// artefacts: crinkles, azimuth drift and crackle. Memory ages all of them together; each stays its
+// own parameter.
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
 // Header-only, allocation-free after prepare() and independent of JUCE, so it can be tested and
@@ -30,6 +31,11 @@ struct EngineParams
     float hiss = 0.15f;      // 0..1
     float wear = 0.25f;      // 0..1: the high end dulls
     float dropouts = 0.0f;   // 0..1: how often the level dips, and how far
+    float artefacts = 0.0f;  // 0..1: how often and how hard the switched-on artefacts happen
+    bool dropoutsOn = true;  // off: no dropouts at all, whatever the knob and Memory say
+    bool crinkles = true;    // creased tape: short skips in pitch and stutters in level
+    bool azimuth = true;     // a crooked head: the top smears between left and right
+    bool crackle = false;    // dirt and splices: crackle and clicks
     float outputDb = 0.0f;
     float mix = 1.0f;
 };
@@ -37,7 +43,7 @@ struct EngineParams
 /** How far each control is pushed by Memory: 0 leaves it alone, 1 lets Memory take it all the way. */
 struct MemoryWeights
 {
-    static constexpr float wow = 0.7f, flutter = 0.6f, saturation = 0.5f, hiss = 0.6f, wear = 0.8f, dropouts = 0.5f;
+    static constexpr float wow = 0.7f, flutter = 0.6f, saturation = 0.5f, hiss = 0.6f, wear = 0.8f, dropouts = 0.5f, artefacts = 0.5f;
 };
 
 /** A control as Memory ages it: at Memory 0 the control itself, at 1 most of the way to the top. */
@@ -50,13 +56,14 @@ inline float aged (float own, float memory, float weight) noexcept
 /** The settings Memory and the controls add up to: what the engine runs on, and what the display draws. */
 struct Effective
 {
-    float wow, flutter, saturation, hiss, wear, dropouts;
+    float wow, flutter, saturation, hiss, wear, dropouts, artefacts;
 
     static Effective of (const EngineParams& p) noexcept
     {
         using W = MemoryWeights;
         return { aged (p.wow, p.memory, W::wow), aged (p.flutter, p.memory, W::flutter), aged (p.saturation, p.memory, W::saturation),
-                 aged (p.hiss, p.memory, W::hiss), aged (p.wear, p.memory, W::wear), aged (p.dropouts, p.memory, W::dropouts) };
+                 aged (p.hiss, p.memory, W::hiss), aged (p.wear, p.memory, W::wear), aged (p.dropouts, p.memory, W::dropouts),
+                 aged (p.artefacts, p.memory, W::artefacts) };
     }
 };
 
@@ -67,6 +74,11 @@ inline constexpr float kMaxDriveDb = 12.0f; // quiet signals keep their level; a
 inline constexpr float kHissFloorDb = -84.0f, kHissRangeDb = 48.0f; // 0 % is silent, 1 % is -84 dB
 inline constexpr float kWearFromHz = 20000.0f, kWearToHz = 2500.0f;
 inline constexpr float kMaxDropoutsPerSecond = 2.5f; // the chance while the tape is not already in one
+// Artefacts at 100 %: crinkles a second (each 10 to 40 ms, skipping the read point by up to
+// kMaxCrinkleMs), azimuth's skew between the channels, and crackle's pops and clicks a second.
+inline constexpr float kMaxCrinklesPerSecond = 1.2f, kMaxCrinkleMs = 0.4f;
+inline constexpr float kMaxAzimuthMs = 0.03f, kAzimuthHz = 0.12f;
+inline constexpr float kMaxCracklePerSecond = 30.0f, kMaxClicksPerSecond = 0.8f;
 
 inline float wearCutoffHz (float wear) noexcept { return kWearFromHz * std::pow (kWearToHz / kWearFromHz, std::clamp (wear, 0.0f, 1.0f)); }
 inline float hissDb (float hiss) noexcept { return kHissFloorDb + kHissRangeDb * std::clamp (hiss, 0.0f, 1.0f); }
@@ -76,8 +88,8 @@ struct ChunkSink
 {
     virtual ~ChunkSink() = default;
     /** pitchCents: the speed's deviation, averaged over the chunk. dropoutDb: the deepest dip
-        in it (0 or below). peak: the loudest output sample. */
-    virtual void pushChunk (float pitchCents, float dropoutDb, float peak) noexcept = 0;
+        in it (0 or below). peak: the loudest output sample. pops: crackle and clicks in it. */
+    virtual void pushChunk (float pitchCents, float dropoutDb, float peak, int pops) noexcept = 0;
 };
 
 /** Small, fast and the same on every machine, so a render sounds the same each time. */
@@ -114,8 +126,10 @@ public:
         for (auto& c : channels)
         {
             c.stage.prepare (h);
-            // Deepest swing: wow's sine and drift together, and flutter's two sines.
-            c.tape.prepare (centre + (int) std::ceil (2.0 * wowSamples (1.0f) + 2.0 * flutterSamples (1.0f)) + 8);
+            // Deepest swing: wow's sine and drift together, flutter's two sines, a crinkle's skip and
+            // azimuth's skew.
+            c.tape.prepare (centre + (int) std::ceil (2.0 * wowSamples (1.0f) + 2.0 * flutterSamples (1.0f)
+                                                      + (kMaxCrinkleMs + kMaxAzimuthMs) * 0.001 * sr) + 8);
         }
         latency = centre + channels[0].stage.getCentre();
         for (auto& d : dry)
@@ -148,6 +162,14 @@ public:
         wearAmount = e.wear;
         output = dbToGain (params.outputDb);
         mix = params.mix;
+        azimuthDepth = params.azimuth ? e.artefacts : 0.0f;
+        azimuthDrift = azimuthTarget = 0.0f;
+        azimuthCountdown = 0;
+        crinkleLength = crinklePos = 0;
+        crinkleSkip = crinkleDepth = crinkleRate = 0.0f;
+        popLevel = 0.0f;
+        popDecay = 0.0f;
+        chunkPops = 0;
         wowPhase = flutterPhase = flutter2Phase = 0.0;
         drift = driftTarget = 0.0f;
         driftCountdown = 0;
@@ -176,7 +198,15 @@ public:
         const float wowStep = (float) (kWowHz / sr), flutterStep = (float) (kFlutterHz / sr), flutter2Step = (float) (kFlutter2Hz / sr);
         const int driftPeriod = std::max (1, (int) (sr / (2.0 * kDriftHz)));
         const float driftCoeff = (float) std::exp (-2.0 * kPi * kDriftHz / sr);
-        const float dropChance = (float) (kMaxDropoutsPerSecond * e.dropouts / sr);
+        // Switched off, a kind of event can no longer start; one under way runs out.
+        const float dropChance = params.dropoutsOn ? (float) (kMaxDropoutsPerSecond * e.dropouts / sr) : 0.0f;
+        const float crinkleChance = params.crinkles ? (float) (kMaxCrinklesPerSecond * e.artefacts / sr) : 0.0f;
+        const float crackleChance = params.crackle ? (float) (kMaxCracklePerSecond * e.artefacts / sr) : 0.0f;
+        const float clickChance = params.crackle ? (float) (kMaxClicksPerSecond * e.artefacts / sr) : 0.0f;
+        const float azimuthTargetDepth = params.azimuth && numChannels > 1 ? e.artefacts : 0.0f;
+        const int azimuthPeriod = std::max (1, (int) (sr / (2.0 * kAzimuthHz)));
+        const float azimuthCoeff = (float) std::exp (-2.0 * kPi * kAzimuthHz / sr);
+        const float azimuthMax = (float) (kMaxAzimuthMs * 0.001 * sr);
 
         for (int i = 0; i < numSamples; ++i)
         {
@@ -188,6 +218,7 @@ public:
             follow (wearAmount, e.wear);
             follow (output, outTarget);
             follow (mix, params.mix);
+            follow (azimuthDepth, azimuthTargetDepth);
 
             // The tape's speed: wow (a slow sine and a slower random drift) and flutter.
             wowPhase += wowStep;
@@ -204,9 +235,62 @@ public:
             drift = driftTarget + (drift - driftTarget) * driftCoeff;
             const float wowShape = 0.75f * (float) std::sin (2.0 * kPi * wowPhase) + 0.25f * drift;
             const float flutterShape = 0.7f * (float) std::sin (2.0 * kPi * flutterPhase) + 0.3f * (float) std::sin (2.0 * kPi * flutter2Phase + 1.3);
-            const float delay = (float) centre + wowSamples (wowDepth) * wowShape + flutterSamples (flutterDepth) * flutterShape;
+            float delay = (float) centre + wowSamples (wowDepth) * wowShape + flutterSamples (flutterDepth) * flutterShape;
+
+            // Crinkles: a crease passes the head. The read point bumps out and back (a chirp in
+            // pitch) and the level stutters, over a smooth window so neither clicks.
+            if (crinklePos >= crinkleLength && crinkleChance > 0.0f && random.next() < crinkleChance)
+            {
+                crinkleLength = std::max (1, (int) ((0.010 + 0.030 * random.next()) * sr));
+                crinklePos = 0;
+                crinkleSkip = (random.next() < 0.5f ? -1.0f : 1.0f) * (0.3f + 0.7f * random.next()) * kMaxCrinkleMs * 0.001f * (float) sr
+                              * std::sqrt (e.artefacts);
+                crinkleDepth = 0.3f + 0.5f * e.artefacts * random.next();
+                crinkleRate = (float) ((60.0 + 140.0 * random.next()) / sr);
+            }
+            float stutter = 1.0f;
+            if (crinklePos < crinkleLength)
+            {
+                const float t = (float) crinklePos / (float) crinkleLength;
+                const float window = 0.5f - 0.5f * (float) std::cos (2.0 * kPi * t);
+                delay += crinkleSkip * window;
+                stutter = 1.0f - crinkleDepth * window * (0.5f + 0.5f * (float) std::sin (2.0 * kPi * crinkleRate * crinklePos));
+                ++crinklePos;
+            }
+
+            // Azimuth: the head sits slightly crooked and wanders, so one channel reads a little
+            // ahead of the other and the top smears between them.
+            if (--azimuthCountdown <= 0)
+            {
+                azimuthTarget = random.bipolar();
+                azimuthCountdown = azimuthPeriod;
+            }
+            azimuthDrift = azimuthTarget + (azimuthDrift - azimuthTarget) * azimuthCoeff;
+            const float skew = azimuthMax * azimuthDepth * (0.35f + 0.65f * azimuthDrift);
+
+            // Crackle: dirt and splices, as short decaying bursts the same in both channels, under
+            // the same wear as the music. Clicks are rarer and louder.
+            if (crackleChance > 0.0f)
+            {
+                const float roll = random.next();
+                if (roll < clickChance || roll < crackleChance)
+                {
+                    const bool click = roll < clickChance;
+                    popLevel = dbToGain ((click ? -34.0f : -54.0f) + (click ? 16.0f : 24.0f) * e.artefacts * random.next());
+                    popDecay = (float) std::exp (-1.0 / ((click ? 0.0003 : 0.0001) * (0.5 + random.next()) * sr));
+                    ++chunkPops;
+                }
+            }
+            float pop = 0.0f;
+            if (popLevel > 1.0e-6f)
+            {
+                pop = popLevel * random.bipolar();
+                popLevel *= popDecay;
+            }
 
             // Dropouts: the oxide thins for a moment, so the level dips and the top goes dull.
+            if (! params.dropoutsOn)
+                dropRemaining = 0; // switched off mid-dip: it releases as usual
             if (dropRemaining <= 0 && dropChance > 0.0f && random.next() < dropChance)
             {
                 dropRemaining = (int) ((0.03 + 0.17 * random.next()) * sr);
@@ -219,14 +303,15 @@ public:
 
             if (--filterCountdown <= 0)
             {
-                const float hz = wearCutoffHz (wearAmount) * std::pow (dropEnv, 1.5f);
+                // The crooked head loses top too, as it swings furthest.
+                const float hz = wearCutoffHz (wearAmount) * std::pow (dropEnv, 1.5f) * (1.0f - 0.35f * azimuthDepth * std::abs (azimuthDrift));
                 const float g = prewarp (hz, sr);
                 for (auto& c : channels)
                     c.wear.configure (2, g, 0.6f);
                 filterCountdown = kFilterUpdate;
             }
 
-            const float wearBlend = std::min (1.0f, 8.0f * (wearAmount + 1.0f - dropEnv));
+            const float wearBlend = std::min (1.0f, 8.0f * (wearAmount + 1.0f - dropEnv + azimuthDepth));
             const float drive = dbToGain (kMaxDriveDb * satAmount);
             const float blend = std::min (1.0f, 5.0f * satAmount);
             const float bias = 0.15f * satAmount;
@@ -248,7 +333,7 @@ public:
                 };
                 const float recorded = c.stage.down2 (saturate (a), saturate (b));
 
-                float played = c.tape.read (delay);
+                float played = c.tape.read (delay + (ch == 0 ? skew : -skew)) * stutter + pop;
                 c.tape.write (recorded);
 
                 // Hiss, bright as tape's, under the same wear as the music.
@@ -275,7 +360,8 @@ public:
                 chunkPeak = std::max (chunkPeak, peak);
                 if (++chunkFill >= chunkLength)
                 {
-                    sink->pushChunk ((float) (chunkCents / chunkFill), chunkDropDb, chunkPeak);
+                    sink->pushChunk ((float) (chunkCents / chunkFill), chunkDropDb, chunkPeak, chunkPops);
+                    chunkPops = 0;
                     chunkFill = 0;
                     chunkCents = 0.0;
                     chunkDropDb = 0.0f;
@@ -316,6 +402,12 @@ private:
     int dropRemaining = 0;
     float lastDelay = 0.0f;
     int filterCountdown = 0;
+    float azimuthDepth = 0.0f, azimuthDrift = 0.0f, azimuthTarget = 0.0f;
+    int azimuthCountdown = 0;
+    int crinkleLength = 0, crinklePos = 0;
+    float crinkleSkip = 0.0f, crinkleDepth = 0.0f, crinkleRate = 0.0f;
+    float popLevel = 0.0f, popDecay = 0.0f;
+    int chunkPops = 0;
 
     int chunkLength = 480, chunkFill = 0;
     double chunkCents = 0.0;

@@ -59,12 +59,12 @@ void TideHazeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
     ui.blocksProcessed.fetch_add (1, std::memory_order_release);
 }
 
-void TideHazeProcessor::pushChunk (float pitchCents, float dropoutDb, float peak) noexcept
+void TideHazeProcessor::pushChunk (float pitchCents, float dropoutDb, float peak, int pops) noexcept
 {
     if (ui.chunkFifo.getFreeSpace() < 1)
         return; // the editor is closed or behind: it only needs recent chunks
     const auto scope = ui.chunkFifo.write (1);
-    ui.chunks[(size_t) scope.startIndex1] = { pitchCents, dropoutDb, peak };
+    ui.chunks[(size_t) scope.startIndex1] = { pitchCents, dropoutDb, peak, pops };
 }
 
 int TideHazeProcessor::UiFeed::pullChunks (Chunk* into, int max) noexcept

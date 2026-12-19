@@ -46,14 +46,20 @@ public:
           wear (param (state, ids::wear), "Wear"),
           hiss (param (state, ids::hiss), "Hiss"),
           output (param (state, ids::output), "Output"),
-          mix (param (state, ids::mix), "Mix")
+          mix (param (state, ids::mix), "Mix"),
+          artefacts (param (state, ids::artefacts), "Artefacts"),
+          dropoutsOn (param (state, ids::dropoutsOn), "Dropouts"),
+          crinkles (param (state, ids::crinkles), "Crinkles"),
+          azimuth (param (state, ids::azimuth), "Azimuth"),
+          crackle (param (state, ids::crackle), "Crackle")
     {
         // Z-order: the display at the back, glass over it, controls on the glass.
         addAndMakeVisible (view);
         for (auto* glass : { &headerGlass, &ageGlass, &motionGlass, &toneGlass, &outputGlass })
             addAndMakeVisible (glass);
 
-        const std::initializer_list<juce::Component*> controls { &presets, &memory, &wow, &flutter, &dropouts, &saturation, &wear, &hiss, &output, &mix };
+        const std::initializer_list<juce::Component*> controls { &presets, &memory, &artefacts, &crinkles, &azimuth, &crackle, &wow, &flutter, &dropouts, &dropoutsOn,
+                                                                  &saturation, &wear, &hiss, &output, &mix };
         for (auto* c : controls)
         {
             addAndMakeVisible (c);
@@ -72,6 +78,12 @@ public:
         saturation.getSlider().setTooltip ("Warms and rounds off the loud parts, adding harmonics, even ones too. Quiet parts keep their level.");
         wear.getSlider().setTooltip ("Dulls the high end, down to about 2.5 kHz, as a worn copy does. Drag the knee of the Tone curve to set it too.");
         hiss.getSlider().setTooltip ("Tape hiss under the music, bright and under the same wear: the grey floor in the Tone plot.");
+        artefacts.getSlider().setTooltip ("How often and how hard the switched-on artefacts happen. Memory turns it up too.");
+        crinkles.setTooltip ("Creased tape passing the head: short chirps in pitch and stutters in level. The spikes in the trace.");
+        azimuth.setTooltip ("A crooked head that wanders: the top end smears between left and right, and goes a little soft.");
+        crackle.setTooltip ("Dirt and splices: crackle and the odd click. The specks on the trace.");
+        dropoutsOn.setTooltip ("Turns dropouts on and off, whatever the Dropouts knob and Memory say. Can be automated; "
+                               "a dip under way fades out.");
         output.getSlider().setTooltip ("The level coming out, after the tape.");
         mix.getSlider().setTooltip ("Blends the tape with the dry signal, which is delayed to line up.");
 
@@ -111,10 +123,11 @@ public:
         }
         updateLights();
         const auto e = dsp::Effective::of (params);
-        updateLamp (e.dropouts > 0.0f);
+        updateLamp (params.dropoutsOn && e.dropouts > 0.0f);
         // Memory turns the controls up without moving them: show how far, as a faint arc on each.
         const std::pair<tide::Knob*, float> aged[] = { { &wow, e.wow }, { &flutter, e.flutter }, { &dropouts, e.dropouts },
-                                                       { &saturation, e.saturation }, { &wear, e.wear }, { &hiss, e.hiss } };
+                                                       { &saturation, e.saturation }, { &wear, e.wear }, { &hiss, e.hiss },
+                                                       { &artefacts, e.artefacts } };
         for (const auto& [knob, value] : aged)
             knob->setReach (params.memory > 0.0f ? std::optional<float> (100.0f * value) : std::nullopt);
         syncPresetMenu();
@@ -125,7 +138,7 @@ public:
         const auto headerArea = headerGlass.getGlassBoundsInParent().toFloat();
         paint::wordmark (g, headerArea.withTrimmedLeft (22.0f).withWidth (200.0f).reduced (0.0f, 9.0f), "Haze");
 
-        // The dropout lamp, on the Motion panel's caption row: lit while the tape is in one.
+        // The dropout lamp, beside the switch on the Motion panel's caption row: lit while the tape is in one.
         const auto lamp = lampBounds().toFloat();
         const auto dot = juce::Rectangle<float> (9.0f, 9.0f).withCentre ({ lamp.getX() + 6.0f, lamp.getCentreY() });
         const float lit = lampEnabled ? juce::jlimit (0.0f, 1.0f, 2.5f * lampLevel) : 0.0f;
@@ -141,9 +154,6 @@ public:
         }
         g.setColour (lampEnabled ? colours::accent.withAlpha (0.6f) : colours::textFaint);
         g.drawEllipse (dot, 1.0f);
-        g.setFont (Fonts::caption());
-        g.setColour (lampEnabled ? (lit > 0.3f ? colours::text : colours::textDim) : colours::textFaint);
-        g.drawText (lampEnabled ? "DROPOUT" : "NO DROPOUTS", lamp.withTrimmedLeft (16.0f), juce::Justification::centredLeft, false);
     }
 
     void resized() override
@@ -159,12 +169,23 @@ public:
 
         view.setClearArea ({ 0.0f, 56.0f, 1000.0f, 362.0f });
 
-        ageGlass.setGlassBounds ({ 10, 424, 150, 206 });
-        motionGlass.setGlassBounds ({ 168, 424, 300, 206 });
-        toneGlass.setGlassBounds ({ 476, 424, 300, 206 });
-        outputGlass.setGlassBounds ({ 784, 424, 206, 206 });
+        ageGlass.setGlassBounds ({ 10, 424, 280, 206 });
+        motionGlass.setGlassBounds ({ 298, 424, 260, 206 });
+        toneGlass.setGlassBounds ({ 566, 424, 260, 206 });
+        outputGlass.setGlassBounds ({ 834, 424, 156, 206 });
 
-        memory.setBounds (ageGlass.getContentBounds().reduced (8, 4));
+        {
+            // Memory and Artefacts, then the artefacts' switches in a column.
+            auto a = ageGlass.getContentBounds();
+            auto switches = a.removeFromRight (96);
+            const int w = a.getWidth() / 2;
+            memory.setBounds (a.removeFromLeft (w).reduced (6, 4));
+            artefacts.setBounds (a.reduced (6, 4));
+            auto column = switches.withSizeKeepingCentre (switches.getWidth(), 3 * 30);
+            for (auto* b : { &crinkles, &azimuth, &crackle })
+                b->setBounds (column.removeFromTop (30).withSizeKeepingCentre (switches.getWidth(), 22));
+        }
+        dropoutsOn.setBounds (motionGlass.getCaptionBounds().removeFromRight (96).withSizeKeepingCentre (96, 22));
         auto row = [] (juce::Rectangle<int> area, std::initializer_list<juce::Component*> knobs)
         {
             const int w = area.getWidth() / (int) knobs.size();
@@ -179,7 +200,7 @@ public:
 private:
     juce::Rectangle<int> lampBounds() const
     {
-        return motionGlass.getCaptionBounds().removeFromRight (120).withSizeKeepingCentre (120, 16);
+        return motionGlass.getCaptionBounds().withTrimmedRight (96).removeFromRight (18).withSizeKeepingCentre (18, 16);
     }
 
     void updateLamp (bool enabled)
@@ -214,7 +235,7 @@ private:
         const float outDb = 20.0f * std::log10 (outPeak + 1.0e-6f);
         const float level = juce::jlimit (0.0f, 1.0f, (outDb + 40.0f) / 40.0f) * (1.0f - 0.85f * view.dropout());
         outLight.follow (level, dt);
-        ageLight.follow (level * (0.25f + 0.75f * params.memory), dt, 0.05f, 0.4f);
+        ageLight.follow (juce::jmin (1.0f, level * (0.25f + 0.75f * params.memory) + 0.6f * view.pops()), dt, 0.01f, 0.3f);
         motionLight.follow (level * (0.3f + 0.7f * view.wobble()), dt, 0.01f, 0.08f);
         toneLight.follow (level * (0.3f + 0.7f * e.saturation), dt);
     }
@@ -258,7 +279,8 @@ private:
     tide::GlassPanel headerGlass, ageGlass, motionGlass, toneGlass, outputGlass;
 
     juce::ComboBox presets;
-    tide::Knob memory, wow, flutter, dropouts, saturation, wear, hiss, output, mix;
+    tide::Knob memory, wow, flutter, dropouts, saturation, wear, hiss, output, mix, artefacts;
+    tide::PowerButton dropoutsOn, crinkles, azimuth, crackle;
 
     Light outLight, ageLight, motionLight, toneLight;
     bool lampEnabled = false;

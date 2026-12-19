@@ -40,13 +40,17 @@ HazeView::HazeView (juce::AudioProcessorValueTreeState& s)
 void HazeView::pushChunks (const Chunk* chunks, int count)
 {
     float deepest = 0.0f, cents = 0.0f;
+    int pops = 0;
     for (int i = 0; i < count; ++i)
     {
         history[(size_t) write] = chunks[i];
         write = (write + 1) % kHistory;
+        ++chunksSeen;
         deepest = juce::jmin (deepest, chunks[i].dropoutDb);
         cents = chunks[i].cents;
+        pops += chunks[i].pops;
     }
+    popFlash = juce::jmax (popFlash, juce::jmin (1.0f, (float) pops / 3.0f));
     centsNow = cents;
     if (count > 0)
     {
@@ -65,6 +69,7 @@ void HazeView::setFrame (const dsp::EngineParams& p, float dt, bool audio)
     if (! running)
         wobbleNow = follow (wobbleNow, 0.0f, dt, 0.2f);
     dropoutNow = follow (dropoutNow, 0.0f, dt, 0.12f);
+    popFlash = follow (popFlash, 0.0f, dt, 0.06f);
 
     // The reels run with the tape: they spin up and run down like a motor, drag and shiver with
     // the speed (exaggerated, or 1 % would not show), and hitch at a dropout.
@@ -214,6 +219,7 @@ void HazeView::paint (juce::Graphics& g)
     g.reduceClipRegion (clear.getSmallestIntegerContainer());
     paintReels (g);
     paintTrace (g);
+    paintDust (g);
     paintLabel (g);
     paintTone (g);
     paintReadouts (g);
@@ -483,6 +489,30 @@ void HazeView::paintTrace (juce::Graphics& g)
     g.setOpacity (1.0f);
 }
 
+void HazeView::paintDust (juce::Graphics& g)
+{
+    // Crackle as dust on the tape: a speck for each pop, scattered across the strip where it
+    // passed the head, and scrolling with the trace. Placed by a hash of its place on the tape,
+    // so a speck stays put as it scrolls.
+    const float step = speedPlot.getWidth() / (float) (kHistory - 1);
+    for (int i = 0; i < kHistory; ++i)
+    {
+        const int at = (write + i) % kHistory;
+        const int n = juce::jmin (history[(size_t) at].pops, 4);
+        for (int k = 0; k < n; ++k)
+        {
+            auto hash = (uint32_t) ((serial (i) * 2654435761u) ^ (uint32_t) (k * 40503));
+            hash ^= hash >> 15;
+            hash *= 2246822519u;
+            hash ^= hash >> 13;
+            const float y = speedPlot.getY() + 6.0f + (speedPlot.getHeight() - 12.0f) * (float) (hash & 0xffff) / 65535.0f;
+            const float size = 1.5f + 1.5f * (float) ((hash >> 16) & 0xff) / 255.0f;
+            g.setColour (juce::Colours::white.withAlpha (0.25f + 0.35f * (float) ((hash >> 24) & 0xff) / 255.0f));
+            g.fillEllipse (juce::Rectangle<float> (size, size).withCentre ({ speedPlot.getX() + step * (float) i, y }));
+        }
+    }
+}
+
 void HazeView::paintTone (juce::Graphics& g)
 {
     constexpr int points = 120;
@@ -540,9 +570,11 @@ void HazeView::paintTone (juce::Graphics& g)
 void HazeView::paintReadouts (juce::Graphics& g)
 {
     // The deepest swing on the trace, and the tone in words.
+    // The wow and flutter's swing: a crinkle's chirp runs off the scale and is not the tape's speed.
     float swing = 0.0f;
     for (const auto& c : history)
-        swing = juce::jmax (swing, std::abs (c.cents));
+        if (std::abs (c.cents) <= kCentsRange)
+            swing = juce::jmax (swing, std::abs (c.cents));
     g.setFont (Fonts::get (13.0f, Fonts::Weight::semibold));
     g.setColour (colours::text);
     const auto speed = juce::String (juce::CharPointer_UTF8 ("\xc2\xb1")) + juce::String (centsToPercent (swing), 2) + " %  ("

@@ -56,6 +56,7 @@ public:
         struct Chunk
         {
             float cents = 0.0f, dropoutDb = 0.0f, peak = 0.0f;
+            int pops = 0;
         };
         static constexpr int kChunks = 256; // 2.5 s: plenty for an editor that falls behind
         juce::AbstractFifo chunkFifo { kChunks };
@@ -68,7 +69,7 @@ public:
     } ui;
 
 private:
-    void pushChunk (float pitchCents, float dropoutDb, float peak) noexcept override;
+    void pushChunk (float pitchCents, float dropoutDb, float peak, int pops) noexcept override;
     static void storeMax (std::atomic<float>& target, float value) noexcept;
 
     ParameterReader params;

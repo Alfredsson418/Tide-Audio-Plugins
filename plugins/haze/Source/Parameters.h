@@ -20,6 +20,11 @@ namespace ids
     inline constexpr auto dropouts = "dropouts";
     inline constexpr auto output = "output";
     inline constexpr auto mix = "mix";
+    inline constexpr auto artefacts = "artefacts";
+    inline constexpr auto dropoutsOn = "dropoutsOn";
+    inline constexpr auto crinkles = "crinkles";
+    inline constexpr auto azimuth = "azimuth";
+    inline constexpr auto crackle = "crackle";
 } // namespace ids
 
 inline constexpr int kParameterVersion = 1;
@@ -40,6 +45,7 @@ private:
     static std::atomic<float>* get (juce::AudioProcessorValueTreeState&, const char* id);
 
     std::atomic<float> *memory, *wow, *flutter, *saturation, *hiss, *wear, *dropouts, *output, *mix;
+    std::atomic<float> *artefacts, *dropoutsOn, *crinkles, *azimuth, *crackle;
 };
 
 /** Text formatting shared by parameters and the UI. */
