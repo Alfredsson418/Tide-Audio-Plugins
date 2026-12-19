@@ -74,6 +74,16 @@ A suite of Audio Unit plug-ins (AUv2 + AUv3) for macOS. They share one look: con
   </tr>
 </table>
 
+## Colours
+
+Each plug-in has its own accent colour for its own job. Three colours mean the same thing in every plug-in:
+
+| Colour | Means |
+|---|---|
+| Amber | Gain reduction: how much is turned down, cut or ducked |
+| Violet | The side chain, or key |
+| Red | Something needs attention: no side chain, or out of phase |
+
 ## Compatibility
 
 Every plug-in ships as AUv2 and AUv3, for Apple Silicon Macs on macOS 12 or later. *Built for* is the lowest macOS the binaries ask for. *Validated in CI* means the [Compatibility](https://github.com/Alfredsson418/Tide-Audio-Plugins/actions/workflows/compat.yml?query=branch%3Amain) workflow builds the suite on that macOS with the oldest and newest Xcode and runs Apple's auval on the AUv2; its badge above shows the latest result. *Tried in a host* means every plug-in has been used in a host on that macOS, AUv3 included.
@@ -105,7 +115,7 @@ Outputs are in `build/plugins/<plugin>/Tide<Plugin>_artefacts/Release/`.
 
 - `plugins/<plugin>/`: one plug-in. `Source/dsp/` is its audio engine, plain C++ with no JUCE, tested by `tests/DspTests.cpp`; `Source/` is the JUCE layer and `Source/ui/` the editor.
 - `shared/tide_dsp/`: engine code shared by more than one plug-in (the Linkwitz-Riley crossover, the EQ design, the gain computer and its smoothing), plain C++ with its own tests.
-- `shared/tide_style/`: the suite's look as a JUCE module. Each plug-in sets its own accent with `TIDE_ACCENT_COLOUR`; amber means gain reduction and violet the sidechain everywhere.
+- `shared/tide_style/`: the suite's look as a JUCE module. Each plug-in sets its own accent with `TIDE_ACCENT_COLOUR`; the shared colours are listed under [Colours](#colours).
 - `scripts/`: build and check scripts that take plug-in names.
 
 Planned plug-ins are in [ROADMAP.md](ROADMAP.md). To add one, see [AGENTS.md](AGENTS.md#adding-a-plug-in).
