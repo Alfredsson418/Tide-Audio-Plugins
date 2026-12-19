@@ -47,6 +47,7 @@ public:
     struct UiFeed
     {
         std::array<std::atomic<float>, dsp::kNumBands> keyDb {};  // loudest key level per band since the editor took it
+        std::array<std::atomic<float>, dsp::kNumBands> trackDb {}; // the same for the track, before the cut
         std::array<std::atomic<float>, dsp::kNumBands> cutDb {};  // each band's cut now (<= 0)
         std::array<std::atomic<float>, dsp::kNumBands> bellDb {}; // each bell's gain now: the display draws the cascade
         std::atomic<float> keyPeakDb { -120.0f }; // the key's peak since the editor took it

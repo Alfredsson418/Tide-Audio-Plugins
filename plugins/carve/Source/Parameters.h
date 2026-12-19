@@ -18,7 +18,12 @@ namespace ids
     inline constexpr auto low = "low";
     inline constexpr auto high = "high";
     inline constexpr auto output = "output";
+    inline constexpr auto mode = "mode";
+    inline constexpr auto margin = "margin";
 } // namespace ids
+
+/** The mode's choices, in dsp::Mode order. Stored by index: append only. */
+inline const juce::StringArray modeNames { "Key", "Unmask" };
 
 inline constexpr int kParameterVersion = 1;
 inline constexpr float kMinFreq = 20.0f, kMaxFreq = 20000.0f;
@@ -38,7 +43,7 @@ public:
 private:
     static std::atomic<float>* get (juce::AudioProcessorValueTreeState&, const char* id);
 
-    std::atomic<float> *threshold, *depth, *attack, *release, *low, *high, *output;
+    std::atomic<float> *threshold, *depth, *attack, *release, *low, *high, *output, *mode, *margin;
 };
 
 /** Text formatting shared by parameters and the UI. */

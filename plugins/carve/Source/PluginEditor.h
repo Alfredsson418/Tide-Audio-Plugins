@@ -36,7 +36,7 @@ private:
     // Display frames and audio blocks don't line up: a frame can arrive before the next block.
     std::uint32_t lastBlockCount = 0;
     float secondsWithoutAudio = 0.0f;
-    std::array<float, dsp::kNumBands> heldKey {};
+    std::array<float, dsp::kNumBands> heldKey {}, heldTrack {};
     float heldKeyPeak = -120.0f;
     juce::VBlankAttachment vblank;
 

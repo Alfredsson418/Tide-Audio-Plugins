@@ -5,11 +5,10 @@ namespace tide::carve
 {
 namespace
 {
-    constexpr float kCutBottomDb = -24.0f;  // the cut scale, from 0 dB at the top
-    constexpr float kKeyTopDb = 0.0f;       // the key scale, from the bottom up
-    constexpr float kKeyBottomDb = -72.0f;
+    constexpr float kTopDb = 0.0f; // the level scale, dB RMS per band
+    constexpr float kBottomDb = -72.0f;
     constexpr float kGrab = 7.0f;
-    constexpr int kCurvePoints = 220;
+    constexpr int kCurvePoints = 240;
 
     juce::RangedAudioParameter& param (juce::AudioProcessorValueTreeState& s, const char* id)
     {
@@ -19,6 +18,15 @@ namespace
     }
 
     float plain (const juce::RangedAudioParameter& p) { return p.convertFrom0to1 (p.getValue()); }
+
+    const float kDashes[] = { 4.0f, 3.0f };
+
+    void strokeDashed (juce::Graphics& g, const juce::Path& path, float width)
+    {
+        juce::Path dashed;
+        juce::PathStrokeType (width).createDashedStroke (dashed, path, kDashes, 2);
+        g.fillPath (dashed);
+    }
 } // namespace
 
 CarveView::CarveView (juce::AudioProcessorValueTreeState& s)
@@ -30,37 +38,70 @@ CarveView::CarveView (juce::AudioProcessorValueTreeState& s)
 
     setOpaque (true);
     setTitle ("Carve");
-    setTooltip ("Violet: the key's level in each band. Amber: the cut it makes in this track. Drag the violet line for "
-                "the threshold, the amber line for the depth, and the edges for the range. Option-click resets.");
+    setTooltip ("Violet: the key. Blue: this track, dashed as it comes in and solid as it goes out. Amber: the cut between them. "
+                "Drag the violet line for the threshold, the dotted amber line for the depth (the deepest the track can go) "
+                "and the edges for the range. Option-click resets.");
 }
 
 void CarveView::setFrame (const dsp::EngineParams& p, const std::array<float, dsp::kNumBands>& keyDb,
-                          const std::array<float, dsp::kNumBands>& bellDb, int activeBands, double sr)
+                          const std::array<float, dsp::kNumBands>& trackDb, const std::array<float, dsp::kNumBands>& bellDb,
+                          int activeBands, double sr)
 {
     params = p;
     key = keyDb;
+    track = trackDb;
     bells = bellDb;
     numActive = activeBands;
     sampleRate = sr;
 
-    // The cascade of bells, drawn from their analog prototypes (the matched bells follow them closely).
+    sampleBands (key, keyCurve);
+    sampleBands (track, inCurve);
+
+    // The track going out: coming in, through the cascade of bells, drawn from their analog
+    // prototypes (the matched bells follow them closely).
     std::array<dsp::AnalogSection, dsp::kNumBands> sections {};
     std::array<bool, dsp::kNumBands> cutting {};
     for (int k = 0; k < numActive; ++k)
         if ((cutting[(size_t) k] = bells[(size_t) k] < -0.01f))
             sections[(size_t) k] = dsp::makePrototype (dsp::FilterType::bell, bells[(size_t) k], dsp::Engine::kBellQ, 0).sections[0];
-    curveDb.assign (curveFreqs.size(), 0.0f);
+    outCurve.resize (curveFreqs.size());
     for (size_t i = 0; i < curveFreqs.size(); ++i)
     {
         double m = 1.0;
         for (int k = 0; k < numActive; ++k)
             if (cutting[(size_t) k])
                 m *= sections[(size_t) k].magnitudeSquared (curveFreqs[i] / dsp::Engine::bandHz (k));
-        curveDb[i] = (float) (10.0 * std::log10 (std::max (1e-12, m)));
+        outCurve[i] = inCurve[i] + (float) (10.0 * std::log10 (std::max (1e-12, m)));
     }
 
     // Only the clear area moves; repainting all of it would redraw every glass panel too.
     repaint (clear.getSmallestIntegerContainer());
+}
+
+void CarveView::sampleBands (const std::array<float, dsp::kNumBands>& db, std::vector<float>& out) const
+{
+    // The bands sit a third of an octave apart, so their index is linear in log frequency: a
+    // Catmull-Rom spline over the index runs smoothly through every band's value. Below the first
+    // band the curve holds; past the last one in use it falls away.
+    out.resize (curveFreqs.size());
+    const int n = juce::jmax (1, numActive);
+    auto at = [&] (int k) { return juce::jlimit (kBottomDb, kTopDb, db[(size_t) juce::jlimit (0, n - 1, k)]); };
+    for (size_t i = 0; i < curveFreqs.size(); ++i)
+    {
+        const float u = 3.0f * std::log2 (curveFreqs[i] / (float) dsp::Engine::bandHz (0));
+        if (u > (float) (n - 1) + 0.5f)
+        {
+            out[i] = kBottomDb;
+            continue;
+        }
+        const float uc = juce::jlimit (0.0f, (float) (n - 1), u);
+        const int k = juce::jmin ((int) uc, n - 2 < 0 ? 0 : n - 2);
+        const float t = uc - (float) k;
+        const float p0 = at (k - 1), p1 = at (k), p2 = at (k + 1), p3 = at (k + 2);
+        const float v = 0.5f * ((2.0f * p1) + (-p0 + p2) * t + (2.0f * p0 - 5.0f * p1 + 4.0f * p2 - p3) * t * t
+                                + (-p0 + 3.0f * p1 - 3.0f * p2 + p3) * t * t * t);
+        out[i] = juce::jlimit (kBottomDb, kTopDb, v);
+    }
 }
 
 void CarveView::setClearArea (juce::Rectangle<float> area)
@@ -74,10 +115,16 @@ void CarveView::resized()
 {
     if (clear.isEmpty())
         clear = getLocalBounds().toFloat();
-    plot = clear.withTrimmedLeft (44.0f).withTrimmedRight (40.0f).withTrimmedTop (14.0f).withTrimmedBottom (24.0f);
+    plot = clear.withTrimmedLeft (44.0f).withTrimmedRight (24.0f).withTrimmedTop (14.0f).withTrimmedBottom (24.0f);
+    curveX.resize (kCurvePoints);
     curveFreqs.resize (kCurvePoints);
     for (int i = 0; i < kCurvePoints; ++i)
-        curveFreqs[(size_t) i] = freqForX (plot.getX() + plot.getWidth() * (float) i / (float) (kCurvePoints - 1));
+    {
+        curveX[(size_t) i] = plot.getX() + plot.getWidth() * (float) i / (float) (kCurvePoints - 1);
+        curveFreqs[(size_t) i] = freqForX (curveX[(size_t) i]);
+    }
+    for (auto* c : { &keyCurve, &inCurve, &outCurve })
+        c->assign ((size_t) kCurvePoints, kBottomDb);
 }
 
 float CarveView::xForFreq (float hz) const noexcept
@@ -90,25 +137,59 @@ float CarveView::freqForX (float x) const noexcept
     return kMinFreq * std::pow (kMaxFreq / kMinFreq, (x - plot.getX()) / plot.getWidth());
 }
 
-float CarveView::yForKey (float db) const noexcept
+float CarveView::yForLevel (float db) const noexcept
 {
-    return juce::jmap (juce::jlimit (kKeyBottomDb, kKeyTopDb, db), kKeyBottomDb, kKeyTopDb, plot.getBottom(), plot.getY());
+    return juce::jmap (juce::jlimit (kBottomDb, kTopDb, db), kBottomDb, kTopDb, plot.getBottom(), plot.getY());
 }
 
-float CarveView::keyForY (float y) const noexcept { return juce::jmap (y, plot.getBottom(), plot.getY(), kKeyBottomDb, kKeyTopDb); }
+float CarveView::levelForY (float y) const noexcept { return juce::jmap (y, plot.getBottom(), plot.getY(), kBottomDb, kTopDb); }
 
-float CarveView::yForCut (float db) const noexcept
+float CarveView::curveAt (const std::vector<float>& curve, float x) const noexcept
 {
-    return juce::jmap (juce::jlimit (kCutBottomDb, 0.0f, db), 0.0f, kCutBottomDb, plot.getY(), plot.getBottom());
+    if (curve.size() < 2)
+        return kBottomDb;
+    const float pos = juce::jlimit (0.0f, (float) (curve.size() - 1), (x - plot.getX()) / plot.getWidth() * (float) (curve.size() - 1));
+    const auto i = juce::jmin ((size_t) pos, curve.size() - 2);
+    return juce::jmap (pos - (float) i, curve[i], curve[i + 1]);
 }
 
-float CarveView::cutForY (float y) const noexcept { return juce::jmap (y, plot.getY(), plot.getBottom(), 0.0f, kCutBottomDb); }
+bool CarveView::inRange (float x) const noexcept
+{
+    const float f = freqForX (x);
+    return f >= params.lowHz && f <= params.highHz;
+}
 
 juce::String CarveView::staticKey() const
 {
-    // The background and grid change with the size and the range (the shading outside it).
+    // The background and grid change with the size, and the range's shading with the range and
+    // the bands in use.
     return juce::String (getWidth()) + "x" + juce::String (getHeight()) + "|" + clear.toString()
-         + "|" + juce::String (params.lowHz, 1) + "|" + juce::String (params.highHz, 1);
+         + "|" + juce::String (params.lowHz, 1) + "|" + juce::String (params.highHz, 1) + "|" + juce::String (numActive);
+}
+
+juce::Path CarveView::linePath (const std::vector<float>& curve) const
+{
+    juce::Path p;
+    for (size_t i = 0; i < curve.size(); ++i)
+    {
+        const juce::Point<float> pt { curveX[i], yForLevel (curve[i]) };
+        if (i == 0)
+            p.startNewSubPath (pt);
+        else
+            p.lineTo (pt);
+    }
+    return p;
+}
+
+juce::Path CarveView::areaPath (const std::vector<float>& curve) const
+{
+    auto p = linePath (curve);
+    if (p.isEmpty())
+        return p;
+    p.lineTo (curveX.back(), plot.getBottom());
+    p.lineTo (curveX.front(), plot.getBottom());
+    p.closeSubPath();
+    return p;
 }
 
 //==============================================================================
@@ -118,7 +199,7 @@ void CarveView::paint (juce::Graphics& g)
     juce::Graphics::ScopedSaveState s (g);
     g.reduceClipRegion (clear.getSmallestIntegerContainer());
     paintKey (g);
-    paintCut (g);
+    paintTrack (g);
     paintHandles (g);
 }
 
@@ -159,8 +240,9 @@ void CarveView::paintBackground (juce::Graphics& g)
     g.setGradientFill (juce::ColourGradient (juce::Colour (0xff08090b), 0.0f, 0.0f, juce::Colours::black, 0.0f, b.getBottom(), false));
     g.fillAll();
 
-    // Ambient light on black for the glass to pick up: amber from the top, violet from below,
-    // the two colours Carve works in, and the accent faintly between.
+    // Ambient light on black for the glass to pick up, in Carve's three colours: amber from the
+    // top (the cut), violet from below (the key), and the blue of the track around the range,
+    // where Carve works on it.
     auto glow = [&] (juce::Point<float> c, float radius, juce::Colour colour)
     {
         g.setGradientFill (juce::ColourGradient (colour, c.x, c.y, colour.withAlpha (0.0f), c.x + radius, c.y, true));
@@ -168,17 +250,41 @@ void CarveView::paintBackground (juce::Graphics& g)
     };
     glow ({ b.getCentreX(), 0.0f }, b.getWidth() * 0.45f, colours::reduction.withAlpha (0.05f));
     glow ({ b.getCentreX(), b.getBottom() }, b.getWidth() * 0.5f, colours::sidechain.withAlpha (0.07f));
-    glow ({ b.getWidth() * 0.15f, clear.getCentreY() }, b.getWidth() * 0.3f, colours::accent.withAlpha (0.05f));
+    const float rangeCentre = 0.5f * (xForFreq (juce::jlimit (kMinFreq, kMaxFreq, params.lowHz)) + xForFreq (juce::jlimit (kMinFreq, kMaxFreq, params.highHz)));
+    glow ({ rangeCentre, clear.getCentreY() + clear.getHeight() * 0.25f }, b.getWidth() * 0.42f, colours::accent.withAlpha (0.07f));
 }
 
 void CarveView::paintGrid (juce::Graphics& g)
 {
-    // Outside the range nothing is cut: those parts of the spectrum step back.
-    const float lowX = xForFreq (juce::jlimit (kMinFreq, kMaxFreq, params.lowHz));
-    const float highX = xForFreq (juce::jlimit (kMinFreq, kMaxFreq, params.highHz));
-    g.setColour (juce::Colours::black.withAlpha (0.45f));
-    g.fillRect (juce::Rectangle<float>::leftTopRightBottom (plot.getX(), plot.getY(), juce::jmax (plot.getX(), lowX), plot.getBottom()));
-    g.fillRect (juce::Rectangle<float>::leftTopRightBottom (juce::jmin (plot.getRight(), highX), plot.getY(), plot.getRight(), plot.getBottom()));
+    // The range, shaded faintly in blue by how far a cut can reach: even across the range, then
+    // fading along the bells' skirts past its edges, where a full cut spills over. That is each
+    // in-range band's bell (weighted as the engine weights it, Engine::rangeWeight) summed. It runs
+    // the full height, so the header and the panels below pick up its colour through the glass.
+    {
+        constexpr int stops = 96;
+        std::array<float, stops + 1> reach {};
+        float most = 0.0f;
+        const auto unit = dsp::makePrototype (dsp::FilterType::bell, -1.0, dsp::Engine::kBellQ, 0).sections[0];
+        for (int i = 0; i <= stops; ++i)
+        {
+            const double f = freqForX (plot.getX() + plot.getWidth() * (float) i / (float) stops);
+            double sum = 0.0;
+            for (int k = 0; k < numActive; ++k)
+                if (const double w = dsp::Engine::rangeWeight (k, params.lowHz, params.highHz); w > 0.0)
+                    sum -= w * 10.0 * std::log10 (unit.magnitudeSquared (f / dsp::Engine::bandHz (k)));
+            reach[(size_t) i] = (float) sum;
+            most = std::max (most, (float) sum);
+        }
+        juce::ColourGradient shade (colours::accent.withAlpha (0.0f), plot.getX(), 0.0f, colours::accent.withAlpha (0.0f), plot.getRight(), 0.0f, false);
+        for (int i = 1; i < stops; ++i)
+        {
+            // The overlapping bells ripple a little inside the range: the top of the sum reads as even.
+            const float v = most > 0.0f ? juce::jmin (1.0f, reach[(size_t) i] / (0.8f * most)) : 0.0f;
+            shade.addColour ((double) i / stops, colours::accent.withAlpha (0.08f * v));
+        }
+        g.setGradientFill (shade);
+        g.fillRect (plot.withY (0.0f).withBottom ((float) getHeight()));
+    }
 
     for (float decade : { 10.0f, 100.0f, 1000.0f, 10000.0f })
         for (int m = 1; m <= 9; ++m)
@@ -190,21 +296,18 @@ void CarveView::paintGrid (juce::Graphics& g)
             g.fillRect (juce::Rectangle<float> (std::round (xForFreq (f)), plot.getY(), 1.0f, plot.getHeight()));
         }
 
-    // The cut scale on the left, in amber; the key scale on the right, in violet.
+    // One level scale for the key and the track alike.
     g.setFont (Fonts::get (10.0f));
-    for (float db = 0.0f; db >= kCutBottomDb - 0.01f; db -= 6.0f)
+    for (int step = 0; step <= 6; ++step)
     {
-        const float y = std::round (yForCut (db));
-        g.setColour (db == 0.0f ? colours::gridStrong.withMultipliedAlpha (1.6f) : colours::grid);
+        const float db = kTopDb - 12.0f * (float) step;
+        const float y = std::round (yForLevel (db));
+        g.setColour (step == 0 ? colours::gridStrong : colours::grid);
         g.fillRect (juce::Rectangle<float> (plot.getX(), y, plot.getWidth(), 1.0f));
-        g.setColour (colours::reduction.withAlpha (0.55f));
+        g.setColour (colours::textFaint);
         g.drawText (juce::String (juce::roundToInt (db)), juce::Rectangle<float> (clear.getX() + 4.0f, y - 6.0f, plot.getX() - clear.getX() - 10.0f, 12.0f),
                     juce::Justification::centredRight, false);
     }
-    g.setColour (colours::sidechain.withAlpha (0.55f));
-    for (float db = 0.0f; db >= kKeyBottomDb + 0.01f; db -= 18.0f)
-        g.drawText (juce::String (juce::roundToInt (db)), juce::Rectangle<float> (plot.getRight() + 6.0f, yForKey (db) - 6.0f, 30.0f, 12.0f),
-                    juce::Justification::centredLeft, false);
 
     g.setFont (Fonts::get (10.5f));
     g.setColour (colours::textFaint);
@@ -217,86 +320,112 @@ void CarveView::paintGrid (juce::Graphics& g)
 
 void CarveView::paintKey (juce::Graphics& g)
 {
-    // One bar per band, as wide as a third of an octave less a gap. Bright above the threshold.
-    const float bandWidth = plot.getWidth() * (float) (std::log (std::exp2 (1.0 / 3.0)) / std::log (kMaxFreq / kMinFreq));
-    const float floorY = plot.getBottom();
-    const float thresholdY = yForKey (params.thresholdDb);
-    for (int k = 0; k < numActive; ++k)
+    const auto area = areaPath (keyCurve);
+    g.setColour (colours::sidechain.withAlpha (0.16f));
+    g.fillPath (area);
     {
-        const float level = key[(size_t) k];
-        if (level <= kKeyBottomDb)
-            continue;
-        const float x = xForFreq ((float) dsp::Engine::bandHz (k));
-        const float top = yForKey (level);
-        auto bar = juce::Rectangle<float>::leftTopRightBottom (x - bandWidth * 0.36f, top, x + bandWidth * 0.36f, floorY);
-        const bool inRange = dsp::Engine::rangeWeight (k, params.lowHz, params.highHz) > 0.5;
-        g.setColour (colours::sidechain.withAlpha (inRange ? 0.30f : 0.12f));
-        g.fillRoundedRectangle (bar, 2.0f);
-        if (top < thresholdY && inRange)
-        {
-            g.setColour (colours::sidechain.withAlpha (0.85f));
-            g.fillRoundedRectangle (bar.withBottom (thresholdY), 2.0f);
-        }
+        // Brighter where the key is over the threshold inside the range: the part that cuts.
+        juce::Graphics::ScopedSaveState s (g);
+        const float lowX = xForFreq (juce::jlimit (kMinFreq, kMaxFreq, params.lowHz));
+        const float highX = xForFreq (juce::jlimit (kMinFreq, kMaxFreq, params.highHz));
+        g.reduceClipRegion (juce::Rectangle<float>::leftTopRightBottom (lowX, plot.getY(), highX, yForLevel (params.thresholdDb)).toNearestInt());
+        g.setColour (colours::sidechain.withAlpha (0.42f));
+        g.fillPath (area);
     }
+    g.setColour (colours::sidechain.withAlpha (0.8f));
+    g.strokePath (linePath (keyCurve), juce::PathStrokeType (1.4f));
 }
 
-void CarveView::paintCut (juce::Graphics& g)
+void CarveView::paintTrack (juce::Graphics& g)
 {
-    if (curveDb.empty())
+    if (inCurve.empty())
         return;
-    juce::Path line;
-    for (size_t i = 0; i < curveFreqs.size(); ++i)
-    {
-        const float x = xForFreq (curveFreqs[i]);
-        const float y = yForCut (curveDb[i]);
-        if (i == 0) line.startNewSubPath (x, y);
-        else        line.lineTo (x, y);
-    }
-    auto fill = line;
-    fill.lineTo (plot.getRight(), plot.getY());
-    fill.lineTo (plot.getX(), plot.getY());
-    fill.closeSubPath();
-    g.setColour (colours::reduction.withAlpha (0.30f));
-    g.fillPath (fill);
-    g.setColour (colours::reduction.withAlpha (0.25f));
-    g.strokePath (line, juce::PathStrokeType (5.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-    g.setColour (colours::reduction);
-    g.strokePath (line, juce::PathStrokeType (1.8f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+
+    // The cut: the area between the track coming in and going out. Both lines share the sample
+    // points, so the area meets them exactly.
+    juce::Path gap;
+    gap.startNewSubPath (curveX.front(), yForLevel (inCurve.front()));
+    for (size_t i = 1; i < inCurve.size(); ++i)
+        gap.lineTo (curveX[i], yForLevel (inCurve[i]));
+    for (size_t i = outCurve.size(); i-- > 0;)
+        gap.lineTo (curveX[i], yForLevel (outCurve[i]));
+    gap.closeSubPath();
+    g.setColour (colours::reduction.withAlpha (0.5f));
+    g.fillPath (gap);
+
+    g.setColour (colours::accent.withAlpha (0.06f));
+    g.fillPath (areaPath (outCurve));
+    g.setColour (colours::accent.withAlpha (0.7f));
+    strokeDashed (g, linePath (inCurve), 1.2f);
+    g.setColour (colours::accent.brighter (0.3f));
+    g.strokePath (linePath (outCurve), juce::PathStrokeType (1.8f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 }
 
 void CarveView::paintHandles (juce::Graphics& g)
 {
-    auto labelled = [&] (Handle h, float y, juce::Colour colour, const juce::String& text, bool alongTop)
+    g.setFont (Fonts::get (10.5f, Fonts::Weight::medium));
+
+    // The threshold, on the level scale.
     {
-        const bool hot = hover == h || dragging == h;
-        juce::Path dashed;
+        const bool hot = hover == Handle::threshold || dragging == Handle::threshold;
+        const float y = yForLevel (params.thresholdDb);
         juce::Path line;
         line.startNewSubPath (plot.getX(), y);
         line.lineTo (plot.getRight(), y);
-        const float dashes[] = { 5.0f, 4.0f };
-        juce::PathStrokeType (hot ? 1.6f : 1.1f).createDashedStroke (dashed, line, dashes, 2);
-        g.setColour (colour.withAlpha (hot ? 1.0f : 0.7f));
-        g.fillPath (dashed);
-        g.setFont (Fonts::get (10.5f, Fonts::Weight::medium));
-        g.drawText (text, juce::Rectangle<float> (plot.getRight() - 170.0f, alongTop ? y + 3.0f : y - 16.0f, 164.0f, 13.0f),
+        g.setColour (colours::sidechain.withAlpha (hot ? 1.0f : 0.7f));
+        strokeDashed (g, line, hot ? 1.6f : 1.1f);
+        g.drawText ("Threshold " + formatDb (params.thresholdDb), juce::Rectangle<float> (plot.getRight() - 170.0f, y - 16.0f, 164.0f, 13.0f),
                     juce::Justification::centredRight, false);
-    };
-    labelled (Handle::threshold, yForKey (params.thresholdDb), colours::sidechain, "Threshold " + formatDb (params.thresholdDb), false);
-    labelled (Handle::depth, yForCut (-params.depthDb), colours::reduction, "Depth " + formatDb (params.depthDb), true);
+    }
 
+    // The depth, as the floor the track can be cut down to: the track coming in, less the depth,
+    // inside the range.
+    {
+        const bool hot = hover == Handle::depth || dragging == Handle::depth;
+        juce::Path floor;
+        bool drawing = false;
+        float labelX = 0.0f, labelY = 0.0f;
+        for (size_t i = 0; i < inCurve.size(); ++i)
+        {
+            const float level = inCurve[i] - params.depthDb;
+            if (! inRange (curveX[i]) || inCurve[i] <= kBottomDb + 0.5f)
+            {
+                drawing = false;
+                continue;
+            }
+            const juce::Point<float> pt { curveX[i], yForLevel (level) };
+            if (! drawing)
+                floor.startNewSubPath (pt), drawing = true;
+            else
+                floor.lineTo (pt);
+            if (pt.y > labelY)
+                labelX = pt.x, labelY = pt.y;
+        }
+        if (! floor.isEmpty())
+        {
+            juce::Path dotted;
+            const float dots[] = { 1.5f, 3.0f };
+            juce::PathStrokeType (hot ? 1.8f : 1.3f).createDashedStroke (dotted, floor, dots, 2);
+            g.setColour (colours::reduction.withAlpha (hot ? 1.0f : 0.65f));
+            g.fillPath (dotted);
+            if (hot)
+                g.drawText ("Depth " + formatDb (params.depthDb), juce::Rectangle<float> (labelX - 60.0f, labelY + 4.0f, 120.0f, 13.0f),
+                            juce::Justification::centred, false);
+        }
+    }
+
+    // The range edges: neutral, so the blue only ever means the track.
     for (auto [h, hz] : { std::pair { Handle::low, params.lowHz }, std::pair { Handle::high, params.highHz } })
     {
         const bool hot = hover == h || dragging == h;
         const float x = xForFreq (juce::jlimit (kMinFreq, kMaxFreq, hz));
-        g.setColour (colours::accent.withAlpha (hot ? 1.0f : 0.75f));
+        g.setColour (colours::text.withAlpha (hot ? 0.8f : 0.35f));
         g.fillRect (juce::Rectangle<float> (x - (hot ? 1.0f : 0.5f), plot.getY(), hot ? 2.0f : 1.0f, plot.getHeight()));
         const auto grip = juce::Rectangle<float> (8.0f, 26.0f).withCentre ({ x, plot.getCentreY() });
+        g.setColour (colours::text.withAlpha (hot ? 0.95f : 0.6f));
         g.fillRoundedRectangle (grip, 4.0f);
         if (hot)
-        {
-            g.setFont (Fonts::get (10.5f, Fonts::Weight::medium));
             g.drawText (formatFrequency (hz), juce::Rectangle<float> (x - 50.0f, plot.getY() + 2.0f, 100.0f, 13.0f), juce::Justification::centred, false);
-        }
     }
 }
 
@@ -309,8 +438,9 @@ CarveView::Handle CarveView::handleAt (juce::Point<float> p) const
     for (auto [h, hz] : { std::pair { Handle::low, params.lowHz }, std::pair { Handle::high, params.highHz } })
         if (std::abs (p.x - xForFreq (juce::jlimit (kMinFreq, kMaxFreq, hz))) < kGrab)
             return h;
-    const float dThreshold = std::abs (p.y - yForKey (params.thresholdDb));
-    const float dDepth = std::abs (p.y - yForCut (-params.depthDb));
+    const float dThreshold = std::abs (p.y - yForLevel (params.thresholdDb));
+    const float in = curveAt (inCurve, p.x);
+    const float dDepth = inRange (p.x) && in > kBottomDb + 0.5f ? std::abs (p.y - yForLevel (in - params.depthDb)) : 1.0e9f;
     if (dThreshold < kGrab && dThreshold <= dDepth)
         return Handle::threshold;
     if (dDepth < kGrab)
@@ -336,8 +466,9 @@ void CarveView::setFromMouse (Handle h, juce::Point<float> p)
     float value = 0.0f;
     switch (h)
     {
-        case Handle::threshold: value = keyForY (p.y); break;
-        case Handle::depth:     value = -cutForY (p.y); break;
+        case Handle::threshold: value = levelForY (p.y); break;
+        // How far under the track coming in, where the mouse is.
+        case Handle::depth:     value = curveAt (inCurve, p.x) - levelForY (p.y); break;
         case Handle::low:       value = juce::jmin (freqForX (p.x), plain (high)); break;
         case Handle::high:      value = juce::jmax (freqForX (p.x), plain (low)); break;
         case Handle::none:      return;

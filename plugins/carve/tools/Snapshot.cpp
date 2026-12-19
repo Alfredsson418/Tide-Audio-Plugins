@@ -1,7 +1,7 @@
 // Renders the Tide Carve editor to a PNG while it processes simulated audio, and times UI frames.
 // Lets you (and coding agents) review UI changes without a DAW:
 //   scripts/snapshot.sh carve [out.png] [scale] [seconds to time]
-// TIDE_SNAPSHOT_PRESET=<index> renders another factory preset; TIDE_REDUCE_TRANSPARENCY=1 the solid fallback.
+// TIDE_SNAPSHOT_PRESET=<index> renders another factory preset, TIDE_SNAPSHOT_NO_KEY=1 with no side chain; TIDE_REDUCE_TRANSPARENCY=1 the solid fallback.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "PluginEditor.h"
@@ -66,6 +66,10 @@ int main (int argc, char* argv[])
     const double timedSeconds = argc > 3 ? std::atof (argv[3]) : 1.0;
 
     tide::carve::TideCarveProcessor processor;
+    // TIDE_SNAPSHOT_NO_KEY=1: as if the host had not routed a side chain (the bus is off).
+    if (const char* noKey = std::getenv ("TIDE_SNAPSHOT_NO_KEY"); noKey != nullptr && std::string (noKey) == "1")
+        if (auto* bus = processor.getBus (true, 1))
+            bus->enable (false);
     processor.setRateAndBufferSizeDetails (kSampleRate, kBlock);
     processor.prepareToPlay (kSampleRate, kBlock);
     const char* preset = std::getenv ("TIDE_SNAPSHOT_PRESET");
