@@ -1,4 +1,4 @@
-# Tide Clip: makes room in a track for a key track. Configured from the suite's CMakeLists.txt, which
+# Tide Clip: an oversampled clipper with a variable knee. Configured from the suite's CMakeLists.txt, which
 # provides JUCE, tide_style, TIDE_FORMATS and the TIDE_* options.
 project(TideClip VERSION 0.1.0 LANGUAGES C CXX)
 
