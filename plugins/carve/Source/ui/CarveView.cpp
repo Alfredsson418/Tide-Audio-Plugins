@@ -161,9 +161,10 @@ bool CarveView::inRange (float x) const noexcept
 
 juce::String CarveView::staticKey() const
 {
-    // The background and grid change with the size and the range (the shading outside it).
+    // The background and grid change with the size, and the range's shading with the range and
+    // the bands in use.
     return juce::String (getWidth()) + "x" + juce::String (getHeight()) + "|" + clear.toString()
-         + "|" + juce::String (params.lowHz, 1) + "|" + juce::String (params.highHz, 1);
+         + "|" + juce::String (params.lowHz, 1) + "|" + juce::String (params.highHz, 1) + "|" + juce::String (numActive);
 }
 
 juce::Path CarveView::linePath (const std::vector<float>& curve) const
@@ -250,24 +251,36 @@ void CarveView::paintBackground (juce::Graphics& g)
     glow ({ b.getCentreX(), 0.0f }, b.getWidth() * 0.45f, colours::reduction.withAlpha (0.05f));
     glow ({ b.getCentreX(), b.getBottom() }, b.getWidth() * 0.5f, colours::sidechain.withAlpha (0.07f));
     const float rangeCentre = 0.5f * (xForFreq (juce::jlimit (kMinFreq, kMaxFreq, params.lowHz)) + xForFreq (juce::jlimit (kMinFreq, kMaxFreq, params.highHz)));
-    glow ({ rangeCentre, clear.getCentreY() + clear.getHeight() * 0.25f }, b.getWidth() * 0.42f, colours::accent.withAlpha (0.12f));
+    glow ({ rangeCentre, clear.getCentreY() + clear.getHeight() * 0.25f }, b.getWidth() * 0.42f, colours::accent.withAlpha (0.07f));
 }
 
 void CarveView::paintGrid (juce::Graphics& g)
 {
-    // The range, where the track can be cut, shaded in blue and fading over the same third of an
-    // octave as the engine's range (Engine::rangeWeight). It runs the full height, so the header
-    // and the panels below pick up its colour through the glass.
+    // The range, shaded faintly in blue by how far a cut can reach: even across the range, then
+    // fading along the bells' skirts past its edges, where a full cut spills over. That is each
+    // in-range band's bell (weighted as the engine weights it, Engine::rangeWeight) summed. It runs
+    // the full height, so the header and the panels below pick up its colour through the glass.
     {
-        auto ramp = [] (double octaves) { return std::clamp (octaves / dsp::Engine::kRangeTaperOctaves + 0.5, 0.0, 1.0); };
-        juce::ColourGradient shade (colours::accent.withAlpha (0.0f), plot.getX(), 0.0f, colours::accent.withAlpha (0.0f), plot.getRight(), 0.0f, false);
         constexpr int stops = 96;
+        std::array<float, stops + 1> reach {};
+        float most = 0.0f;
+        const auto unit = dsp::makePrototype (dsp::FilterType::bell, -1.0, dsp::Engine::kBellQ, 0).sections[0];
+        for (int i = 0; i <= stops; ++i)
+        {
+            const double f = freqForX (plot.getX() + plot.getWidth() * (float) i / (float) stops);
+            double sum = 0.0;
+            for (int k = 0; k < numActive; ++k)
+                if (const double w = dsp::Engine::rangeWeight (k, params.lowHz, params.highHz); w > 0.0)
+                    sum -= w * 10.0 * std::log10 (unit.magnitudeSquared (f / dsp::Engine::bandHz (k)));
+            reach[(size_t) i] = (float) sum;
+            most = std::max (most, (float) sum);
+        }
+        juce::ColourGradient shade (colours::accent.withAlpha (0.0f), plot.getX(), 0.0f, colours::accent.withAlpha (0.0f), plot.getRight(), 0.0f, false);
         for (int i = 1; i < stops; ++i)
         {
-            const float t = (float) i / (float) stops;
-            const double f = freqForX (plot.getX() + t * plot.getWidth());
-            const double w = ramp (std::log2 (f / std::max (1.0, (double) params.lowHz))) * ramp (std::log2 (std::max (1.0, (double) params.highHz) / f));
-            shade.addColour (t, colours::accent.withAlpha (0.15f * (float) w));
+            // The overlapping bells ripple a little inside the range: the top of the sum reads as even.
+            const float v = most > 0.0f ? juce::jmin (1.0f, reach[(size_t) i] / (0.8f * most)) : 0.0f;
+            shade.addColour ((double) i / stops, colours::accent.withAlpha (0.08f * v));
         }
         g.setGradientFill (shade);
         g.fillRect (plot.withY (0.0f).withBottom ((float) getHeight()));
