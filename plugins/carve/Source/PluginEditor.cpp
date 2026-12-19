@@ -41,6 +41,8 @@ public:
           attack (param (state, ids::attack), "Attack", colours::sidechain),
           release (param (state, ids::release), "Release", colours::sidechain),
           depth (param (state, ids::depth), "Depth", colours::reduction),
+          margin (param (state, ids::margin), "Margin", colours::reduction),
+          mode (param (state, ids::mode), modeNames, colours::reduction),
           low (param (state, ids::low), "Low"),
           high (param (state, ids::high), "High"),
           output (param (state, ids::output), "Output")
@@ -50,7 +52,7 @@ public:
         for (auto* glass : { &headerGlass, &keyGlass, &cutGlass, &outputGlass })
             addAndMakeVisible (glass);
 
-        const std::initializer_list<juce::Component*> controls { &presets, &threshold, &attack, &release, &depth, &low, &high, &output };
+        const std::initializer_list<juce::Component*> controls { &presets, &threshold, &attack, &release, &depth, &margin, &mode, &low, &high, &output };
         for (auto* c : controls)
         {
             addAndMakeVisible (c);
@@ -66,6 +68,10 @@ public:
         attack.getSlider().setTooltip ("How fast a cut follows the key.");
         release.getSlider().setTooltip ("How fast the track comes back when the key goes quiet.");
         depth.getSlider().setTooltip ("The deepest cut in any band.");
+        mode.setTooltip ("Key: cut each band by how far the key is over the threshold. "
+                         "Unmask: cut only as much as the track covers the key there, plus the margin.");
+        margin.getSlider().setTooltip ("Unmask only: how far the key should end up over the track in each band. "
+                                       "Below 0 dB the track may stay a little louder.");
         low.getSlider().setTooltip ("Nothing below this frequency is cut.");
         high.getSlider().setTooltip ("Nothing above this frequency is cut.");
 
@@ -84,9 +90,14 @@ public:
 
     void syncPresetMenu() { presets.setSelectedId (processor.getCurrentProgram() + 1, juce::dontSendNotification); }
 
-    void frame (const std::array<float, dsp::kNumBands>& keyDb, float keyPeakDb, float dt)
+    void frame (const std::array<float, dsp::kNumBands>& keyDb, const std::array<float, dsp::kNumBands>& trackDb,
+                float keyPeakDb, float dt)
     {
         const auto params = reader.read();
+        // Margin does nothing in Key mode: it steps back, but stays reachable to set up a switch.
+        const float marginAlpha = params.mode == dsp::Mode::unmask ? 1.0f : 0.35f;
+        if (! juce::approximatelyEqual (margin.getAlpha(), marginAlpha))
+            margin.setAlpha (marginAlpha);
         auto& ui = processor.ui;
         std::array<float, dsp::kNumBands> bells {}, cuts {};
         for (int k = 0; k < dsp::kNumBands; ++k)
@@ -95,7 +106,7 @@ public:
             cuts[(size_t) k] = ui.cutDb[(size_t) k].load (std::memory_order_relaxed);
         }
         const int active = ui.activeBands.load();
-        view.setFrame (params, keyDb, bells, active, ui.sampleRate.load());
+        view.setFrame (params, keyDb, trackDb, bells, active, ui.sampleRate.load());
 
         // Nothing live moves under the glass, so the blurred backdrop only needs taking again
         // when the background behind it changes.
@@ -157,11 +168,13 @@ public:
         // What is left between the header and the lower glass is the clear view of the spectrum.
         view.setClearArea ({ 0.0f, 56.0f, 1000.0f, 362.0f });
 
-        keyGlass.setGlassBounds ({ 10, 424, 390, 206 });
-        cutGlass.setGlassBounds ({ 408, 424, 390, 206 });
+        keyGlass.setGlassBounds ({ 10, 424, 330, 206 });
+        cutGlass.setGlassBounds ({ 348, 424, 450, 206 });
         outputGlass.setGlassBounds ({ 806, 424, 184, 206 });
         row (keyGlass.getContentBounds(), { &threshold, &attack, &release });
-        row (cutGlass.getContentBounds(), { &depth, &low, &high });
+        auto cutArea = cutGlass.getContentBounds();
+        mode.setBounds (cutArea.removeFromTop (26).reduced (110, 0));
+        row (cutArea, { &depth, &margin, &low, &high });
         output.setBounds (outputGlass.getContentBounds().reduced (24, 4));
     }
 
@@ -240,7 +253,9 @@ private:
     tide::GlassPanel headerGlass, keyGlass, cutGlass, outputGlass;
 
     juce::ComboBox presets;
-    tide::Knob threshold, attack, release, depth, low, high, output;
+    tide::Knob threshold, attack, release, depth, margin;
+    tide::Segmented mode;
+    tide::Knob low, high, output;
 
     std::array<Light, dsp::kNumBands> keyLights, cutLights;
     juce::Rectangle<float> statusArea;
@@ -254,6 +269,7 @@ TideCarveEditor::TideCarveEditor (TideCarveProcessor& p)
       vblank (this, [this] { advanceFrame (juce::Time::getMillisecondCounterHiRes() * 0.001); })
 {
     heldKey.fill (-120.0f);
+    heldTrack.fill (-120.0f);
     // Read the saved size first: applying the resize limits below calls resized(), which stores the width.
     const int savedWidth = (int) carveProcessor.state.state.getProperty (uiWidthProperty, kBaseWidth);
 
@@ -299,22 +315,27 @@ void TideCarveEditor::advanceFrame (double now)
     const auto blocks = ui.blocksProcessed.load (std::memory_order_acquire);
     const bool fresh = blocks != lastBlockCount;
     lastBlockCount = blocks;
-    std::array<float, dsp::kNumBands> key {};
+    std::array<float, dsp::kNumBands> key {}, track {};
     for (int k = 0; k < dsp::kNumBands; ++k)
+    {
         key[(size_t) k] = ui.keyDb[(size_t) k].exchange (-120.0f);
+        track[(size_t) k] = ui.trackDb[(size_t) k].exchange (-120.0f);
+    }
     const float keyPeak = ui.keyPeakDb.exchange (-120.0f);
     if (fresh)
     {
         heldKey = key;
+        heldTrack = track;
         heldKeyPeak = keyPeak;
         secondsWithoutAudio = 0.0f;
     }
     else if ((secondsWithoutAudio += dt) > 0.25f)
     {
         heldKey.fill (-120.0f); // the host has stopped calling us (e.g. transport stopped)
+        heldTrack.fill (-120.0f);
         heldKeyPeak = -120.0f;
     }
 
-    content->frame (heldKey, heldKeyPeak, dt);
+    content->frame (heldKey, heldTrack, heldKeyPeak, dt);
 }
 } // namespace tide::carve

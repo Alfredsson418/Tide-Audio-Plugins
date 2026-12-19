@@ -30,15 +30,18 @@ CarveView::CarveView (juce::AudioProcessorValueTreeState& s)
 
     setOpaque (true);
     setTitle ("Carve");
-    setTooltip ("Violet: the key's level in each band. Amber: the cut it makes in this track. Drag the violet line for "
+    setTooltip ("Violet: the key's level in each band. White line: this track's level, on the same scale. "
+                "Amber: the cut made in this track. Drag the violet line for "
                 "the threshold, the amber line for the depth, and the edges for the range. Option-click resets.");
 }
 
 void CarveView::setFrame (const dsp::EngineParams& p, const std::array<float, dsp::kNumBands>& keyDb,
-                          const std::array<float, dsp::kNumBands>& bellDb, int activeBands, double sr)
+                          const std::array<float, dsp::kNumBands>& trackDb, const std::array<float, dsp::kNumBands>& bellDb,
+                          int activeBands, double sr)
 {
     params = p;
     key = keyDb;
+    track = trackDb;
     bells = bellDb;
     numActive = activeBands;
     sampleRate = sr;
@@ -118,6 +121,7 @@ void CarveView::paint (juce::Graphics& g)
     juce::Graphics::ScopedSaveState s (g);
     g.reduceClipRegion (clear.getSmallestIntegerContainer());
     paintKey (g);
+    paintTrack (g);
     paintCut (g);
     paintHandles (g);
 }
@@ -240,6 +244,35 @@ void CarveView::paintKey (juce::Graphics& g)
     }
 }
 
+void CarveView::paintTrack (juce::Graphics& g)
+{
+    // A line through the band centres on the key's scale, so where it rises over a violet bar the
+    // track covers the key: that gap is what Unmask cuts.
+    juce::Path line;
+    bool started = false;
+    for (int k = 0; k < numActive; ++k)
+    {
+        const float x = xForFreq ((float) dsp::Engine::bandHz (k));
+        if (x < plot.getX() || x > plot.getRight())
+            continue;
+        const float y = yForKey (track[(size_t) k]);
+        if (! started)
+            line.startNewSubPath (x, y), started = true;
+        else
+            line.lineTo (x, y);
+    }
+    if (! started)
+        return;
+    auto fill = line;
+    fill.lineTo (fill.getCurrentPosition().x, plot.getBottom());
+    fill.lineTo (xForFreq ((float) dsp::Engine::bandHz (0)), plot.getBottom());
+    fill.closeSubPath();
+    g.setColour (colours::text.withAlpha (0.05f));
+    g.fillPath (fill);
+    g.setColour (colours::text.withAlpha (0.6f));
+    g.strokePath (line, juce::PathStrokeType (1.4f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+}
+
 void CarveView::paintCut (juce::Graphics& g)
 {
     if (curveDb.empty())
@@ -281,8 +314,13 @@ void CarveView::paintHandles (juce::Graphics& g)
         g.drawText (text, juce::Rectangle<float> (plot.getRight() - 170.0f, alongTop ? y + 3.0f : y - 16.0f, 164.0f, 13.0f),
                     juce::Justification::centredRight, false);
     };
-    labelled (Handle::threshold, yForKey (params.thresholdDb), colours::sidechain, "Threshold " + formatDb (params.thresholdDb), false);
-    labelled (Handle::depth, yForCut (-params.depthDb), colours::reduction, "Depth " + formatDb (params.depthDb), true);
+    // The threshold's label sits above its line and the depth's below; when the two lines come
+    // close those would overlap, so each moves to the far side of its line.
+    const float thresholdY = yForKey (params.thresholdDb), depthY = yForCut (-params.depthDb);
+    const bool close = std::abs (thresholdY - depthY) < 20.0f;
+    const bool thresholdBelow = close && thresholdY >= depthY;
+    labelled (Handle::threshold, thresholdY, colours::sidechain, "Threshold " + formatDb (params.thresholdDb), thresholdBelow);
+    labelled (Handle::depth, depthY, colours::reduction, "Depth " + formatDb (params.depthDb), ! thresholdBelow);
 
     for (auto [h, hz] : { std::pair { Handle::low, params.lowHz }, std::pair { Handle::high, params.highHz } })
     {

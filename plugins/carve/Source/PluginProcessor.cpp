@@ -16,6 +16,8 @@ TideCarveProcessor::TideCarveProcessor()
 {
     for (auto& k : ui.keyDb)
         k.store (-120.0f);
+    for (auto& t : ui.trackDb)
+        t.store (-120.0f);
 }
 
 bool TideCarveProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
@@ -82,6 +84,7 @@ void TideCarveProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
     for (int k = 0; k < dsp::kNumBands; ++k)
     {
         storeMax (ui.keyDb[(size_t) k], meters.keyDb[(size_t) k]);
+        storeMax (ui.trackDb[(size_t) k], meters.trackDb[(size_t) k]);
         ui.cutDb[(size_t) k].store (meters.cutDb[(size_t) k], std::memory_order_relaxed);
         ui.bellDb[(size_t) k].store ((float) bells[(size_t) k], std::memory_order_relaxed);
     }

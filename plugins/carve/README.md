@@ -2,17 +2,18 @@
 
 Makes room in a track for another one, (Audio Unit, AUv2 + AUv3, for macOS), part of the **Tide** plug-in suite. Put it on the guitars, route the vocal to its side chain, and the guitars step back only where the voice is singing and only while it sings. All code is original.
 
-![Tide Carve: the key's level in 30 bands in violet, the cut it carves into the track in amber, and the Key, Cut and Output panels](docs/screenshot.png)
+![Tide Carve: the key's level in 30 bands in violet, the track's level as a white line, the cut it carves into the track in amber, and the Key, Cut and Output panels](docs/screenshot.png)
 
 ## Features
 
-- **30 bands,** a third of an octave apart from 25 Hz to 20 kHz. Each listens to the key in its band and cuts the track there by as much as the key is over the threshold, down to the depth.
+- **30 bands,** a third of an octave apart from 25 Hz to 20 kHz. Each listens to the key and the track in its band and cuts the track there, down to the depth.
+- **Two modes:** *Key* cuts by as much as the key is over the threshold, whatever the track has there. *Unmask* cuts only as much as the track covers the key, plus a *Margin*: where the key already stands out, the track is left alone.
 - **Key:** *Threshold* (dB RMS per band), *Attack* and *Release*.
-- **Cut:** *Depth*, the deepest cut, and a *Low* to *High* range outside which nothing is cut.
+- **Cut:** the mode, *Depth* (the deepest cut), *Margin* (Unmask: how far the key should end up over the track), and a *Low* to *High* range outside which nothing is cut.
 - **It only cuts.** Overlapping bells are compensated, so each band gets the cut it asked for, and the track is never boosted.
-- **Display:** the key per band in violet, brighter above the threshold, and the cut hanging from the top in amber. Drag the violet line for the threshold, the amber line for the depth and the blue edges for the range; Option-click resets.
+- **Display:** the key per band in violet, brighter above the threshold, the track as a white line on the same scale, and the cut hanging from the top in amber. Where the white line rises over a violet bar, the track covers the key. Drag the violet line for the threshold, the amber line for the depth and the blue edges for the range; Option-click resets.
 - **Glass interface:** lit from behind at each band's place, violet with the key and amber with the cut. With *Reduce Transparency* on, the panels turn solid.
-- Factory presets, full automation, click-free changes, no latency, real-time safe, about 1 % of one core.
+- Factory presets, full automation, click-free changes, no latency, real-time safe, about 1.2 % of one core.
 
 ## Building
 

@@ -1,5 +1,6 @@
-// The spectrum Carve works on: the key's level in each band rising from the bottom in violet, and
-// the cut it carves into the track hanging from the top in amber. Drag the threshold (violet line),
+// The spectrum Carve works on: the key's level in each band rising from the bottom in violet, the
+// track's level as it comes in drawn over it as a white line on the same scale, and the cut carved
+// into the track hanging from the top in amber. Drag the threshold (violet line),
 // the depth (amber line) and the two edges of the frequency range.
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
@@ -19,9 +20,10 @@ class CarveView : public juce::Component,
 public:
     explicit CarveView (juce::AudioProcessorValueTreeState&);
 
-    /** Once per frame: the settings, each band's key level (dB RMS) and each bell's gain (dB). */
+    /** Once per frame: the settings, each band's key and track level (dB RMS) and each bell's gain (dB). */
     void setFrame (const dsp::EngineParams&, const std::array<float, dsp::kNumBands>& keyDb,
-                   const std::array<float, dsp::kNumBands>& bellDb, int activeBands, double sampleRate);
+                   const std::array<float, dsp::kNumBands>& trackDb, const std::array<float, dsp::kNumBands>& bellDb,
+                   int activeBands, double sampleRate);
 
     /** The part of the view not covered by glass, in local coordinates. Live drawing stays inside it. */
     void setClearArea (juce::Rectangle<float> area);
@@ -55,6 +57,7 @@ private:
     void paintBackground (juce::Graphics&);
     void paintGrid (juce::Graphics&);
     void paintKey (juce::Graphics&);
+    void paintTrack (juce::Graphics&);
     void paintCut (juce::Graphics&);
     void paintHandles (juce::Graphics&);
 
@@ -62,7 +65,7 @@ private:
     std::array<std::unique_ptr<juce::ParameterAttachment>, 4> attachments; // carry the drag gestures
 
     dsp::EngineParams params;
-    std::array<float, dsp::kNumBands> key {}, bells {};
+    std::array<float, dsp::kNumBands> key {}, track {}, bells {};
     int numActive = dsp::kNumBands;
     double sampleRate = 48000.0;
 
