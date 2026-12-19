@@ -5,15 +5,18 @@ namespace tide::shape
 {
 juce::Colour bandColour (int band)
 {
+    // A sweep from the lows to the highs, kept clear of the suite's reserved colours (amber, violet,
+    // the warning red) and of Shape's own coral pink: a dynamic band turns amber while it cuts, so
+    // no band may already look amber.
     static const juce::Colour colours[] = {
-        juce::Colour (0xffff5c6c), // red
-        juce::Colour (0xffff9455), // orange
         juce::Colour (0xffeedd55), // yellow
         juce::Colour (0xff9ee26a), // lime
         juce::Colour (0xff4fe0a8), // mint
-        juce::Colour (0xff4fcdf0), // cyan
-        juce::Colour (0xff6c9dff), // blue
-        juce::Colour (0xffe86ad6), // magenta
+        juce::Colour (0xff3fd2c8), // teal
+        juce::Colour (0xff4fb4f0), // sky
+        juce::Colour (0xff6c84ff), // blue
+        juce::Colour (0xffd86af2), // orchid: purple enough to leave the coral pink, bright enough to leave violet
+        juce::Colour (0xffb6ecff), // pale ice blue
     };
     return colours[juce::jlimit (0, 7, band)];
 }

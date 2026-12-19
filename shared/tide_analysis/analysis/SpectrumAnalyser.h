@@ -2,11 +2,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
-#include "../AnalyzerFifo.h"
+#include "AnalyzerFifo.h"
 
 #include <juce_dsp/juce_dsp.h>
 
-namespace tide::shape
+namespace tide
 {
 class SpectrumAnalyser
 {
@@ -18,7 +18,7 @@ public:
 
     SpectrumAnalyser();
 
-    /** Sees every sample drained from the FIFO, before analysis (Shape's band lights listen here). */
+    /** Sees every sample drained from the FIFO, before analysis (for anything else that needs the samples, such as Shape's band lights). */
     std::function<void (const float*, int)> onSamples;
 
     /** Drains the FIFO and updates the smoothed curve. dt: seconds since the last call. */
@@ -35,4 +35,4 @@ private:
     std::vector<float> ring, scratch, fftData, levels;
     int writePos = 0;
 };
-} // namespace tide::shape
+} // namespace tide

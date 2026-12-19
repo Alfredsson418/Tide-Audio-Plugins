@@ -64,7 +64,7 @@ public:
             k->setCaptionVisible (false);
 
         mode.setTooltip ("Tremolo moves the level. Pan moves it between left and right. Harmonic moves the lows and highs in turn, like a vintage amp.");
-        sync.setTooltip ("Follow Logic's tempo with a note value; while Logic plays, the cycle locks to the song. Off: set the rate in Hz.");
+        sync.setTooltip ("Follow the song's tempo with a note value; while the song plays, the cycle locks to it. Off: set the rate in Hz.");
         phase.getSlider().setTooltip ("Where in the beat the cycle starts.");
         stereo.getSlider().setTooltip ("Runs the right channel ahead of the left. 180° alternates them.");
         shape.setTooltip ("The wave: sine, triangle, square, ramp up (a pump on the beat) or ramp down.");
@@ -77,7 +77,7 @@ public:
         for (int i = 0; i < (int) factory.size(); ++i)
             presets.addItem (factory[(size_t) i].name, i + 1);
         presets.setTitle ("Factory presets");
-        presets.setTooltip ("Factory presets. Save your own with Logic's plug-in settings menu.");
+        presets.setTooltip ("Factory presets. Save your own with the host's preset menu.");
         presets.onChange = [this] {
             const int index = presets.getSelectedId() - 1;
             if (index >= 0 && index != processor.getCurrentProgram())
@@ -139,7 +139,7 @@ public:
             switch (syncStatus)
             {
                 case Status::locked:  return { colours::accent, "Locked to the song" };
-                case Status::waiting: return { colours::accentSoft, "Synced, runs free until Logic plays" };
+                case Status::waiting: return { colours::accentSoft, "Synced, runs free until the song plays" };
                 case Status::free:    break;
             }
             return { colours::textFaint, "Free running" };

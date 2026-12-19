@@ -77,7 +77,7 @@ public:
             k->setCaptionVisible (false);
 
         detection.setTooltip ("Peak follows every transient; RMS follows loudness over about 10 ms.");
-        source.setTooltip ("External listens to the track chosen in Logic's Side Chain menu (top of the plug-in window).");
+        source.setTooltip ("External listens to the track routed to the side chain.");
         listen.setTooltip ("Hear what the detector hears: the side-chain signal after its filters.");
         link.getSlider().setTooltip ("How much the two channels share one gain reduction. 100% keeps the stereo image steady.");
         lookahead.getSlider().setTooltip ("Lets the compressor react before a transient arrives. The plug-in always reports 10 ms latency so this can be automated.");
@@ -86,7 +86,7 @@ public:
         for (int i = 0; i < (int) factory.size(); ++i)
             presets.addItem (factory[(size_t) i].name, i + 1);
         presets.setTitle ("Factory presets");
-        presets.setTooltip ("Factory presets. Save your own with Logic's plug-in settings menu.");
+        presets.setTooltip ("Factory presets. Save your own with the host's preset menu.");
         presets.onChange = [this] {
             const int index = presets.getSelectedId() - 1;
             if (index >= 0 && index != processor.getCurrentProgram())
@@ -97,11 +97,12 @@ public:
 
     void syncPresetMenu() { presets.setSelectedId (processor.getCurrentProgram() + 1, juce::dontSendNotification); }
 
-    void frame (const std::vector<float>& out, const std::vector<float>& sc, float grDb, float curveGrDb, float scDb, float dt)
+    void frame (const std::vector<float>& out, const std::vector<float>& sc, const std::vector<float>& scUnfiltered,
+                float grDb, float curveGrDb, float scDb, float dt)
     {
         const bool external = param (state, ids::scSource).getValue() >= 0.5f;
         const bool listening = param (state, ids::listen).getValue() >= 0.5f;
-        spectrum.setFrame (out, sc, curveGrDb, external || listening || hpfOn.getToggleState() || lpfOn.getToggleState());
+        spectrum.setFrame (out, sc, scUnfiltered, curveGrDb, external || listening || hpfOn.getToggleState() || lpfOn.getToggleState());
         // Nothing live moves under the glass, so the blurred backdrop only needs taking again
         // when the background behind it changes.
         if (const auto key = spectrum.staticKey(); key != backdropKey)
@@ -141,7 +142,7 @@ public:
             {
                 case Status::keyOk:     return { colours::sidechain, "Key signal" };
                 case Status::keySilent: return { colours::textFaint, "No key signal" };
-                case Status::noBus:     return { colours::warning, "Choose a Side Chain in Logic" };
+                case Status::noBus:     return { colours::warning, "Pick a side chain in the host" };
                 case Status::internal:  break;
             }
             return { colours::accentSoft, "Self-keyed" };
@@ -400,6 +401,7 @@ void TidePressEditor::advanceFrame (double now)
     const double sr = pressProcessor.ui.sampleRate.load();
     outputAnalyser.update (pressProcessor.ui.output, sr, dt);
     sidechainAnalyser.update (pressProcessor.ui.sidechain, sr, dt);
+    sidechainUnfilteredAnalyser.update (pressProcessor.ui.sidechainUnfiltered, sr, dt);
 
     // Read the maxima since the last frame. If no block has been processed since then they are
     // just the reset values, not a real 0 dB, so keep showing the previous frame's values.
@@ -429,6 +431,6 @@ void TidePressEditor::advanceFrame (double now)
                              ? heldGainReduction
                              : curveGainReduction + (heldGainReduction - curveGainReduction) * (1.0f - std::exp (-dt / 0.05f));
 
-    content->frame (outputAnalyser.getLevels(), sidechainAnalyser.getLevels(), heldGainReduction, curveGainReduction, heldSidechain, dt);
+    content->frame (outputAnalyser.getLevels(), sidechainAnalyser.getLevels(), sidechainUnfilteredAnalyser.getLevels(), heldGainReduction, curveGainReduction, heldSidechain, dt);
 }
 } // namespace tide::press

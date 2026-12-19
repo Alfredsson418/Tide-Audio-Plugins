@@ -2,7 +2,7 @@
 #include "EqDisplay.h"
 #include "../Parameters.h"
 #include "Controls.h"
-#include "SpectrumAnalyser.h"
+#include <tide_analysis/tide_analysis.h>
 
 namespace tide::shape
 {

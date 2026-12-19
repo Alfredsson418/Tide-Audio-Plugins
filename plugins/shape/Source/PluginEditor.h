@@ -3,8 +3,8 @@
 
 #include "PluginProcessor.h"
 #include "ui/BandEnergy.h"
-#include "ui/SpectrumAnalyser.h"
 
+#include <tide_analysis/tide_analysis.h>
 #include <tide_style/tide_style.h>
 
 namespace tide::shape

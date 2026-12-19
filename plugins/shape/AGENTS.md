@@ -6,7 +6,7 @@ Tide Shape is a parametric and dynamic EQ. The suite's [AGENTS.md](../../AGENTS.
 
 | Path | What lives there |
 |---|---|
-| `Source/dsp/` | Analog prototypes, minimum/matched IIR, linear-phase FIR and the dynamic bands' detectors: the whole engine. The gain computer and smoothing come from `shared/tide_dsp/` |
+| `Source/dsp/` | Minimum/matched IIR bands, linear-phase FIR and the dynamic bands' detectors: the whole engine. The analog prototypes and their digital designs (`EqDesign.h`), the gain computer and smoothing come from `shared/tide_dsp/` |
 | `Source/ui/` | EQ display, analyser, band nodes, band strip |
 
 ## Rules
@@ -18,7 +18,7 @@ Tide Shape is a parametric and dynamic EQ. The suite's [AGENTS.md](../../AGENTS.
 - **Stable choice lists** include the filter types, slopes, phase modes, channel modes and keys. New band fields go at the end of `ids::bandFields`, and new factory presets at the end of the list.
 - **Latency follows the phase mode only.** Minimum phase and matched report 0; linear phase reports the kernel's half length plus one block (about 90 ms at any sample rate). The user chose this over a constant latency. No other parameter may change the latency. The processor reports changes from the message thread (a timer).
 - **Lighting follows the EQ.** Each band glows in its colour with the energy it is shaping, under its strip column and rising from its place on the display into the header; a dynamic band turns amber while it cuts. The output panel glows coral with the output level (`updateLights` in `Source/PluginEditor.cpp`).
-- **Band colours** (`bandColour()` in `Source/ui/Controls.cpp`) keep clear of amber and violet.
+- **Band colours** (`bandColour()` in `Source/ui/Controls.cpp`) sweep from yellow to ice blue and keep clear of the suite's reserved colours (amber, violet, the warning red) and of Shape's coral pink. A dynamic band turns amber while it cuts, so no band may already look amber.
 - **Inspiration:** the LSP Filter and Parametric Equalizer feature sets; no LSP code.
 
 ## Checks

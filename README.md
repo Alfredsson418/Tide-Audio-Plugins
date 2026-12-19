@@ -1,34 +1,102 @@
 # Tide
 
-A suite of audio plug-ins for Logic Pro (AUv2 + AUv3, macOS). They share one look: controls on frosted glass, lit from behind by whatever the plug-in is doing (the compressor glows with its gain reduction, the EQ with each band's energy), and each plug-in has its own accent colour.
+[![Check](https://github.com/Alfredsson418/Tide-Audio-Plugins/actions/workflows/check.yml/badge.svg?branch=main)](https://github.com/Alfredsson418/Tide-Audio-Plugins/actions/workflows/check.yml?query=branch%3Amain)
+[![Compatibility](https://github.com/Alfredsson418/Tide-Audio-Plugins/actions/workflows/compat.yml/badge.svg?branch=main)](https://github.com/Alfredsson418/Tide-Audio-Plugins/actions/workflows/compat.yml?query=branch%3Amain)
 
-<!-- Two plug-ins per row: add a new <td> to the last row, or start a new <tr> when it is full. -->
+A suite of Audio Unit plug-ins (AUv2 + AUv3) for macOS. They share one look: controls on frosted glass, lit from behind by whatever the plug-in is doing (the compressor glows with its gain reduction, the EQ with each band's energy), and each plug-in has its own accent colour.
+
+## Plug-ins
+
+<!-- Grouped by what the plug-ins do, two per row: add a new <td> to the last row of its group, or start a new <tr> when it is full. -->
+
+### Dynamics
+
 <table>
   <tr>
     <td width="50%" valign="top">
       <a href="plugins/press/README.md"><img src="plugins/press/docs/screenshot.png" alt="Tide Press" width="100%"></a>
-      <h3><a href="plugins/press/README.md">Tide Press</a></h3>
+      <h4><a href="plugins/press/README.md">Tide Press</a></h4>
       Band-limited sidechain compressor: only the range you pick is compressed.
     </td>
+  </tr>
+</table>
+
+### EQ
+
+<table>
+  <tr>
     <td width="50%" valign="top">
       <a href="plugins/shape/README.md"><img src="plugins/shape/docs/screenshot.png" alt="Tide Shape" width="100%"></a>
-      <h3><a href="plugins/shape/README.md">Tide Shape</a></h3>
+      <h4><a href="plugins/shape/README.md">Tide Shape</a></h4>
       Eight-band parametric and dynamic EQ, minimum, matched or linear phase.
     </td>
+    <td width="50%" valign="top">
+      <a href="plugins/carve/README.md"><img src="plugins/carve/docs/screenshot.png" alt="Tide Carve" width="100%"></a>
+      <h4><a href="plugins/carve/README.md">Tide Carve</a></h4>
+      Makes room in a track for a key track: 30 bands each cut by as much as the key is loud there.
+    </td>
   </tr>
+</table>
+
+### Time and modulation
+
+<table>
   <tr>
     <td width="50%" valign="top">
       <a href="plugins/echo/README.md"><img src="plugins/echo/docs/screenshot.png" alt="Tide Echo" width="100%"></a>
-      <h3><a href="plugins/echo/README.md">Tide Echo</a></h3>
+      <h4><a href="plugins/echo/README.md">Tide Echo</a></h4>
       Stereo and ping-pong delay whose repeats duck under the dry signal or a side chain.
     </td>
     <td width="50%" valign="top">
       <a href="plugins/pulse/README.md"><img src="plugins/pulse/docs/screenshot.png" alt="Tide Pulse" width="100%"></a>
-      <h3><a href="plugins/pulse/README.md">Tide Pulse</a></h3>
+      <h4><a href="plugins/pulse/README.md">Tide Pulse</a></h4>
       Tremolo, auto-pan and harmonic tremolo, locked to the song, on one band or all of it.
     </td>
   </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="plugins/swell/README.md"><img src="plugins/swell/docs/screenshot.png" alt="Tide Swell" width="100%"></a>
+      <h4><a href="plugins/swell/README.md">Tide Swell</a></h4>
+      Volume and filter shapes drawn over a beat to four bars, for pumping, gates and swells in time with the song.
+    </td>
+  </tr>
 </table>
+
+### Stereo and space
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="plugins/width/README.md"><img src="plugins/width/docs/screenshot.png" alt="Tide Width" width="100%"></a>
+      <h4><a href="plugins/width/README.md">Tide Width</a></h4>
+      Width and position per band, bass mono and correlation, around a map of where each sound sits.
+    </td>
+  </tr>
+</table>
+
+## Colours
+
+Each plug-in has its own accent colour for its own job. Three colours mean the same thing in every plug-in:
+
+| Colour | Means |
+|---|---|
+| Amber | Gain reduction: how much is turned down, cut or ducked |
+| Violet | The side chain, or key |
+| Red | Something needs attention: no side chain, or out of phase |
+
+## Compatibility
+
+Every plug-in ships as AUv2 and AUv3, for Apple Silicon Macs on macOS 12 or later. *Built for* is the lowest macOS the binaries ask for. *Validated in CI* means the [Compatibility](https://github.com/Alfredsson418/Tide-Audio-Plugins/actions/workflows/compat.yml?query=branch%3Amain) workflow builds the suite on that macOS with the oldest and newest Xcode and runs Apple's auval on the AUv2; its badge above shows the latest result. *Tried in a host* means every plug-in has been used in a host on that macOS, AUv3 included.
+
+| macOS | Built for | Validated in CI | Tried in a host |
+|---|---|---|---|
+| 26 Tahoe | ✅ | ✅ | ➖ |
+| 15 Sequoia | ✅ | ✅ | ➖ |
+| 14 Sonoma | ✅ | ➖ | ➖ |
+| 13 Ventura | ✅ | ➖ | ➖ |
+| 12 Monterey | ✅ | ➖ | ➖ |
+
+Intel Macs: the plug-ins are built as universal binaries, but not tested or supported.
 
 ## Building
 
@@ -46,8 +114,8 @@ Outputs are in `build/plugins/<plugin>/Tide<Plugin>_artefacts/Release/`.
 ## Code
 
 - `plugins/<plugin>/`: one plug-in. `Source/dsp/` is its audio engine, plain C++ with no JUCE, tested by `tests/DspTests.cpp`; `Source/` is the JUCE layer and `Source/ui/` the editor.
-- `shared/tide_dsp/`: engine code shared by more than one plug-in (the Linkwitz-Riley crossover, the gain computer and its smoothing), plain C++ with its own tests.
-- `shared/tide_style/`: the suite's look as a JUCE module. Each plug-in sets its own accent with `TIDE_ACCENT_COLOUR`; amber means gain reduction and violet the sidechain everywhere.
+- `shared/tide_dsp/`: engine code shared by more than one plug-in (the Linkwitz-Riley crossover, the EQ design, the gain computer and its smoothing), plain C++ with its own tests.
+- `shared/tide_style/`: the suite's look as a JUCE module. Each plug-in sets its own accent with `TIDE_ACCENT_COLOUR`; the shared colours are listed under [Colours](#colours).
 - `scripts/`: build and check scripts that take plug-in names.
 
 Planned plug-ins are in [ROADMAP.md](ROADMAP.md). To add one, see [AGENTS.md](AGENTS.md#adding-a-plug-in).

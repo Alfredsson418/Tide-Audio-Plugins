@@ -9,6 +9,12 @@ namespace
     constexpr float kLabelRow = 20.0f;   // room below the plot for the time labels
     constexpr float kFloorDb = -60.0f;   // a tap this quiet has no height
     constexpr float kGrab = 8.0f;
+    constexpr float kRippleSeconds = 0.7f;   // how long a ripple lives
+    constexpr float kRippleRadius = 110.0f;  // how far it spreads
+    constexpr float kRippleJump = 0.12f;     // how far a tap's light must jump in a frame to send one
+    constexpr float kRippleFullRiseDb = 12.0f;  // an output rise this sharp sends a full-strength ripple
+    constexpr float kRippleMinStrength = 0.15f; // weaker than this, none
+    constexpr float kRiseFallDbPerSecond = 200.0f; // the prediction and the output may be a frame or two apart
     constexpr float kMaxSpanSeconds = 12.0f;
 
     juce::RangedAudioParameter& param (juce::AudioProcessorValueTreeState& s, const char* id)
@@ -33,13 +39,32 @@ EchoView::EchoView (juce::AudioProcessorValueTreeState& s)
     taps.reserve ((size_t) kMaxTaps);
 }
 
-void EchoView::setFrame (const dsp::EngineParams& p, const std::vector<float>& tapLights)
+void EchoView::setFrame (const dsp::EngineParams& p, const std::vector<float>& tapLights, float wetRiseDb, float dt)
 {
     params = p;
     dsp::Engine::Tap buffer[kMaxTaps];
     const int count = dsp::Engine::taps (params, kMaxSpanSeconds, buffer, kMaxTaps);
     taps.assign (buffer, buffer + count);
     lights = tapLights;
+
+    for (auto& r : ripples)
+        r.age += dt;
+    // The prediction says which repeat starts; the output says whether it did, and how sharply.
+    recentRiseDb = std::max (wetRiseDb, recentRiseDb - kRiseFallDbPerSecond * dt);
+    const float strength = juce::jlimit (0.0f, 1.0f, recentRiseDb / kRippleFullRiseDb);
+    for (int i = 0; i < (int) taps.size() && i < (int) lights.size() && i < kMaxTaps; ++i)
+    {
+        const float lit = lights[(size_t) i];
+        if (lit - previousLights[(size_t) i] > kRippleJump && strength >= kRippleMinStrength && taps[(size_t) i].seconds <= spanSeconds)
+        {
+            // Into the oldest slot.
+            auto& r = *std::max_element (ripples.begin(), ripples.end(), [] (const Ripple& a, const Ripple& b) { return a.age < b.age; });
+            const auto& tap = taps[(size_t) i];
+            const float h = juce::jmax (2.0f, tapHeight (tap.gain));
+            r = { xForSeconds (tap.seconds), tap.channel == 0 ? centreY - h : centreY + 1.0f + h, 0.0f, strength };
+        }
+        previousLights[(size_t) i] = lit;
+    }
     if (dragging == Target::none)
         chooseSpan(); // keep the scale still under the mouse while dragging
     // Only the clear area moves; repainting all of it would redraw every glass panel too.
@@ -108,6 +133,7 @@ juce::String EchoView::staticKey() const
 void EchoView::paint (juce::Graphics& g)
 {
     drawStaticLayer (g);
+    paintRipples (g);
     paintTaps (g);
     paintReadout (g);
 }
@@ -238,6 +264,24 @@ void EchoView::paintTaps (juce::Graphics& g)
         // A cap at the tip, so the loudness reads at a glance.
         const float tipY = tap.channel == 0 ? bar.getY() : bar.getBottom();
         g.fillEllipse (juce::Rectangle<float> (hot ? 9.0f : 6.0f, hot ? 9.0f : 6.0f).withCentre ({ x, tipY }));
+    }
+}
+
+void EchoView::paintRipples (juce::Graphics& g)
+{
+    // Kept to the clear area: nothing live moves under the glass.
+    juce::Graphics::ScopedSaveState s (g);
+    g.reduceClipRegion (clear.getSmallestIntegerContainer());
+    for (const auto& r : ripples)
+    {
+        const float t = r.age / kRippleSeconds;
+        if (t >= 1.0f)
+            continue;
+        const float grow = 1.0f - (1.0f - t) * (1.0f - t); // fast out, slowing down
+        const float radius = 4.0f + (kRippleRadius - 4.0f) * grow;
+        const float alpha = 0.6f * r.strength * std::pow (1.0f - t, 1.5f);
+        g.setColour (colours::accent.withAlpha (alpha));
+        g.drawEllipse (juce::Rectangle<float> (radius * 2.0f, radius * 2.0f).withCentre ({ r.x, r.y }), 1.5f - 0.8f * t);
     }
 }
 

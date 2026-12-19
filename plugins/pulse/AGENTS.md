@@ -7,14 +7,14 @@ Tide Pulse is a tremolo, auto-pan and harmonic tremolo, locked to the song. The 
 | Path | What lives there |
 |---|---|
 | `Source/dsp/` | LFO, shapes, gains and the band split: the whole engine. `Engine::wave()` and `gains()` are static so the display draws what the engine plays. The crossover comes from `shared/tide_dsp/` |
-| `Source/ui/` | The two-cycle wave display with its playhead, and the Band panel's display |
+| `Source/ui/` | The two-cycle wave display, split into left (or lows) above and right (or highs) below, with its playhead, and the Band panel's display |
 
 ## Rules
 
 - **Identity:** `Tide` / `TdPu`, bundle ID `com.tide.pulse`, accent lime yellow.
 - **Lighting follows the pulse.** Accent light on the left follows the left channel's gain and on the right the right's, so pan sweeps it across and a stereo offset alternates it; in harmonic mode the lows light the left and the highs the right. Scaled by the input level (`updateLights` in `Source/PluginEditor.cpp`).
 - **No latency.** The crossovers are minimum phase; latency stays 0.
-- **Locked to the song.** While Logic plays, a synced cycle follows the song position (`Transport`); when it stops, the LFO runs on at the synced rate. The tempo and position are not parameters.
+- **Locked to the song.** While the host plays, a synced cycle follows the song position (`Transport`); when it stops, the LFO runs on at the synced rate. The tempo and position are not parameters.
 - **No clicks.** Square and ramp edges are never shorter than `kMinEdgeMs`; a shape or mode change or a playhead jump crossfades; depth and the offsets glide. `testNoClicks` checks every kind of change; extend it when you add one.
 - **Stable choice lists** include the note values (`noteNames()` and `dsp::kNoteBeats`, same order), the shapes and the modes. Append only.
 

@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "tide_dsp/Dynamics.h"
+#include "tide_dsp/EqDesign.h" // with Filters.h: the shared headers must work together
 #include "tide_dsp/Filters.h"
 
 #include <complex>
@@ -56,7 +57,7 @@ static void testCrossoverSumsToAllpass()
 {
     std::printf ("Linkwitz-Riley bands sum flat, and allpass() matches their sum\n");
     const double sr = 48000.0;
-    for (int slope = 0; slope < kNumSlopes; ++slope)
+    for (int slope = 0; slope < kNumCrossoverSlopes; ++slope)
     {
         const auto s = splitImpulse (slope, 1000.0, sr);
         float worstFlat = 0.0f, worstMatch = 0.0f;
@@ -74,7 +75,7 @@ static void testMagnitudeHelpers()
 {
     std::printf ("magnitude helpers match the filters (the displays rely on them)\n");
     const double sr = 48000.0;
-    for (int slope = 0; slope < kNumSlopes; ++slope)
+    for (int slope = 0; slope < kNumCrossoverSlopes; ++slope)
     {
         const auto s = splitImpulse (slope, 1000.0, sr);
         float worst = 0.0f;
@@ -167,6 +168,46 @@ static void testGainSmootherTimes()
     }
 }
 
+static double bellDb (FilterType type, PhaseMode mode, double gainDb, double q, double fc, double sr, double hz)
+{
+    return bandResponseDb (makePrototype (type, gainDb, q, 0), type, mode, fc, sr, hz);
+}
+
+static void testBellDesign()
+{
+    std::printf ("EQ design: bells hit their gain, and a cut undoes a boost\n");
+    const double sr = 48000.0;
+    for (auto mode : { PhaseMode::minimum, PhaseMode::matched })
+    {
+        const double at = bellDb (FilterType::bell, mode, 6.0, 2.0, 1000.0, sr, 1000.0);
+        const double far = bellDb (FilterType::bell, mode, 6.0, 2.0, 1000.0, sr, 100.0);
+        const double flat = bellDb (FilterType::bell, mode, 0.0, 2.0, 1000.0, sr, 1234.0);
+        CHECK (std::abs (at - 6.0) < 0.01, "bell should be +6 dB at its frequency (%.3f)", at);
+        CHECK (std::abs (far) < 0.1, "bell should be near 0 dB three octaves away (%.3f)", far);
+        CHECK (std::abs (flat) < 1e-9, "a 0 dB bell should be flat");
+    }
+
+    // The bilinear bell's cut is the inverse of its boost, so the two in series are flat.
+    std::array<Coeffs, kMaxSections> boost, cut;
+    designBand (makePrototype (FilterType::bell, 9.0, 1.5, 0), FilterType::bell, PhaseMode::minimum, 3000.0, sr, boost);
+    designBand (makePrototype (FilterType::bell, -9.0, 1.5, 0), FilterType::bell, PhaseMode::minimum, 3000.0, sr, cut);
+    double worst = 0.0;
+    for (double hz = 20.0; hz < 20000.0; hz *= 1.1)
+    {
+        const double w = 2.0 * kPi * hz / sr;
+        worst = std::max (worst, std::abs (10.0 * std::log10 (boost[0].magnitudeSquared (w) * cut[0].magnitudeSquared (w))));
+    }
+    std::printf ("  boost then cut: within %.2g dB\n", worst);
+    CHECK (worst < 1e-6, "a cut should undo the same boost");
+
+    // Near the top, matched keeps the analog shape where bilinear squeezes it.
+    const double analog = 10.0 * std::log10 (makePrototype (FilterType::bell, 6.0, 1.0, 0).magnitudeSquared (20000.0 / 15000.0));
+    const double matched = bellDb (FilterType::bell, PhaseMode::matched, 6.0, 1.0, 15000.0, sr, 20000.0);
+    const double bilinear = bellDb (FilterType::bell, PhaseMode::minimum, 6.0, 1.0, 15000.0, sr, 20000.0);
+    std::printf ("  15 kHz bell at 20 kHz: analog %.2f, matched %.2f, bilinear %.2f dB\n", analog, matched, bilinear);
+    CHECK (std::abs (matched - analog) < std::abs (bilinear - analog), "matched should stay closer to analog near Nyquist");
+}
+
 int main()
 {
     testCrossoverSumsToAllpass();
@@ -174,6 +215,7 @@ int main()
     testModulatedCutoffStaysStable();
     testGainComputer();
     testGainSmootherTimes();
+    testBellDesign();
     std::printf (failures == 0 ? "\nAll shared DSP tests passed.\n" : "\n%d check(s) failed.\n", failures);
     return failures == 0 ? 0 : 1;
 }

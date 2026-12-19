@@ -1,0 +1,38 @@
+name: Idea or feature
+description: A change to a plug-in, or a new plug-in for the suite.
+labels: [enhancement]
+body:
+  - type: dropdown
+    id: plugin
+    attributes:
+      label: For
+      description: Keep this list in step with the plug-ins in the README.
+      options:
+        - Tide Press
+        - Tide Shape
+        - Tide Echo
+        - Tide Pulse
+        - Tide Carve
+        - Tide Width
+        - Tide Swell
+        - Several, or the suite's look
+        - A new plug-in
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What it should do
+      description: What you want to be able to do with a sound or a mix, not how to build it.
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why
+      description: What you do today instead, and what is missing from the tools you have.
+  - type: textarea
+    id: look
+    attributes:
+      label: How it might look or work
+      description: Controls, the display, what the light behind the glass should follow. Sketches and references are welcome.

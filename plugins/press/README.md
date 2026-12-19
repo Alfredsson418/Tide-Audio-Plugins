@@ -1,15 +1,15 @@
 # Tide Press
 
-A band-limited sidechain compressor for Logic Pro (AUv2 + AUv3, macOS), part of the **Tide** plug-in suite. Only the frequency range you pick is compressed; the rest passes untouched. Inspired by the LSP Sidechain Compressor's feature set; all code is original.
+A band-limited sidechain compressor (Audio Unit, AUv2 + AUv3, for macOS), part of the **Tide** plug-in suite. Only the frequency range you pick is compressed; the rest passes untouched. Inspired by the LSP Sidechain Compressor's feature set; all code is original.
 
 ![Tide Press in its glass interface: the spectrum with the band, the gain-reduction history, and the Band, Dynamics and Side Chain Filter panels](docs/screenshot.png)
 
 ## Features
 
 - **Band:** low and high edges with 12/24/48 dB/oct Linkwitz-Riley slopes. Switch an edge off for low- or high-shelf compression, both off for full-band.
-- **Sidechain:** external (Logic's Side Chain menu) or internal, with a high-pass and low-pass on the detector and *Listen* to hear it.
+- **Sidechain:** external (the host's side-chain input) or internal, with a high-pass and low-pass on the detector and *Listen* to hear it.
 - **Dynamics:** threshold, ratio, knee, attack, release, makeup, lookahead (0–10 ms), mix, peak/RMS, stereo link.
-- **Display:** live spectrum with draggable band edges, gain-reduction curve, meter and 6 s history.
+- **Display:** live spectrum with draggable band edges, gain-reduction curve, meter and 6 s history. The key is shown before (dashed) and after the side-chain filters, over their response; drag the HP and LP pills to set them, double-click one to switch it on or off.
 - **Glass interface:** controls on frosted glass, lit from behind by the audio: amber for gain reduction, violet for the key, green for the band. With *Reduce Transparency* on, the panels turn solid.
 - Factory presets, full automation, constant 10 ms latency, real-time safe, about 0.2 % of one core.
 
@@ -24,7 +24,7 @@ scripts/snapshot.sh press out.png       # render the editor to a PNG and time a 
 scripts/validate.sh press               # install the AU and run auval
 ```
 
-Outputs are in `build/plugins/press/TidePress_artefacts/Release/`. Never change the AU codes (`Tide` / `TdPr`): Logic stores them in sessions.
+Outputs are in `build/plugins/press/TidePress_artefacts/Release/`. Never change the AU codes (`Tide` / `TdPr`): hosts store them in sessions.
 
 ## Code
 

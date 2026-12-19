@@ -89,10 +89,11 @@ void TidePressProcessor::processBlockBypassed (juce::AudioBuffer<float>& buffer,
         engine.processBypassed (mainBus.getArrayOfWritePointers(), numMain, buffer.getNumSamples());
 }
 
-void TidePressProcessor::pushAnalysis (const float* output, const float* sidechain, int numSamples) noexcept
+void TidePressProcessor::pushAnalysis (const float* output, const float* sidechain, const float* sidechainUnfiltered, int numSamples) noexcept
 {
     ui.output.push (output, numSamples);
     ui.sidechain.push (sidechain, numSamples);
+    ui.sidechainUnfiltered.push (sidechainUnfiltered, numSamples);
 }
 
 //==============================================================================

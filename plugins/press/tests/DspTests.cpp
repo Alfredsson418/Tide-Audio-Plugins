@@ -273,7 +273,7 @@ static void testNoAllocationsAndCpu()
     struct Sink : AnalyzerSink
     {
         float acc = 0.0f;
-        void pushAnalysis (const float* o, const float* s, int n) noexcept override { for (int i = 0; i < n; ++i) acc += o[i] + s[i]; }
+        void pushAnalysis (const float* o, const float* s, const float* raw, int n) noexcept override { for (int i = 0; i < n; ++i) acc += o[i] + s[i] + raw[i]; }
     } sink;
 
     Engine e;

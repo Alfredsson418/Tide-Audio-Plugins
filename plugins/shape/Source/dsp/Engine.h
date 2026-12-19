@@ -5,7 +5,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
-#include "Filters.h"
+#include "tide_dsp/EqDesign.h"
 #include "LinearPhase.h"
 #include "tide_dsp/Dynamics.h"
 

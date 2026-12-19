@@ -1,6 +1,6 @@
 # Tide suite: instructions for coding agents
 
-This repository holds every plug-in of the **Tide** suite for Logic Pro (AUv2 + AUv3, macOS, JUCE, C++20). Read [README.md](README.md) for the plug-ins and building. Each plug-in has its own `plugins/<name>/AGENTS.md` with the rules that apply only to it; read it before you change that plug-in.
+This repository holds every plug-in of the **Tide** suite of Audio Units (AUv2 + AUv3, macOS, JUCE, C++20). They are made with Logic Pro in mind: each one must do something Logic's own plug-ins don't, or clearly expand one that has few features (see [ROADMAP.md](ROADMAP.md)). Keep that rationale here and in the roadmap; the READMEs and the GitHub templates name no host. Read [README.md](README.md) for the plug-ins and building. Each plug-in has its own `plugins/<name>/AGENTS.md` with the rules that apply only to it; read it before you change that plug-in.
 
 ## Layout
 
@@ -13,9 +13,10 @@ This repository holds every plug-in of the **Tide** suite for Logic Pro (AUv2 + 
 | `plugins/<name>/tools/Snapshot.cpp` | Renders the editor to a PNG | |
 | `plugins/<name>/CMakeLists.txt` | The plug-in's identity, sources and accent | |
 | `shared/tide_style/` | JUCE module with the suite's look, used by every plug-in | Nothing specific to one plug-in goes here |
-| `shared/tide_dsp/` | Header-only engine code used by more than one plug-in (the crossover, the gain computer), with its own `tests/` | No JUCE; include as `"tide_dsp/…"` and link `tide_dsp` |
+| `shared/tide_analysis/` | JUCE module with the audio-to-UI sample FIFO and the FFT spectrum analyser, for the plug-ins that draw a spectrum | Link `tide_analysis` (and `juce_dsp`); the FIFO is the only part the audio thread touches |
+| `shared/tide_dsp/` | Header-only engine code used by more than one plug-in (the crossover, the EQ design, the gain computer), with its own `tests/` | No JUCE; include as `"tide_dsp/…"` and link `tide_dsp` |
 | `scripts/` | Build, check, snapshot, auval; they take plug-in names | |
-| `CMakeLists.txt` | JUCE, tide_style, tide_dsp and options, then every `plugins/*/` | |
+| `CMakeLists.txt` | JUCE, tide_style, tide_analysis, tide_dsp and options, then every `plugins/*/` | |
 
 ## Commit regularly
 
@@ -24,8 +25,13 @@ The user wants a steady history of small commits.
 - **Commit after every self-contained change that passes `scripts/check.sh`.** Examples: one fix, one feature, one refactor, one docs update. Don't let unrelated changes pile up in the working tree, and don't wait until the end of a session.
 - **One logical change per commit.** If you notice an unrelated problem, finish and commit the current change first, then fix the other one in its own commit. A change to one plug-in and a change to another are two commits.
 - **Never commit a broken state.** Run `scripts/check.sh` before every commit that touches code. Docs-only commits don't need it.
-- **Message format:** a short imperative subject (at most 72 characters, no trailing period), a blank line, then a body explaining *why*, plus anything a reviewer should know. Say what you verified, and what you couldn't verify (for example "not tested in Logic").
-- **Branches:** work on a feature branch (`feat/…`, `fix/…`, `docs/…`), never directly on `main`. Don't push, merge, rebase published history, or force-push unless the user asks.
+- **Message format:** a short imperative subject (at most 72 characters, no trailing period), a blank line, then a body explaining *why*, plus anything a reviewer should know. Say what you verified, and what you couldn't verify (for example "not tried in a host").
+- **Branches:** work on a feature branch (`feat/…`, `fix/…`, `docs/…`), never directly on `main` or `dev`. Don't push, merge, rebase published history, or force-push unless the user asks.
+- **Pull requests, `dev` before `main`:** a ruleset on GitHub protects `main` and `dev`. Every change reaches them through a pull request; direct pushes, force pushes and deletions are refused, for the user too.
+  - When the user asks to merge or push, push the feature branch and open a pull request into `dev` (`gh pr create --base dev`). Merge it only when the user asks.
+  - Open a pull request from `dev` into `main` only after the user says they have tried out the plug-ins built from `dev`. A request to merge into `main` before then is a request for a pull request into `dev`: say so, and ask whether they have tested it.
+  - Merge with a merge commit, not squash or rebase: feature branches keep their small commits, and `dev` and `main` keep the same history, so the next `dev` to `main` pull request merges cleanly.
+  - After a merge, update the local `dev` (or `main`) from GitHub before starting the next branch from it.
 - **Never commit:**
   - `build*/` or other build output
   - downloaded JUCE checkouts
@@ -40,6 +46,8 @@ scripts/check.sh press            # only the plug-ins named
 JUCE_DIR=/path/to/JUCE scripts/check.sh
 ```
 
+- **CI** (`.github/workflows/check.yml`) runs `scripts/check.sh` with every plug-in and auval on each one, for every pull request into `dev` or `main` and again after each merge. A merge also keeps the built AUv2 components as a download for two weeks. Don't merge a pull request whose check is red; a new plug-in is picked up on its own.
+- **Compatibility** (`.github/workflows/compat.yml`) builds on each Apple Silicon macOS runner GitHub offers, with the oldest and newest Xcode, and runs `scripts/compat.sh`: auval, both slices present, and no binary needing a newer macOS than the deployment target. Intel Macs are not supported: the builds stay universal, but nothing runs the Intel slice. It runs on pull requests into `main`, weekly and on demand, and puts a table in the run's summary, which the README's badge links to. When the matrix changes (GitHub retires runner images), update the Compatibility table in the README to match. Its *Tried in a host* column is the user's to fill in: change it only when they say they have tried every plug-in on that macOS.
 - Run `scripts/check.sh` with no names before committing a change to `shared/`, `scripts/` or the root `CMakeLists.txt`: it must keep every plug-in building.
 - **UI changes:** look at them before committing. `scripts/snapshot.sh <name> out.png` renders the editor at Retina scale and prints the cost of a UI frame; open the PNG. Check the Reduce Transparency fallback with `TIDE_REDUCE_TRANSPARENCY=1`. Keep a full Retina repaint well under 16 ms: anything redrawn every frame must be cheap, and large gradients or shadows belong in cached images. A change to `shared/tide_style` is a UI change to every plug-in: snapshot each one.
 - `scripts/build.sh` (Xcode generator) is the only way to build AUv3.
@@ -56,7 +64,7 @@ JUCE_DIR=/path/to/JUCE scripts/check.sh
 
   `prepare()` is the only place an engine allocates. Each plug-in's allocation-counting test must stay at zero.
 - **Sample-rate independence.** Express every time and frequency constant in ms or Hz and convert it using the sample rate.
-- **Stable identifiers.** Logic stores these in sessions, so never rename or renumber them:
+- **Stable identifiers.** Hosts store these in sessions, so never rename or renumber them:
   - parameter IDs (`Source/Parameters.h`)
   - choice-parameter value lists
   - plug-in codes (manufacturer `Tide`, each plug-in's subtype)
@@ -80,10 +88,21 @@ JUCE_DIR=/path/to/JUCE scripts/check.sh
   | Tide Shape | `plugins/shape` | `TdSh` | coral pink |
   | Tide Echo | `plugins/echo` | `TdEc` | ice blue |
   | Tide Pulse | `plugins/pulse` | `TdPu` | lime yellow |
+  | Tide Carve | `plugins/carve` | `TdCv` | deep blue |
+  | Tide Width | `plugins/width` | `TdWd` | cyan |
+  | Tide Swell | `plugins/swell` | `TdSw` | moonlight white |
 
 - **Shared DSP:** when a second plug-in needs engine code another one has, move it to `shared/tide_dsp/` with tests instead of copying it. Run `scripts/check.sh` with no names after changing it.
 - **Shared style:** use `shared/tide_style` as it is; don't fork it or copy it into a plug-in. Changes to it must stay generic and keep every plug-in building and looking right.
-- **Colour:** each plug-in has one accent, set with `TIDE_ACCENT_COLOUR` and `TIDE_ACCENT_SOFT_COLOUR` in its `CMakeLists.txt`. The background is black, amber always means gain reduction, and violet always means the sidechain or key.
+- **Colour:** each plug-in has one accent, set with `TIDE_ACCENT_COLOUR` and `TIDE_ACCENT_SOFT_COLOUR` in its `CMakeLists.txt`, for its own job. The background is black. These colours are reserved for the whole suite (`shared/tide_style/style/TideColours.h`, listed in the README's Colours section):
+
+  | Colour | Name in code | Means | Never use it for |
+  |---|---|---|---|
+  | Amber `#F2A83B` | `colours::reduction` | Gain reduction: turned down, cut or ducked | Anything else, including a plug-in's accent |
+  | Violet `#B18CF0` | `colours::sidechain` | The side chain or key | Anything else, including a plug-in's accent |
+  | Red `#E8664F` | `colours::warning` | Something needs attention: no side-chain bus, out of phase | Decoration, or a normal state |
+
+  No accent may be close enough to one of them to be mistaken for it. When a new meaning is shared by two plug-ins, add it here, to `TideColours.h` and to the README's table, not as a plug-in's own colour.
 - **Look:**
   - Lay controls on `tide::GlassPanel`s over a full-window display.
   - **Reactive lighting follows the plug-in's function.** The light behind the glass shows what the plug-in is doing, not just how loud the audio is: a compressor glows with its gain reduction, an EQ with the energy in each band, and so on. Put each light behind the controls it belongs to, in that function's colour (amber for gain reduction, violet for the key, the accent or band colours for the plug-in's own job). Each plug-in's AGENTS.md says what drives its lights; decide this for a new plug-in before building its editor.
@@ -94,10 +113,10 @@ JUCE_DIR=/path/to/JUCE scripts/check.sh
 
 ## Adding a plug-in
 
-1. Start from its entry in [ROADMAP.md](ROADMAP.md), if it has one, and remove it from there once it is added. Copy an existing plug-in's folder to `plugins/<name>` (lower case, one word) and rename its target, product name, bundle ID, subtype, export prefix and accent. Pick a subtype and accent no other plug-in uses, and keep clear of amber and violet.
+1. Start from its entry in [ROADMAP.md](ROADMAP.md), if it has one, and remove it from there once it is added. Copy an existing plug-in's folder to `plugins/<name>` (lower case, one word) and rename its target, product name, bundle ID, subtype, export prefix and accent. Pick a subtype and accent no other plug-in uses, and keep clear of the reserved colours (amber, violet and red).
 2. Replace its `Source/`, `tests/` and `tools/` with the new plug-in's, keeping the same split.
 3. Rewrite its `AGENTS.md` (only what is specific to it: purpose, latency, what drives its lighting, extra rules) and `README.md`, and keep its one-line `CLAUDE.md`.
-4. Add it to the table above and as a cell in the root README's grid: screenshot, name and one line, two plug-ins per row.
+4. Add it to the table above, to the plug-in lists in the issue forms (`.github/ISSUE_TEMPLATE/`), and as a cell in the root README, in the group for what it does (Dynamics, EQ, Time and modulation, Stereo and space; start a new group when none fits): screenshot, name and one line, two plug-ins per row.
 5. `scripts/check.sh` picks it up on its own.
 
 ## Style

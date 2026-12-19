@@ -102,7 +102,7 @@ public:
         for (int i = 0; i < (int) factory.size(); ++i)
             presets.addItem (factory[(size_t) i].name, i + 1);
         presets.setTitle ("Factory presets");
-        presets.setTooltip ("Factory presets. Save your own with Logic's plug-in settings menu.");
+        presets.setTooltip ("Factory presets. Save your own with the host's preset menu.");
         presets.onChange = [this] {
             const int index = presets.getSelectedId() - 1;
             if (index >= 0 && index != processor.getCurrentProgram())
@@ -270,8 +270,8 @@ private:
             auto plain = [&] (ids::Field f) { auto& p = param (state, ids::band (b, f)); return p.convertFrom0to1 (p.getValue()); };
             if (plain (ids::Field::on) >= 0.5f && plain (ids::Field::dynamic) >= 0.5f && juce::roundToInt (plain (ids::Field::key)) == 1
                 && dsp::typeUsesGain ((dsp::FilterType) juce::roundToInt (plain (ids::Field::type))) && mode != dsp::PhaseMode::linear)
-                // Logic sends silence until a source is chosen, so this can't tell whether one is.
-                return processor.ui.sideChainActive.load() ? "Keyed by the side chain: pick its source in the plug-in header"
+                // Hosts may send silence until a source is chosen, so this can't tell whether one is.
+                return processor.ui.sideChainActive.load() ? "Keyed by the side chain: route a track to it in the host"
                                                            : "No side-chain input: the band listens to silence";
         }
         return {};
