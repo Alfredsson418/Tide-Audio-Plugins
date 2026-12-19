@@ -16,6 +16,19 @@ Candidates for the next Tide plug-ins. Each one must do something Logic's built-
 
 Pick each accent when work starts, and add it to the identity table in [AGENTS.md](AGENTS.md). Reserved for the whole suite (see the Colour rule in AGENTS.md): amber (gain reduction), violet (key) and red (warning). Taken: northern-lights green (Press), coral pink (Shape), ice blue (Echo), lime yellow (Pulse), deep blue (Carve), cyan (Width), moonlight white (Swell), acid green (Clip). Crimson is not free: it sits between Shape's coral pink and the warning red. Few clearly separate hues are left; check a new accent against every reserved and taken colour.
 
+No clearly separate hue is left, so the planned accents stand apart by lightness and saturation as much as by hue. Each becomes fixed only when its plug-in is added:
+
+| Plug-in | Accent | Kept apart from |
+|---|---|---|
+| Haze | champagne `#E3CFA0` | amber, by being pale and greyed; Swell's white, by being warm |
+| Freeze | deep teal `#1FA090` | Width's cyan and Press's green, by being much darker |
+| Chop | wine `#A8326E` | Align's magenta and Shape's coral pink, by being darker |
+| Choir | rose quartz `#F4A9C6` | Shape's coral pink, by being pale |
+| Gate | olive `#A3A83A` | Pulse's lime, by being darker; amber, which Gate also shows, by hue |
+| Stage | steel `#8A9AAE` | everything, by its low saturation; its lights glow fainter than a saturated accent's |
+
+Ruled out: gold and bronze (too near amber), periwinkle (too near violet, and Gate shows the key) and mint (too near Press's green).
+
 ## Suite work
 
 - **Shared DSP:** Press's crossover is in `shared/tide_dsp/`, used by Press, Pulse and Width, and ready for Gate; so are its gain computer and smoothing, used by Press, Shape's dynamic bands and Carve, and ready for Gate. Shape's EQ design is there too, used by Shape and Carve. Move more there as other plug-ins need it: Width's band matrix and stereo analysis (Stage), Echo's delay line (Stage, Haze, Chop).
