@@ -98,7 +98,8 @@ public:
         float in[TideClipProcessor::UiFeed::kChunks], out[TideClipProcessor::UiFeed::kChunks];
         const int n = processor.ui.pullChunks (in, out, TideClipProcessor::UiFeed::kChunks);
         view.pushChunks (in, out, n);
-        view.setFrame (params, clipDb);
+        updateLightLevels (clipDb, outPeak, dt);
+        view.setFrame (params, clipDb, clipLight.value, outLight.value);
 
         // Nothing live moves under the glass, so the blurred backdrop only needs taking again
         // when the background behind it changes.
@@ -108,7 +109,7 @@ public:
             backdrop.capture (view);
             repaint();
         }
-        updateLights (clipDb, outPeak, dt);
+        updateLights();
         syncPresetMenu();
     }
 
@@ -160,8 +161,9 @@ public:
 
 private:
     //==============================================================================
-    // Light behind the glass follows what Clip does: amber behind Drive and Clip with how much is
-    // clipped off, Clip's green behind Output with what comes out. Drawn into the small blurred
+    // Light follows what Clip does: amber behind Drive and Clip with how much is clipped off,
+    // Clip's green behind Output with what comes out. The view lights the display the same way
+    // (ClipView::paintGlow). Drawn into the small blurred
     // backdrop, so it costs a few gradients on a quarter-size image, not a recapture.
     struct Light
     {
@@ -173,12 +175,15 @@ private:
         }
     };
 
-    void updateLights (float clipDb, float outPeak, float dt)
+    void updateLightLevels (float clipDb, float outPeak, float dt)
     {
         clipLight.follow (juce::jlimit (0.0f, 1.0f, clipDb / 6.0f), dt);
         const float outDb = 20.0f * std::log10 (outPeak + 1.0e-6f);
         outLight.follow (juce::jlimit (0.0f, 1.0f, (outDb + 40.0f) / 40.0f), dt);
+    }
 
+    void updateLights()
+    {
         if (glass::prefersReducedTransparency())
             return; // solid panels: nothing would show
 

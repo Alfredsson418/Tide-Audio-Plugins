@@ -25,8 +25,9 @@ public:
 
     /** New chunks, oldest first: the driven and the clipped peak, linear. */
     void pushChunks (const float* in, const float* out, int count);
-    /** Once per frame: the settings and the clipping now (dB, held by the editor). */
-    void setFrame (const dsp::EngineParams&, float clipDb);
+    /** Once per frame: the settings, the clipping now (dB, held by the editor), and the editor's
+        two lights (0..1): how much is clipped off, and how loud the output is. */
+    void setFrame (const dsp::EngineParams&, float clipDb, float clipLight, float outLight);
 
     /** The part of the view not covered by glass, in local coordinates. Live drawing stays inside it. */
     void setClearArea (juce::Rectangle<float> area);
@@ -56,6 +57,20 @@ private:
     void paintGrid (juce::Graphics&);
     void paintWaveform (juce::Graphics&);
     void paintCurve (juce::Graphics&);
+    void paintGlow (juce::Graphics&);
+    /** A soft glow in `colour` filling the ellipse in `area`, kept inside the clear area. */
+    void glow (juce::Graphics&, juce::Rectangle<float> area, juce::Colour colour, float amount);
+
+    /** Glows drawn once at the screen's resolution and then only faded: an image drawn without
+        scaling is the one cheap way to put this much soft light on screen every frame. */
+    struct GlowLayer
+    {
+        juce::Image image;
+        juce::String key;
+        juce::Rectangle<float> area;
+    };
+    void drawLayer (juce::Graphics&, GlowLayer&, const juce::String& key, juce::Rectangle<float> area, float opacity,
+                    const std::function<void (juce::Graphics&)>& paintLights);
 
     juce::RangedAudioParameter &ceiling, &softness;
     juce::ParameterAttachment ceilingAttachment, softnessAttachment; // carry the drag gestures
@@ -63,7 +78,9 @@ private:
     float dragStartSoftness = 0.0f, dragStartX = 0.0f;
 
     dsp::EngineParams params;
-    float clipDb = 0.0f;
+    float clipDb = 0.0f, clipLight = 0.0f, outLight = 0.0f;
+    juce::Image amberGlow, greenGlow; // soft round lights, the source of every glow
+    GlowLayer heatTop, heatBottom;
     std::vector<float> historyIn, historyOut; // rings of kHistory
     int historyWrite = 0;
     float lastIn = 0.0f; // the newest driven peak, for the dot on the curve

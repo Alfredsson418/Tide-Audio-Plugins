@@ -47,10 +47,12 @@ void ClipView::pushChunks (const float* in, const float* out, int count)
     }
 }
 
-void ClipView::setFrame (const dsp::EngineParams& p, float db)
+void ClipView::setFrame (const dsp::EngineParams& p, float db, float clip, float out)
 {
     params = p;
     clipDb = db;
+    clipLight = clip;
+    outLight = out;
     repaint (clear.getSmallestIntegerContainer()); // the waveform scrolls every frame
 }
 
@@ -102,6 +104,7 @@ void ClipView::paint (juce::Graphics& g)
     drawStaticLayer (g);
     juce::Graphics::ScopedSaveState s (g);
     g.reduceClipRegion (clear.getSmallestIntegerContainer());
+    paintGlow (g);
     paintWaveform (g);
     paintCurve (g);
 }
@@ -194,6 +197,71 @@ void ClipView::paintGrid (juce::Graphics& g)
     g.drawText ("out", juce::Rectangle<float> (curvePlot.getX() - 30.0f, curvePlot.getY(), 26.0f, 14.0f), juce::Justification::centredRight, false);
     g.drawText ("now", juce::Rectangle<float> (wavePlot.getRight() - 40.0f, wavePlot.getBottom() + 4.0f, 40.0f, 14.0f), juce::Justification::centredRight, false);
     g.drawText ("3 s ago", juce::Rectangle<float> (wavePlot.getX(), wavePlot.getBottom() + 4.0f, 80.0f, 14.0f), juce::Justification::centredLeft, false);
+}
+
+void ClipView::glow (juce::Graphics& g, juce::Rectangle<float> area, juce::Colour colour, float amount)
+{
+    if (amount < 0.004f)
+        return;
+    // One small image per colour with a soft falloff and no hard core, drawn with plain opacity:
+    // tinting an image as it is drawn costs several times more.
+    auto& image = colour == colours::reduction ? amberGlow : greenGlow;
+    if (! image.isValid())
+    {
+        constexpr int size = 96;
+        image = juce::Image (juce::Image::ARGB, size, size, true);
+        juce::Graphics ig (image);
+        juce::ColourGradient grad (colour, size * 0.5f, size * 0.5f, colour.withAlpha (0.0f), size, size * 0.5f, true);
+        grad.addColour (0.4, colour.withAlpha (0.5f));
+        ig.setGradientFill (grad);
+        ig.fillEllipse (0.0f, 0.0f, (float) size, (float) size);
+    }
+    // Squeezed to stay clear of the clear area's top and bottom: a light cut off at its edge
+    // would show as a seam in the gaps between the glass panels.
+    const float room = juce::jmin (area.getCentreY() - clear.getY(), clear.getBottom() - area.getCentreY()) - 4.0f;
+    if (room <= 4.0f)
+        return;
+    area = area.withSizeKeepingCentre (area.getWidth(), juce::jmin (area.getHeight(), 2.0f * room));
+    g.setOpacity (juce::jlimit (0.0f, 1.0f, amount));
+    g.drawImage (image, area, juce::RectanglePlacement::stretchToFit);
+    g.setOpacity (1.0f);
+}
+
+void ClipView::drawLayer (juce::Graphics& g, GlowLayer& layer, const juce::String& key, juce::Rectangle<float> area, float opacity,
+                          const std::function<void (juce::Graphics&)>& paintLights)
+{
+    if (opacity < 0.004f)
+        return;
+    const float scale = juce::jmax (0.1f, g.getInternalContext().getPhysicalPixelScaleFactor());
+    area = area.getIntersection (clear).getSmallestIntegerContainer().toFloat();
+    const auto fullKey = key + "/" + juce::String (scale) + "/" + area.toString();
+    if (layer.key != fullKey || ! layer.image.isValid())
+    {
+        layer.image = juce::Image (juce::Image::ARGB, juce::jmax (1, juce::roundToInt (area.getWidth() * scale)),
+                                   juce::jmax (1, juce::roundToInt (area.getHeight() * scale)), true);
+        juce::Graphics lg (layer.image);
+        lg.addTransform (juce::AffineTransform::translation (-area.getX(), -area.getY()).scaled (scale));
+        paintLights (lg);
+        layer.key = fullKey;
+        layer.area = area;
+    }
+    g.setOpacity (juce::jlimit (0.0f, 1.0f, opacity));
+    g.drawImage (layer.image, layer.area, juce::RectanglePlacement::stretchToFit); // 1:1 on screen
+    g.setOpacity (1.0f);
+}
+
+void ClipView::paintGlow (juce::Graphics& g)
+{
+    // Light that follows what Clip does: amber heat along each ceiling line with how much is
+    // clipped off (the output's green light is the one around the curve's dot). Two narrow bands
+    // rather than one area spanning both: a layer costs in proportion to the pixels it covers,
+    // about 1 ms per million at Retina scale.
+    for (bool upper : { true, false })
+    {
+        const auto area = juce::Rectangle<float> (wavePlot.getWidth() * 1.05f, 90.0f).withCentre ({ wavePlot.getCentreX(), ceilingY (upper) });
+        drawLayer (g, upper ? heatTop : heatBottom, juce::String (params.ceilingDb, 2), area, 0.5f * clipLight,
+                   [&] (juce::Graphics& lg) { glow (lg, area, colours::reduction, 1.0f); });
+    }
 }
 
 void ClipView::paintWaveform (juce::Graphics& g)
@@ -294,6 +362,8 @@ void ClipView::paintCurve (juce::Graphics& g)
     {
         const auto p = curvePoint (in, dsp::clipCurve (in, k));
         const auto colour = in > 1.0f - k ? colours::reduction : colours::accent;
+        const float size = 110.0f + 60.0f * outLight; // grows with the level going out
+        glow (g, juce::Rectangle<float> (size, size).withCentre (p), colour, 0.25f + 0.5f * juce::jmax (clipLight, outLight));
         g.setColour (colour.withAlpha (0.35f));
         g.fillEllipse (juce::Rectangle<float> (16.0f, 16.0f).withCentre (p));
         g.setColour (colour);
