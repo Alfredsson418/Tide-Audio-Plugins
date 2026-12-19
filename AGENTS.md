@@ -25,7 +25,10 @@ The user wants a steady history of small commits.
 - **One logical change per commit.** If you notice an unrelated problem, finish and commit the current change first, then fix the other one in its own commit. A change to one plug-in and a change to another are two commits.
 - **Never commit a broken state.** Run `scripts/check.sh` before every commit that touches code. Docs-only commits don't need it.
 - **Message format:** a short imperative subject (at most 72 characters, no trailing period), a blank line, then a body explaining *why*, plus anything a reviewer should know. Say what you verified, and what you couldn't verify (for example "not tested in Logic").
-- **Branches:** work on a feature branch (`feat/…`, `fix/…`, `docs/…`), never directly on `main`. Don't push, merge, rebase published history, or force-push unless the user asks.
+- **Branches:** work on a feature branch (`feat/…`, `fix/…`, `docs/…`), never directly on `main` or `dev`. Don't push, merge, rebase published history, or force-push unless the user asks.
+- **`dev` before `main`:** finished work goes to `dev` first, never straight to `main`.
+  - When the user asks to merge or push, merge the feature branch into `dev` and push `dev`. Create `dev` from `main` if it doesn't exist.
+  - Merge `dev` into `main` and push `main` only after the user says they have tested the plug-ins built from `dev` (in Logic, for example). A request to merge into `main` before then is a request to update `dev`: say so, and ask whether they have tested it.
 - **Never commit:**
   - `build*/` or other build output
   - downloaded JUCE checkouts
