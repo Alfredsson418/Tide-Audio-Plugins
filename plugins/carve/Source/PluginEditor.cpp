@@ -141,7 +141,8 @@ public:
                 case Status::silent:    return { colours::sidechain.withAlpha (0.4f), "The key is silent: route a track to the side chain" };
                 case Status::none:      break;
             }
-            return { colours::textFaint, "No side-chain input" };
+            // Carve does nothing without a key: a problem, in red, as in Press and Echo.
+            return { colours::warning, "Pick a side chain in the host" };
         }();
         g.setColour (ledColour.withAlpha (0.35f));
         g.fillEllipse (led.expanded (2.5f));

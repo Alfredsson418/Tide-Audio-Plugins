@@ -28,4 +28,5 @@ scripts/check.sh carve
 scripts/snapshot.sh carve out.png                          # a voice-like key over a guitar chord
 TIDE_SNAPSHOT_PRESET=3 scripts/snapshot.sh carve out.png   # another factory preset
 TIDE_SNAPSHOT_PRESET=8 scripts/snapshot.sh carve out.png   # Unmask mode ("Unmask Vocal")
+TIDE_SNAPSHOT_NO_KEY=1 scripts/snapshot.sh carve out.png   # no side chain routed: the red status
 ```
