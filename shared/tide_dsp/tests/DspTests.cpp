@@ -6,6 +6,7 @@
 #include "tide_dsp/EqDesign.h" // with Filters.h: the shared headers must work together
 #include "tide_dsp/Fft.h"
 #include "tide_dsp/Filters.h"
+#include "tide_dsp/Halfband.h"
 
 #include <algorithm>
 #include <complex>
@@ -243,6 +244,33 @@ static void testFft()
     }
 }
 
+static void testHalfband()
+{
+    std::printf ("half-band 2x stage\n");
+    for (int taps : { 17, 63, 95 })
+    {
+        HalfbandStage stage;
+        stage.prepare (halfband (taps, 8.0));
+        const int d = stage.getCentre();
+        // Up and back down: a tone well inside the passband returns unchanged, `centre` later.
+        const double f = 0.1; // of the base rate
+        const int n = 4000;
+        std::vector<float> x ((size_t) n), y ((size_t) n);
+        for (int i = 0; i < n; ++i)
+            x[(size_t) i] = (float) std::sin (2.0 * kPi * f * i);
+        for (int i = 0; i < n; ++i)
+        {
+            float a, b;
+            stage.up (x[(size_t) i], a, b);
+            y[(size_t) i] = stage.down2 (a, b);
+        }
+        float err = 0.0f;
+        for (int i = 1000; i < n; ++i)
+            err = std::max (err, std::abs (y[(size_t) i] - x[(size_t) (i - d)]));
+        CHECK (err < (taps < 30 ? 2.0e-2f : 2.0e-3f), "%d taps: round trip is off by %g at its centre delay %d", taps, (double) err, d);
+    }
+}
+
 int main()
 {
     testCrossoverSumsToAllpass();
@@ -252,6 +280,7 @@ int main()
     testGainSmootherTimes();
     testBellDesign();
     testFft();
+    testHalfband();
     std::printf (failures == 0 ? "\nAll shared DSP tests passed.\n" : "\n%d check(s) failed.\n", failures);
     return failures == 0 ? 0 : 1;
 }
