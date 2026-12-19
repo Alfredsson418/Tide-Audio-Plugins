@@ -410,6 +410,57 @@ static void testStableAtFullFeedback()
     CHECK (peak <= 2.0f + 1.0e-3f, "the limiter should keep the repeats within 2.0 (got %.2f)", peak);
 }
 
+/** The largest wet rise (dB) in each block of a run. */
+static std::vector<float> wetRises (const EngineParams& p, Stereo in, int block = 256)
+{
+    Engine e;
+    e.prepare (48000.0);
+    e.setParams (p);
+    std::vector<float> rises;
+    for (int start = 0; start < (int) in.l.size(); start += block)
+    {
+        const int len = std::min (block, (int) in.l.size() - start);
+        float* ch[] = { in.l.data() + start, in.r.data() + start };
+        EngineMeters m;
+        e.process (ch, 2, nullptr, 0, len, m);
+        rises.push_back (m.maxWetRiseDb);
+    }
+    return rises;
+}
+
+static void testWetRiseMeter()
+{
+    std::printf ("the wet rise meter jumps when a repeat starts and stays low on a held sound\n");
+    // A 20 ms burst: its repeat arrives at 100 ms, block 18 of 256 samples.
+    auto p = bare();
+    p.feedback = 0.0f;
+    Stereo burst { std::vector<float> (48000, 0.0f), std::vector<float> (48000, 0.0f) };
+    for (int i = 0; i < 960; ++i)
+        burst.l[(size_t) i] = burst.r[(size_t) i] = 0.5f * (float) std::sin (2.0 * 3.14159265 * 220.0 * i / 48000.0);
+    const auto rises = wetRises (p, burst);
+    float before = 0.0f, at = 0.0f;
+    for (size_t b = 0; b < rises.size(); ++b)
+    {
+        auto& into = (b + 1) * 256 <= 4800 ? before : at; // block 18 already holds sample 4800
+        into = std::max (into, rises[b]);
+    }
+    std::printf ("  before the repeat %.1f dB, at it %.1f dB\n", before, at);
+    CHECK (before < 0.1f, "rise before any repeat: %.1f dB", before);
+    CHECK (at > 12.0f, "a repeat out of silence should rise by more than 12 dB, got %.1f", at);
+
+    // A held tone, echoed with feedback: once the repeats have built up, no more rises.
+    p.feedback = 0.5f;
+    Stereo tone { std::vector<float> (96000), std::vector<float> (96000) };
+    for (int i = 0; i < 96000; ++i)
+        tone.l[(size_t) i] = tone.r[(size_t) i] = 0.3f * (float) std::sin (2.0 * 3.14159265 * 220.0 * i / 48000.0);
+    const auto held = wetRises (p, tone);
+    float late = 0.0f;
+    for (size_t b = held.size() / 2; b < held.size(); ++b)
+        late = std::max (late, held[b]);
+    std::printf ("  held tone after 1 s %.1f dB\n", late);
+    CHECK (late < 3.0f, "a held tone should not rise, got %.1f dB", late);
+}
+
 static void testNoAllocationsAndCpu()
 {
     std::printf ("no allocations on the audio path; CPU cost\n");
@@ -463,6 +514,7 @@ int main()
     testMixAndWidth();
     testNoZipper();
     testStableAtFullFeedback();
+    testWetRiseMeter();
     testNoAllocationsAndCpu();
     std::printf (failures == 0 ? "\nAll DSP tests passed.\n" : "\n%d check(s) failed.\n", failures);
     return failures == 0 ? 0 : 1;

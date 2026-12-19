@@ -133,7 +133,7 @@ public:
 
     void syncPresetMenu() { presets.setSelectedId (processor.getCurrentProgram() + 1, juce::dontSendNotification); }
 
-    void frame (float inputDb, float wetDb, float duckDb, float keyDb, float dt)
+    void frame (float inputDb, float wetDb, float wetRiseDb, float duckDb, float keyDb, float dt)
     {
         const auto params = reader.read (processor.ui.bpm.load());
         time.setVisible (! params.sync);
@@ -159,7 +159,7 @@ public:
             tapLevels[i].follow (level * (kHeldGlow + (1.0f - kHeldGlow) * onset), dt, kTapReleaseSeconds);
             tapLights[i] = tapLevels[i].value;
         }
-        view.setFrame (params, tapLights, dt);
+        view.setFrame (params, tapLights, wetRiseDb, dt);
         curve.setParams (params);
 
         // Nothing live moves under the glass, so the blurred backdrop only needs taking again
@@ -445,6 +445,7 @@ void TideEchoEditor::advanceFrame (double now)
     const float key = ui.keyDb.exchange (-120.0f);
     const float input = ui.inputDb.exchange (-120.0f);
     const float wet = ui.wetDb.exchange (-120.0f);
+    const float wetRise = ui.wetRiseDb.exchange (0.0f); // an event, not a level: never held over
     const bool fresh = blocks != lastBlockCount || duck > 0.0f || key > -120.0f || input > -120.0f || wet > -120.0f;
     lastBlockCount = blocks;
 
@@ -463,6 +464,6 @@ void TideEchoEditor::advanceFrame (double now)
         heldKey = heldInput = heldWet = -120.0f;
     }
 
-    content->frame (heldInput, heldWet, heldDuck, heldKey, dt);
+    content->frame (heldInput, heldWet, wetRise, heldDuck, heldKey, dt);
 }
 } // namespace tide::echo

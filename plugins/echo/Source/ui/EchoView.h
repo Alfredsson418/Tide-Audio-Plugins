@@ -24,9 +24,11 @@ public:
     explicit EchoView (juce::AudioProcessorValueTreeState& state);
 
     /** Once per frame: the settings (with the host tempo), how lit each tap is (0..1, by index
-        into getTaps(); may be shorter) and the seconds since the last frame. A tap whose light
-        jumps up sends a ripple out from its tip. Repaints only the clear area. */
-    void setFrame (const dsp::EngineParams& params, const std::vector<float>& tapLights, float dt);
+        into getTaps(); may be shorter), how sharply the engine's repeats got louder since the last
+        frame (dB, EngineMeters::maxWetRiseDb) and the seconds since then. A tap whose light jumps
+        up sends a ripple out from its tip, but only if the output really rose, and as strongly as
+        it did. Repaints only the clear area. */
+    void setFrame (const dsp::EngineParams& params, const std::vector<float>& tapLights, float wetRiseDb, float dt);
 
     const std::vector<dsp::Engine::Tap>& getTaps() const noexcept { return taps; }
 
@@ -78,6 +80,7 @@ private:
     };
     std::array<Ripple, 24> ripples;
     std::array<float, kMaxTaps> previousLights {};
+    float recentRiseDb = 0.0f; // the output's rise over the last few frames
     float spanSeconds = 1.0f;
 
     juce::Rectangle<float> clear, plot;

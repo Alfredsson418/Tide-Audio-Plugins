@@ -62,6 +62,7 @@ struct EngineMeters
     float maxKeyDb = -120.0f;   // what the ducker listens to
     float maxInputDb = -120.0f; // what goes into the delay lines from outside (not the feedback)
     float maxWetDb = -120.0f;   // the repeats, after ducking
+    float maxWetRiseDb = 0.0f;  // how sharply the repeats got louder: their fast envelope over their slow one, largest in the block
 };
 
 /** Delay times in ms for both channels, as the engine will use them. */
@@ -82,6 +83,10 @@ public:
     static constexpr float kMaxOffset = 0.5f;
     static constexpr float kMaxDuckDb = 40.0f;
     static constexpr float kDuckAttackMs = 5.0f;
+    /** The wet rise meter: a peak envelope that falls fast, over one that rises and falls slowly.
+        Below kRiseFloor (-80 dB) the repeats are silence and count as no rise. */
+    static constexpr float kRiseFastReleaseMs = 30.0f, kRiseSlowAttackMs = 50.0f, kRiseSlowReleaseMs = 300.0f;
+    static constexpr float kRiseFloor = 1.0e-4f;
     /** The duck reaches its full depth this far above the threshold, along a smooth curve. */
     static constexpr float kDuckRangeDb = 12.0f;
     /** Small delay-time changes (a knob being turned, tempo drift) glide like tape, bending the
@@ -177,6 +182,9 @@ public:
         fadeStep = (float) (1.0 / (kTimeFadeMs * 0.001 * sr));
         freqGlide = 1.0f - timeConstantCoeff (kFrequencyGlideMs, sr, kSubBlock);
         duckAttack = timeConstantCoeff (kDuckAttackMs, sr);
+        riseFastRelease = timeConstantCoeff (kRiseFastReleaseMs, sr);
+        riseSlowAttack = timeConstantCoeff (kRiseSlowAttackMs, sr);
+        riseSlowRelease = timeConstantCoeff (kRiseSlowReleaseMs, sr);
         for (auto* s : { &feedback, &mix, &width, &pingPong, &lowCutAmount, &highCutAmount })
             s->prepare (sr, kFadeMs);
         reset();
@@ -191,6 +199,7 @@ public:
             ch.highCut.reset();
         }
         duckState = 0.0f;
+        riseFast = riseSlow = 0.0f;
         snapOnNextBlock = true;
     }
 
@@ -209,7 +218,7 @@ public:
         const bool useKey = params.external && numKey > 0 && key != nullptr;
         updateBlockParams();
 
-        float duckMax = 0.0f, keyPeak = 0.0f, inPeak = 0.0f, wetPeak = 0.0f;
+        float duckMax = 0.0f, keyPeak = 0.0f, inPeak = 0.0f, wetPeak = 0.0f, riseMax = 1.0f;
 
         for (int start = 0; start < numSamples; start += kSubBlock)
         {
@@ -259,7 +268,15 @@ public:
                 const float mid = 0.5f * (eL + eR), side = 0.5f * (eL - eR) * width.next();
                 eL = mid + side;
                 eR = mid - side;
-                wetPeak = std::max (wetPeak, std::max (std::abs (eL), std::abs (eR)));
+                const float w = std::max (std::abs (eL), std::abs (eR));
+                wetPeak = std::max (wetPeak, w);
+
+                // For the display: a repeat starting shows as the fast envelope jumping above the
+                // slow one; a held sound keeps the two together.
+                riseFast = w > riseFast ? w : w + riseFastRelease * (riseFast - w);
+                riseSlow = w + (w > riseSlow ? riseSlowAttack : riseSlowRelease) * (riseSlow - w);
+                if (riseFast > kRiseFloor)
+                    riseMax = std::max (riseMax, riseFast / std::max (riseSlow, kRiseFloor));
 
                 float dryGain, wetGain;
                 mixGains (mix.next(), dryGain, wetGain);
@@ -279,6 +296,7 @@ public:
         meters.maxKeyDb = gainToDb (keyPeak);
         meters.maxInputDb = gainToDb (inPeak);
         meters.maxWetDb = gainToDb (wetPeak);
+        meters.maxWetRiseDb = gainToDb (riseMax);
     }
 
 private:
@@ -385,6 +403,7 @@ private:
     double sr = 48000.0;
     float timeGlide = 0.001f, jumpSamples = 1440.0f, fadeStep = 0.0005f, freqGlide = 0.1f;
     float duckAttack = 0.0f, duckRelease = 0.0f, duckDepthDb = 0.0f, duckState = 0.0f;
+    float riseFastRelease = 0.0f, riseSlowAttack = 0.0f, riseSlowRelease = 0.0f, riseFast = 0.0f, riseSlow = 0.0f;
     bool snapOnNextBlock = true;
 };
 
