@@ -7,7 +7,7 @@ Tide Swell plays a volume shape and a filter shape that you draw over one sixtee
 | Path | What lives there |
 |---|---|
 | `Source/dsp/` | The shapes (`SortedLane`), the phase locked to the song, the gain, the state-variable filter and output: the whole engine |
-| `Source/ui/ShapeView.*` | The shape editor: both lanes, points and curves, the playhead |
+| `Source/ui/ShapeView.*` | The shape editor: both lanes, points and curves, the depth line, the playhead |
 
 ## Rules
 

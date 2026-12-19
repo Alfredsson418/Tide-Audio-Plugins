@@ -1,7 +1,7 @@
 // The shapes Swell plays: one cycle, left to right, with the playhead. The lane being edited is
 // drawn with its points over the other one, faint. Volume: the amber fill hanging from the top is
-// how far the volume is turned down (the shape scaled by the depth). Filter: the accent fill rises
-// with the cutoff.
+// how far the volume is turned down (the shape scaled by the depth), down to the dotted depth line
+// (drag it to set the depth). Filter: the accent fill rises with the cutoff.
 //
 // Drag a point (it snaps to sixteenths of the cycle; Cmd-drag moves freely), drag near a segment to
 // bend it, click elsewhere to add a point, double-click a point to remove it. Option-click resets a
@@ -48,7 +48,7 @@ public:
     void mouseDoubleClick (const juce::MouseEvent&) override;
 
 private:
-    enum class Kind { none, tab, point, segment, empty };
+    enum class Kind { none, tab, point, segment, depth, empty };
     struct Target
     {
         Kind kind = Kind::none;
@@ -76,6 +76,7 @@ private:
     Target targetAt (juce::Point<float>) const;
     float snappedTime (const juce::MouseEvent&) const;
     juce::Rectangle<float> tabBounds (int tab) const;
+    float depthY() const noexcept;
 
     void drawStaticLayer (juce::Graphics&);
     void paintBackground (juce::Graphics&);
@@ -85,6 +86,7 @@ private:
     void paintPlayhead (juce::Graphics&);
 
     std::array<LaneControls, 2> controls;
+    Bound depth;
     juce::Value editLane;
 
     dsp::EngineParams params;

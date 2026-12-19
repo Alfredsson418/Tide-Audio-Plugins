@@ -37,11 +37,13 @@ ShapeView::ShapeView (juce::AudioProcessorValueTreeState& s, juce::Value lane)
             bind (c.curve[(size_t) i], ids::curve[l][i]);
         }
     }
+    bind (depth, ids::depth);
 
     setOpaque (true);
     setTitle ("Shapes");
     setTooltip ("Drag a point (it snaps to sixteenths of the cycle; Cmd-drag moves freely), drag near a line to bend it, "
-                "click elsewhere to add a point and double-click a point to remove it. Option-click resets.");
+                "click elsewhere to add a point and double-click a point to remove it. Drag the dotted line to set "
+                "the depth. Option-click resets.");
 }
 
 LaneId ShapeView::editing() const { return (int) editLane.getValue() == 1 ? LaneId::filter : LaneId::volume; }
@@ -86,6 +88,12 @@ juce::Point<float> ShapeView::pointPosition (int slot) const noexcept
 juce::Rectangle<float> ShapeView::tabBounds (int tab) const
 {
     return { plot.getX() + 84.0f * (float) tab, clear.getY() + 10.0f, 78.0f, 22.0f };
+}
+
+float ShapeView::depthY() const noexcept
+{
+    // Where the shape's lowest value turns the volume: the floor of the amber fill.
+    return yForValue (dsp::Engine::gainFor (0.0f, params.depth));
 }
 
 juce::String ShapeView::staticKey() const
@@ -248,6 +256,21 @@ void ShapeView::paintLane (juce::Graphics& g, LaneId which, bool active)
         area.closeSubPath();
         g.setColour (colours::reduction.withAlpha (active ? 0.32f : 0.10f));
         g.fillPath (area);
+
+        if (active)
+        {
+            // The depth: a dotted floor the volume never goes under, to drag.
+            const bool hot = hover.kind == Kind::depth || dragging.kind == Kind::depth;
+            const float y = depthY();
+            const float dots[] = { 2.0f, 3.0f };
+            g.setColour (colours::reduction.withAlpha (hot ? 1.0f : 0.7f));
+            g.drawDashedLine (juce::Line<float> (plot.getX(), y, plot.getRight(), y), dots, 2, hot ? 1.6f : 1.1f);
+            const bool below = y < plot.getBottom() - 18.0f;
+            g.setFont (Fonts::get (10.5f, Fonts::Weight::medium));
+            g.drawText ("Depth " + formatPercent (params.depth * 100.0f),
+                        juce::Rectangle<float> (plot.getRight() - 128.0f, below ? y + 3.0f : y - 16.0f, 124.0f, 13.0f),
+                        juce::Justification::centredRight, false);
+        }
     }
     else
     {
@@ -329,9 +352,14 @@ ShapeView::Target ShapeView::targetAt (juce::Point<float> p) const
         return { Kind::point, nearest };
 
     // Near the line: bend the segment under the mouse. Which slot it leaves comes from time order.
+    // Near the depth line too (volume only): the nearer of the two wins.
     const auto sorted = dsp::SortedLane::from (points);
     const float t = timeForX (p.x);
-    if (std::abs (p.y - yForValue (sorted.valueAt (std::min (t, 0.99999f)))) < kGrab && count > 1)
+    const float toLine = std::abs (p.y - yForValue (sorted.valueAt (std::min (t, 0.99999f))));
+    const float toDepth = editing() == LaneId::volume ? std::abs (p.y - depthY()) : kGrab;
+    if (toDepth < kGrab && (toDepth < toLine || count <= 1))
+        return { Kind::depth, 0 };
+    if (toLine < kGrab && count > 1)
     {
         int from = count - 1;
         for (int k = 0; k < count; ++k)
@@ -357,7 +385,7 @@ void ShapeView::mouseMove (const juce::MouseEvent& e)
         return;
     hover = t;
     setMouseCursor (t.kind == Kind::point     ? juce::MouseCursor::DraggingHandCursor
-                    : t.kind == Kind::segment ? juce::MouseCursor::UpDownResizeCursor
+                    : t.kind == Kind::segment || t.kind == Kind::depth ? juce::MouseCursor::UpDownResizeCursor
                     : t.kind == Kind::tab     ? juce::MouseCursor::PointingHandCursor
                     : t.kind == Kind::empty   ? juce::MouseCursor::CrosshairCursor
                                               : juce::MouseCursor::NormalCursor);
@@ -403,6 +431,15 @@ void ShapeView::mouseDown (const juce::MouseEvent& e)
             dragStartY = e.position.y;
             c.curve[(size_t) t.index].attachment->beginGesture();
             return;
+        case Kind::depth:
+            if (e.mods.isAltDown())
+            {
+                depth.set (depth.param->convertFrom0to1 (depth.param->getDefaultValue()));
+                return;
+            }
+            dragging = t;
+            depth.attachment->beginGesture();
+            return;
         case Kind::empty:
         {
             // A new point in the next free slot, then drag it as it is.
@@ -439,6 +476,10 @@ void ShapeView::mouseDrag (const juce::MouseEvent& e)
         const float curve = juce::jlimit (-100.0f, 100.0f, dragStartCurve + (e.position.y - dragStartY) * 0.8f);
         c.curve[(size_t) dragging.index].attachment->setValueAsPartOfGesture (curve);
     }
+    else if (dragging.kind == Kind::depth)
+    {
+        depth.attachment->setValueAsPartOfGesture ((1.0f - valueForY (e.position.y)) * 100.0f);
+    }
 }
 
 void ShapeView::mouseUp (const juce::MouseEvent&)
@@ -452,6 +493,10 @@ void ShapeView::mouseUp (const juce::MouseEvent&)
     else if (dragging.kind == Kind::segment)
     {
         c.curve[(size_t) dragging.index].attachment->endGesture();
+    }
+    else if (dragging.kind == Kind::depth)
+    {
+        depth.attachment->endGesture();
     }
     dragging = {};
     repaint (clear.getSmallestIntegerContainer());
