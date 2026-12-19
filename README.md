@@ -84,6 +84,18 @@ A suite of Audio Unit plug-ins (AUv2 + AUv3) for macOS. They share one look: con
   </tr>
 </table>
 
+### Character
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="plugins/erode/README.md"><img src="plugins/erode/docs/screenshot.png" alt="Tide Erode" width="100%"></a>
+      <h4><a href="plugins/erode/README.md">Tide Erode</a></h4>
+      The sound of a lossy codec: low bitrates, swirl, pre-echo and packet loss, from its own MDCT and hearing model.
+    </td>
+  </tr>
+</table>
+
 ## Colours
 
 Each plug-in has its own accent colour for its own job. Three colours mean the same thing in every plug-in:

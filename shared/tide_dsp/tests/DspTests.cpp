@@ -4,8 +4,10 @@
 
 #include "tide_dsp/Dynamics.h"
 #include "tide_dsp/EqDesign.h" // with Filters.h: the shared headers must work together
+#include "tide_dsp/Fft.h"
 #include "tide_dsp/Filters.h"
 
+#include <algorithm>
 #include <complex>
 #include <cstdio>
 #include <vector>
@@ -208,6 +210,39 @@ static void testBellDesign()
     CHECK (std::abs (matched - analog) < std::abs (bilinear - analog), "matched should stay closer to analog near Nyquist");
 }
 
+static void testFft()
+{
+    std::printf ("FFT\n");
+    for (int n : { 8, 256, 4096 })
+    {
+        Fft fft;
+        fft.prepare (n);
+        // A cosine at bin 3 lands only in bins 3 and n - 3, each with half its sum.
+        std::vector<Fft::Complex> x ((size_t) n);
+        for (int i = 0; i < n; ++i)
+            x[(size_t) i] = (float) std::cos (2.0 * kPi * 3.0 * i / n);
+        auto spectrum = x;
+        fft.forward (spectrum.data());
+        float leak = 0.0f;
+        for (int k = 0; k < n; ++k)
+            if (k != 3 && k != n - 3)
+                leak = std::max (leak, std::abs (spectrum[(size_t) k]));
+        CHECK (std::abs (std::abs (spectrum[3]) - 0.5f * (float) n) < 1.0e-3f * (float) n, "n %d: bin 3 is %g, not %g", n, (double) std::abs (spectrum[3]), 0.5 * n);
+        CHECK (leak < 1.0e-3f * (float) n, "n %d: %g leaks outside bin 3", n, (double) leak);
+
+        // Round trip, on a signal with every bin in use.
+        for (int i = 0; i < n; ++i)
+            x[(size_t) i] = Fft::Complex ((float) std::sin (0.37 * i * i), (float) std::cos (1.3 * i));
+        auto y = x;
+        fft.forward (y.data());
+        fft.inverse (y.data());
+        float err = 0.0f;
+        for (int i = 0; i < n; ++i)
+            err = std::max (err, std::abs (y[(size_t) i] - x[(size_t) i]));
+        CHECK (err < 1.0e-4f, "n %d: round trip is off by %g", n, (double) err);
+    }
+}
+
 int main()
 {
     testCrossoverSumsToAllpass();
@@ -216,6 +251,7 @@ int main()
     testGainComputer();
     testGainSmootherTimes();
     testBellDesign();
+    testFft();
     std::printf (failures == 0 ? "\nAll shared DSP tests passed.\n" : "\n%d check(s) failed.\n", failures);
     return failures == 0 ? 0 : 1;
 }
