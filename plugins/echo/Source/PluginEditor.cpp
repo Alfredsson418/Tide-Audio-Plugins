@@ -144,13 +144,19 @@ public:
         tapLights.resize (taps.size());
         tapLevels.resize (taps.size());
         // A repeat sounds as loud as the input was when it went in, minus what the loop has taken off.
+        // Its light flashes as the repeat starts (where the input rose then) and fades quickly, so
+        // each repeat stands out from the one before; held notes keep only a faint glow.
         float dryGain, wetGain;
         dsp::Engine::mixGains (params.mix, dryGain, wetGain);
         const float outDb = juce::Decibels::gainToDecibels (wetGain, -120.0f) - duckDb;
         for (size_t i = 0; i < taps.size(); ++i)
         {
-            const float db = history.at (taps[i].seconds) + juce::Decibels::gainToDecibels (taps[i].gain, -120.0f) + outDb;
-            tapLevels[i].follow (juce::jmap (juce::jlimit (-60.0f, -12.0f, db), -60.0f, -12.0f, 0.0f, 1.0f), dt);
+            const float in = history.at (taps[i].seconds);
+            const float rise = in - history.at (taps[i].seconds + kOnsetSeconds);
+            const float db = in + juce::Decibels::gainToDecibels (taps[i].gain, -120.0f) + outDb;
+            const float level = juce::jmap (juce::jlimit (-60.0f, -12.0f, db), -60.0f, -12.0f, 0.0f, 1.0f);
+            const float onset = juce::jlimit (0.0f, 1.0f, rise / kOnsetDb);
+            tapLevels[i].follow (level * (kHeldGlow + (1.0f - kHeldGlow) * onset), dt, kTapReleaseSeconds);
             tapLights[i] = tapLevels[i].value;
         }
         view.setFrame (params, tapLights);
@@ -300,12 +306,17 @@ private:
     // sounds, in the accent, fading with the feedback; amber swells with the ducking under the
     // Ducking panel, violet with the key when the side chain is the key. Drawn into the small
     // blurred backdrop, so it costs a few gradients on a quarter-size image, not a recapture.
+    static constexpr float kOnsetSeconds = 0.06f;      // a repeat's rise is measured over this
+    static constexpr float kOnsetDb = 9.0f;            // a rise this big lights it fully
+    static constexpr float kHeldGlow = 0.2f;           // what a held note keeps
+    static constexpr float kTapReleaseSeconds = 0.12f;
+
     struct Light
     {
         float value = 0.0f;
-        void follow (float target, float dt)
+        void follow (float target, float dt, float releaseSeconds = 0.30f)
         {
-            const float tau = target > value ? 0.025f : 0.30f; // flash on, fade like a breath
+            const float tau = target > value ? 0.025f : releaseSeconds; // flash on, fade like a breath
             value += (target - value) * (1.0f - std::exp (-dt / tau));
         }
     };
@@ -338,7 +349,7 @@ private:
             // The repeats, below their place on the timeline; the right channel's sit a little lower.
             for (size_t i = 0; i < taps.size() && i < tapLights.size(); ++i)
                 if (const float x = (float) view.getX() + view.xForSeconds (taps[i].seconds); x < (float) getWidth() + 60.0f)
-                    light ({ x, panelTop + (taps[i].channel == 0 ? 40.0f : 90.0f) }, 120.0f, colours::accent, 0.50f * tapLights[i]);
+                    light ({ x, panelTop + (taps[i].channel == 0 ? 40.0f : 90.0f) }, 120.0f, colours::accent, 0.65f * tapLights[i]);
             light ({ out.getCentreX(), out.getCentreY() + 20.0f }, 110.0f, colours::accent, 0.40f * wetLight.value);
             light ({ dk.getCentreX() - 50.0f, dk.getCentreY() + 30.0f }, 200.0f, colours::sidechain, 0.50f * keyLight.value);
             light ({ dk.getCentreX() + 20.0f, dk.getCentreY() + 10.0f }, 220.0f, colours::reduction, 0.60f * duckLight.value);
