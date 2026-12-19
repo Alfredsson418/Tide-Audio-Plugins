@@ -582,7 +582,6 @@ void SpectrumView::paintNeedleScale (juce::Graphics& g)
     g.setColour (colours::text.withAlpha (0.10f));
     g.strokePath (arc, juce::PathStrokeType (1.0f));
 
-    g.setFont (Fonts::get (10.0f));
     for (float db : { 0.0f, 1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f, 8.0f, 10.0f, 15.0f, 20.0f })
     {
         const bool major = db == 0.0f || db == 3.0f || db == 6.0f || db == 10.0f || db == 20.0f;
@@ -590,17 +589,8 @@ void SpectrumView::paintNeedleScale (juce::Graphics& g)
         const juce::Point<float> dir (std::sin (a), -std::cos (a));
         g.setColour (colours::text.withAlpha (major ? 0.16f : 0.09f));
         g.drawLine (juce::Line<float> (c + dir * r, c + dir * (r + (major ? 7.0f : 4.0f))), 1.0f);
-        if (major)
-        {
-            g.setColour (colours::text.withAlpha (0.20f));
-            g.drawText (juce::String (juce::roundToInt (db)), juce::Rectangle<float> (24.0f, 12.0f).withCentre (c + dir * (r + 15.0f)),
-                        juce::Justification::centred, false);
-        }
     }
-    g.setFont (Fonts::caption (9.5f));
-    g.setColour (colours::reduction.withAlpha (0.22f));
-    const auto under = c + juce::Point<float> (0.0f, -r * 0.8f);
-    g.drawText ("GR dB", juce::Rectangle<float> (60.0f, 12.0f).withCentre (under), juce::Justification::centred, false);
+    // No numbers: the display already has a level and a frequency scale, and the GR meter gives the exact value.
 }
 
 void SpectrumView::paintNeedle (juce::Graphics& g)
