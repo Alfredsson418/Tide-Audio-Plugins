@@ -121,6 +121,7 @@ static void testShapeReading()
     CHECK (std::abs (s.valueAt (0.5) - 0.5f) < 1e-6f, "halfway down from 0.25 to 0.75: %.3f", s.valueAt (0.5));
     CHECK (std::abs (s.valueAt (0.0) - 0.5f) < 1e-6f, "halfway up the wrapping segment: %.3f", s.valueAt (0.0));
     CHECK (std::abs (s.valueAt (3.25) - 1.0f) < 1e-6f, "any cycle reads the same");
+    CHECK (s.slot[0] == 1 && s.slot[1] == 0, "sorted points should remember their slots (%d, %d)", s.slot[0], s.slot[1]);
     const auto bent = SortedLane::from (lane ({ { 0.0f, 0.0f, 1.0f }, { 1.0f, 1.0f, 0.0f } }));
     CHECK (bent.valueAt (0.5) < 0.1f, "curve 1 should start slowly (%.3f at the middle)", bent.valueAt (0.5));
     const auto eased = SortedLane::from (lane ({ { 0.0f, 0.0f, -1.0f }, { 1.0f, 1.0f, 0.0f } }));

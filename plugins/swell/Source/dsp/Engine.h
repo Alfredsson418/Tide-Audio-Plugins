@@ -87,6 +87,7 @@ struct SortedLane
 {
     int count = 0;
     std::array<Point, kMaxPoints> points {};
+    std::array<int, kMaxPoints> slot {}; // which of the lane's points each sorted one came from, for editing
 
     static SortedLane from (const Lane& lane) noexcept
     {
@@ -99,11 +100,15 @@ struct SortedLane
             p.value = std::clamp (p.value, 0.0f, 1.0f);
             p.curve = std::clamp (p.curve, -1.0f, 1.0f);
             s.points[(size_t) i] = p;
+            s.slot[(size_t) i] = i;
         }
         // Insertion sort: eight points at most, and stable, so equal times keep their order.
         for (int i = 1; i < s.count; ++i)
             for (int j = i; j > 0 && s.points[(size_t) j].time < s.points[(size_t) j - 1].time; --j)
+            {
                 std::swap (s.points[(size_t) j], s.points[(size_t) j - 1]);
+                std::swap (s.slot[(size_t) j], s.slot[(size_t) j - 1]);
+            }
         return s;
     }
 
