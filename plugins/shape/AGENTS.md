@@ -6,7 +6,7 @@ Tide Shape is a parametric and dynamic EQ. The suite's [AGENTS.md](../../AGENTS.
 
 | Path | What lives there |
 |---|---|
-| `Source/dsp/` | Analog prototypes, minimum/matched IIR, linear-phase FIR and the dynamic bands' detectors: the whole engine. The gain computer and smoothing come from `shared/tide_dsp/` |
+| `Source/dsp/` | Minimum/matched IIR bands, linear-phase FIR and the dynamic bands' detectors: the whole engine. The analog prototypes and their digital designs (`EqDesign.h`), the gain computer and smoothing come from `shared/tide_dsp/` |
 | `Source/ui/` | EQ display, analyser, band nodes, band strip |
 
 ## Rules

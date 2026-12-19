@@ -46,7 +46,7 @@ Outputs are in `build/plugins/<plugin>/Tide<Plugin>_artefacts/Release/`.
 ## Code
 
 - `plugins/<plugin>/`: one plug-in. `Source/dsp/` is its audio engine, plain C++ with no JUCE, tested by `tests/DspTests.cpp`; `Source/` is the JUCE layer and `Source/ui/` the editor.
-- `shared/tide_dsp/`: engine code shared by more than one plug-in (the Linkwitz-Riley crossover, the gain computer and its smoothing), plain C++ with its own tests.
+- `shared/tide_dsp/`: engine code shared by more than one plug-in (the Linkwitz-Riley crossover, the EQ design, the gain computer and its smoothing), plain C++ with its own tests.
 - `shared/tide_style/`: the suite's look as a JUCE module. Each plug-in sets its own accent with `TIDE_ACCENT_COLOUR`; amber means gain reduction and violet the sidechain everywhere.
 - `scripts/`: build and check scripts that take plug-in names.
 

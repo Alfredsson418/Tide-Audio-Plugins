@@ -13,7 +13,7 @@ This repository holds every plug-in of the **Tide** suite for Logic Pro (AUv2 + 
 | `plugins/<name>/tools/Snapshot.cpp` | Renders the editor to a PNG | |
 | `plugins/<name>/CMakeLists.txt` | The plug-in's identity, sources and accent | |
 | `shared/tide_style/` | JUCE module with the suite's look, used by every plug-in | Nothing specific to one plug-in goes here |
-| `shared/tide_dsp/` | Header-only engine code used by more than one plug-in (the crossover, the gain computer), with its own `tests/` | No JUCE; include as `"tide_dsp/…"` and link `tide_dsp` |
+| `shared/tide_dsp/` | Header-only engine code used by more than one plug-in (the crossover, the EQ design, the gain computer), with its own `tests/` | No JUCE; include as `"tide_dsp/…"` and link `tide_dsp` |
 | `scripts/` | Build, check, snapshot, auval; they take plug-in names | |
 | `CMakeLists.txt` | JUCE, tide_style, tide_dsp and options, then every `plugins/*/` | |
 

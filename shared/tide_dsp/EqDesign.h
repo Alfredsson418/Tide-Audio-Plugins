@@ -1,7 +1,13 @@
-// Tide Shape — filter design. Every band is described once as a cascade of analog prototype sections;
-// the digital filters (bilinear or matched), the linear-phase kernel and the display all derive from it.
+// Tide suite — parametric EQ design. Every band is described once as a cascade of analog prototype
+// sections; the digital filters (bilinear or matched), a linear-phase kernel and a display can all
+// derive from it. Used by Shape's bands and Carve's bells.
 // SPDX-License-Identifier: GPL-3.0-or-later
+//
+// Header-only, allocation-free and independent of JUCE. Include it as "tide_dsp/EqDesign.h", with
+// shared/ on the include path.
 #pragma once
+
+#include "Constants.h"
 
 #include <algorithm>
 #include <array>
@@ -9,8 +15,6 @@
 
 namespace tide::dsp
 {
-inline constexpr double kPi = 3.14159265358979323846;
-
 /** Order is the order of the "Type" choice parameter: never reorder. */
 enum class FilterType { lowPass, highPass, lowShelf, highShelf, bell, notch, bandPass, allPass };
 inline constexpr int kNumFilterTypes = 8;

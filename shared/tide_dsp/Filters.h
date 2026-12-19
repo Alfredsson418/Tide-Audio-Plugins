@@ -7,13 +7,13 @@
 // "tide_dsp/Filters.h", with shared/ on the include path.
 #pragma once
 
+#include "Constants.h"
+
 #include <algorithm>
 #include <cmath>
 
 namespace tide::dsp
 {
-constexpr double kPi = 3.14159265358979323846;
-
 /** Bilinear-transform prewarp, g = tan(pi * f / fs). Cutoff is clamped to a safe range. */
 inline float prewarp (double freqHz, double sampleRate) noexcept
 {
@@ -96,7 +96,7 @@ struct ButterworthPlan
 };
 
 /** Slope choices offered to the user, index 0..2. Linkwitz-Riley order 2N = two cascaded Butterworth N. */
-constexpr int kNumSlopes = 3;
+constexpr int kNumCrossoverSlopes = 3;
 constexpr int butterworthOrderForSlope (int slopeIndex) noexcept
 {
     return slopeIndex <= 0 ? 1 : (slopeIndex == 1 ? 2 : 4); // 12, 24, 48 dB/oct
