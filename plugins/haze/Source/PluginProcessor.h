@@ -28,7 +28,7 @@ public:
     bool hasEditor() const override { return true; }
 
     const juce::String getName() const override { return JucePlugin_Name; }
-    bool acceptsMidi() const override { return false; }
+    bool acceptsMidi() const override { return true; } // notes fire artefacts: see handleMidi
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
     double getTailLengthSeconds() const override { return 0.0; }
@@ -71,6 +71,8 @@ public:
 private:
     void pushChunk (float pitchCents, float dropoutDb, float peak, int pops) noexcept override;
     static void storeMax (std::atomic<float>& target, float value) noexcept;
+    /** C fires a crinkle, D a click, and E holds a dropout, in any octave; velocity sets how hard. */
+    void handleMidi (const juce::MidiMessage&) noexcept;
 
     ParameterReader params;
     dsp::Engine engine;
