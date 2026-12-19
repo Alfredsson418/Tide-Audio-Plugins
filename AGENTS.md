@@ -87,6 +87,7 @@ JUCE_DIR=/path/to/JUCE scripts/check.sh
   | Tide Pulse | `plugins/pulse` | `TdPu` | lime yellow |
   | Tide Carve | `plugins/carve` | `TdCv` | deep blue |
   | Tide Width | `plugins/width` | `TdWd` | cyan |
+  | Tide Swell | `plugins/swell` | `TdSw` | moonlight white |
 
 - **Shared DSP:** when a second plug-in needs engine code another one has, move it to `shared/tide_dsp/` with tests instead of copying it. Run `scripts/check.sh` with no names after changing it.
 - **Shared style:** use `shared/tide_style` as it is; don't fork it or copy it into a plug-in. Changes to it must stay generic and keep every plug-in building and looking right.

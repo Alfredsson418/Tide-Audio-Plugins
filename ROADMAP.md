@@ -4,7 +4,6 @@ Candidates for the next Tide plug-ins. Each one must do something Logic's built-
 
 | Plug-in | What it does | Beyond Logic | Lights react to | Builds on | Subtype |
 |---|---|---|---|---|---|
-| **Tide Swell** | A volume and filter shape you draw over one beat to four bars (points and curves), repeated in time with the song: sidechain-style pumping without a kick, gated rhythms, swells | Nothing in Logic draws a shape locked to the tempo onto an insert; pumping takes Compressor with a kick on the side chain | The drawn shape as it plays: amber as the volume dips, the accent with the filter as it opens | Echo's and Pulse's tempo sync, Shape's filters, Press's gain-reduction display | `TdSw` |
 | **Tide Align** | Lines up two mics on one source (kick in and out, snare top and bottom, DI and amp) against a side chain: Analyse measures the time offset and polarity and writes them into the Delay and Polarity parameters, which stay automatable and editable, so nothing is hidden. A fixed latency of 10 ms lets it shift a track earlier as well as later; fractional delay for offsets below a sample, and an optional allpass to match phase | Logic has only manual Sample Delay and a polarity switch; nothing measures the offset | Violet with the key, the accent as the two signals line up: brightest when they are in phase | Echo's fractional delay line, Press's side chain | `TdAl` |
 | **Tide Stage** | Places a sound on a stage you see from above: drag it left and right and near and far. Distance comes from level, high-frequency loss, a narrower image, pre-delay and early reflections from a small set of room shapes; no reverb tail, so it sits in front of the mix's own reverb | Logic's stereo panners move a sound only left and right, and its reverbs add a room without placing a sound at a depth in it | The sound's place on the stage: a light at its position, bright and sharp up front, softer and wider at the back, swelling with the level | Echo's delay line, Shape's filters, Width's band matrix | `TdSt` |
 | **Tide Gate** | Gate and expander with sidechain, filtered key, hysteresis, hold and lookahead, limited to a band like Press | Noise Gate and Expander work on the full range and show no spectrum; Gate can open only part of the spectrum, with a live display | The gate opening: the accent swells as it opens, amber as it closes down | Press's crossover, detector, sidechain filters and lookahead | `TdGt` |
@@ -12,7 +11,7 @@ Candidates for the next Tide plug-ins. Each one must do something Logic's built-
 
 ## Accents
 
-Pick each accent when work starts, and add it to the identity table in [AGENTS.md](AGENTS.md). Taken: amber (gain reduction), violet (key), northern-lights green (Press), coral pink (Shape), ice blue (Echo), lime yellow (Pulse), deep blue (Carve), cyan (Width). Still clearly free: moonlight white and crimson.
+Pick each accent when work starts, and add it to the identity table in [AGENTS.md](AGENTS.md). Taken: amber (gain reduction), violet (key), northern-lights green (Press), coral pink (Shape), ice blue (Echo), lime yellow (Pulse), deep blue (Carve), cyan (Width), moonlight white (Swell). Still clearly free: crimson.
 
 ## Suite work
 
