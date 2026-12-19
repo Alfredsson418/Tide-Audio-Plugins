@@ -18,6 +18,11 @@ A suite of Audio Unit plug-ins (AUv2 + AUv3) for macOS. They share one look: con
       <h4><a href="plugins/press/README.md">Tide Press</a></h4>
       Band-limited sidechain compressor: only the range you pick is compressed.
     </td>
+    <td width="50%" valign="top">
+      <a href="plugins/clip/README.md"><img src="plugins/clip/docs/screenshot.png" alt="Tide Clip" width="100%"></a>
+      <h4><a href="plugins/clip/README.md">Tide Clip</a></h4>
+      Oversampled clipper, hard to soft, for loud drums and masters without a limiter's pumping.
+    </td>
   </tr>
 </table>
 
