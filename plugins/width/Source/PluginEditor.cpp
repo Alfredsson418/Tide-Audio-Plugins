@@ -85,7 +85,7 @@ public:
         for (int i = 0; i < (int) factory.size(); ++i)
             presets.addItem (factory[(size_t) i].name, i + 1);
         presets.setTitle ("Factory presets");
-        presets.setTooltip ("Factory presets. Save your own with Logic's plug-in settings menu.");
+        presets.setTooltip ("Factory presets. Save your own with the host's preset menu.");
         presets.onChange = [this] {
             const int index = presets.getSelectedId() - 1;
             if (index >= 0 && index != processor.getCurrentProgram())

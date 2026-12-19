@@ -73,7 +73,7 @@ public:
         for (int i = 0; i < (int) factory.size(); ++i)
             presets.addItem (factory[(size_t) i].name, i + 1);
         presets.setTitle ("Factory presets");
-        presets.setTooltip ("Factory presets. Save your own with Logic's plug-in settings menu.");
+        presets.setTooltip ("Factory presets. Save your own with the host's preset menu.");
         presets.onChange = [this] {
             const int index = presets.getSelectedId() - 1;
             if (index >= 0 && index != processor.getCurrentProgram())
@@ -127,7 +127,7 @@ public:
             switch (keyStatus)
             {
                 case Status::listening: return { colours::sidechain, "Listening to the key" };
-                case Status::silent:    return { colours::sidechain.withAlpha (0.4f), "The key is silent: pick a track in Logic's Side Chain menu" };
+                case Status::silent:    return { colours::sidechain.withAlpha (0.4f), "The key is silent: route a track to the side chain" };
                 case Status::none:      break;
             }
             return { colours::textFaint, "No side-chain input" };

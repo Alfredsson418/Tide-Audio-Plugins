@@ -77,7 +77,7 @@ public:
             k->setCaptionVisible (false);
 
         detection.setTooltip ("Peak follows every transient; RMS follows loudness over about 10 ms.");
-        source.setTooltip ("External listens to the track chosen in Logic's Side Chain menu (top of the plug-in window).");
+        source.setTooltip ("External listens to the track routed to the side chain.");
         listen.setTooltip ("Hear what the detector hears: the side-chain signal after its filters.");
         link.getSlider().setTooltip ("How much the two channels share one gain reduction. 100% keeps the stereo image steady.");
         lookahead.getSlider().setTooltip ("Lets the compressor react before a transient arrives. The plug-in always reports 10 ms latency so this can be automated.");
@@ -86,7 +86,7 @@ public:
         for (int i = 0; i < (int) factory.size(); ++i)
             presets.addItem (factory[(size_t) i].name, i + 1);
         presets.setTitle ("Factory presets");
-        presets.setTooltip ("Factory presets. Save your own with Logic's plug-in settings menu.");
+        presets.setTooltip ("Factory presets. Save your own with the host's preset menu.");
         presets.onChange = [this] {
             const int index = presets.getSelectedId() - 1;
             if (index >= 0 && index != processor.getCurrentProgram())
@@ -141,7 +141,7 @@ public:
             {
                 case Status::keyOk:     return { colours::sidechain, "Key signal" };
                 case Status::keySilent: return { colours::textFaint, "No key signal" };
-                case Status::noBus:     return { colours::warning, "Choose a Side Chain in Logic" };
+                case Status::noBus:     return { colours::warning, "Pick a side chain in the host" };
                 case Status::internal:  break;
             }
             return { colours::accentSoft, "Self-keyed" };
