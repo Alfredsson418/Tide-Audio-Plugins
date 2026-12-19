@@ -1,7 +1,8 @@
-// The spectrum Carve works on: the key's level in each band rising from the bottom in violet, the
-// track's level as it comes in drawn over it as a white line on the same scale, and the cut carved
-// into the track hanging from the top in amber. Drag the threshold (violet line),
-// the depth (amber line) and the two edges of the frequency range.
+// The spectrum Carve works on, all on one level scale (dB RMS per band): the key filled in violet,
+// brighter above the threshold; the track in Carve's blue, dashed as it comes in and solid as it
+// goes out; and the cut as the amber gap between those two lines. The dotted amber line is the
+// floor the cut can reach (the track in, less the depth). Drag the threshold, the floor and the two
+// edges of the frequency range; Option-click resets.
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
@@ -11,6 +12,7 @@
 #include <tide_style/tide_style.h>
 
 #include <array>
+#include <vector>
 
 namespace tide::carve
 {
@@ -45,20 +47,25 @@ private:
     enum class Handle { none, threshold, depth, low, high };
 
     float freqForX (float x) const noexcept;
-    float yForKey (float db) const noexcept;   // the key scale: rising from the bottom
-    float keyForY (float y) const noexcept;
-    float yForCut (float db) const noexcept;   // the cut scale: hanging from the top
-    float cutForY (float y) const noexcept;
+    float yForLevel (float db) const noexcept;
+    float levelForY (float y) const noexcept;
+    /** A curve's value at x, between its sample points. */
+    float curveAt (const std::vector<float>& curve, float x) const noexcept;
+    bool inRange (float x) const noexcept;
     Handle handleAt (juce::Point<float>) const;
     juce::RangedAudioParameter* paramFor (Handle) const;
     void setFromMouse (Handle, juce::Point<float>);
+
+    /** Bands to curve: smooth between band centres, at every sample point. */
+    void sampleBands (const std::array<float, dsp::kNumBands>& db, std::vector<float>& out) const;
+    juce::Path linePath (const std::vector<float>& curve) const;
+    juce::Path areaPath (const std::vector<float>& curve) const; // down to the floor of the scale
 
     void drawStaticLayer (juce::Graphics&);
     void paintBackground (juce::Graphics&);
     void paintGrid (juce::Graphics&);
     void paintKey (juce::Graphics&);
     void paintTrack (juce::Graphics&);
-    void paintCut (juce::Graphics&);
     void paintHandles (juce::Graphics&);
 
     juce::RangedAudioParameter &threshold, &depth, &low, &high;
@@ -70,7 +77,8 @@ private:
     double sampleRate = 48000.0;
 
     juce::Rectangle<float> clear, plot;
-    std::vector<float> curveFreqs, curveDb;
+    // One entry per sample point across the plot, so the cut's area lines up with both track lines.
+    std::vector<float> curveX, curveFreqs, keyCurve, inCurve, outCurve;
     Handle hover = Handle::none, dragging = Handle::none;
 
     struct StaticLayer

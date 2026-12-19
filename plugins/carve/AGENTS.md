@@ -7,15 +7,16 @@ Tide Carve makes room in a track for a key track (the side chain): 30 bells, a t
 | Path | What lives there |
 |---|---|
 | `Source/dsp/` | The key's and the track's band detectors, the cut per band, the overlap compensation and the bells: the whole engine. The bell design and the gain computer come from `shared/tide_dsp/` |
-| `Source/ui/` | The spectrum view: key bars, the track line, cut curve, draggable threshold, depth and range |
+| `Source/ui/` | The spectrum view, on one level scale: the key, the track in and out, the cut between them, draggable threshold, depth floor and range |
 
 ## Rules
 
 - **Identity:** `Tide` / `TdCv`, bundle ID `com.tide.carve`, accent deep blue.
-- **Lighting follows the carving.** At each band's place in the window, violet along the bottom of the panels glows with the key's level there and amber along their top with the cut (`updateLights` in `Source/PluginEditor.cpp`). The accent is only for the range.
+- **Lighting follows the carving.** At each band's place in the window, violet along the bottom of the panels glows with the key's level there and amber along their top with the cut (`updateLights` in `Source/PluginEditor.cpp`).
+- **Colours in the view:** violet is the key, amber the cut, and the accent (blue) the track, dashed coming in and solid going out. Keep the range edges and anything else neutral, so blue only ever means the track.
 - **No latency.** The bells are minimum phase (matched); latency stays 0.
 - **Only cuts.** The overlap compensation (`Engine::buildOverlapInverse`) makes the cascade's cut at each band's centre the one that band asked for; a bell gain that would boost is clipped to 0 dB. Keep it that way: Carve never boosts the track.
-- **The track is measured before the cut.** Unmask cuts by the track's level minus the key's; measured after the bells, the cut would lower the level that asked for it and settle at about half (`testUnmask` fails that way). The display's track line is the same measurement.
+- **The track is measured before the cut.** Unmask cuts by the track's level minus the key's; measured after the bells, the cut would lower the level that asked for it and settle at about half (`testUnmask` fails that way). The display's track lines are the same measurement: going out is coming in plus the bells' response.
 - **Choice lists:** the modes (`modeNames`, `dsp::Mode`) are stored by index; append only. Key stays the default, so old sessions sound the same.
 - **The bands are fixed:** `Engine::bandHz()` is part of the sound, and the display and lights use it. Bands at or above 0.45 of the sample rate are left out.
 - **No clicks.** Every setting reaches the bells through the attack and release smoothing, and coefficients glide between sub-blocks. `testNoClicks` checks each kind of change; extend it when you add one.
