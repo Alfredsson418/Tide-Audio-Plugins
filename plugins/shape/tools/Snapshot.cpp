@@ -117,7 +117,9 @@ int main (int argc, char* argv[])
     auto& editor = dynamic_cast<tide::shape::TideShapeEditor&> (*editorBase);
     editor.selectBand (4);
 
-    juce::AudioBuffer<float> buffer (2, kBlock);
+    // Every bus's channels, as a host passes them: main on 0 and 1, the side chain (silent) after.
+    juce::AudioBuffer<float> buffer (juce::jmax (processor.getTotalNumInputChannels(), processor.getTotalNumOutputChannels()), kBlock);
+    buffer.clear();
     juce::MidiBuffer midi;
     Music music;
     double simTime = 0.0, nextFrame = 0.0;
