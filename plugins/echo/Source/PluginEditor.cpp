@@ -159,7 +159,7 @@ public:
             tapLevels[i].follow (level * (kHeldGlow + (1.0f - kHeldGlow) * onset), dt, kTapReleaseSeconds);
             tapLights[i] = tapLevels[i].value;
         }
-        view.setFrame (params, tapLights);
+        view.setFrame (params, tapLights, dt);
         curve.setParams (params);
 
         // Nothing live moves under the glass, so the blurred backdrop only needs taking again

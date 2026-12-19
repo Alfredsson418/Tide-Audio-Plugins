@@ -11,6 +11,7 @@ A stereo and ping-pong delay (Audio Unit, AUv2 + AUv3, for macOS), part of the *
 - **Feedback** up to 100 %, with a low cut and high cut inside the loop and a soft limiter that keeps it under control.
 - **Ducking:** the repeats drop by up to 40 dB while the input, or the track routed to its side chain, is playing, and come back in the gaps. A history shows the key, the threshold (drag it) and how far the repeats drop.
 - **Display:** every repeat on a timeline, as tall as it is loud and lit as it sounds. Drag the first left repeat to set the time and the first right one to set the offset. The Feedback panel shows what the loop filters do to the first four repeats.
+- **Repeats you can see:** each repeat flashes as it sounds and sends a ripple out from its place on the timeline.
 - **Glass interface:** controls on frosted glass, lit from behind by the repeats in ice blue, amber for ducking and violet for the key. With *Reduce Transparency* on, the panels turn solid.
 - Factory presets, full automation, click-free time changes, no latency, real-time safe, about 0.1 % of one core.
 
