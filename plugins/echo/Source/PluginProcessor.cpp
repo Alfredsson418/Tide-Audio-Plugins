@@ -86,6 +86,7 @@ void TideEchoProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
     storeMax (ui.keyDb, meters.maxKeyDb);
     storeMax (ui.inputDb, meters.maxInputDb);
     storeMax (ui.wetDb, meters.maxWetDb);
+    storeMax (ui.wetRiseDb, meters.maxWetRiseDb);
     ui.blocksProcessed.fetch_add (1, std::memory_order_release);
 }
 

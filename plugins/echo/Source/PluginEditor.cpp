@@ -81,6 +81,7 @@ public:
           duckThreshold (param (state, ids::duckThreshold), "Threshold", colours::reduction),
           duckRelease (param (state, ids::duckRelease), "Release", colours::reduction),
           keySource (param (state, ids::keySource), { "Input", "Side Chain" }, colours::sidechain),
+          duckHistory (param (state, ids::duckThreshold)),
           width (param (state, ids::width), "Width"),
           mix (param (state, ids::mix), "Mix")
     {
@@ -91,14 +92,14 @@ public:
 
         const std::initializer_list<juce::Component*> controls { &presets, &keySource, &sync, &time, &note, &offset, &mode,
                                                                  &curve, &feedback, &lowCutOn, &lowCut, &highCutOn, &highCut,
-                                                                 &duck, &duckThreshold, &duckRelease, &meter, &width, &mix };
+                                                                 &duck, &duckThreshold, &duckRelease, &duckHistory, &width, &mix };
         for (auto* c : controls)
             addAndMakeVisible (c);
 
         // The glass under the controls redraws every frame; cache the controls themselves so only
         // the ones that changed are re-rendered.
         for (auto* c : controls)
-            if (c != &meter)
+            if (c != &duckHistory)
                 c->setBufferedToImage (true);
 
         for (auto* k : { &lowCut, &highCut })
@@ -132,7 +133,7 @@ public:
 
     void syncPresetMenu() { presets.setSelectedId (processor.getCurrentProgram() + 1, juce::dontSendNotification); }
 
-    void frame (float inputDb, float wetDb, float duckDb, float keyDb, float dt)
+    void frame (float inputDb, float wetDb, float wetRiseDb, float duckDb, float keyDb, float dt)
     {
         const auto params = reader.read (processor.ui.bpm.load());
         time.setVisible (! params.sync);
@@ -143,16 +144,22 @@ public:
         tapLights.resize (taps.size());
         tapLevels.resize (taps.size());
         // A repeat sounds as loud as the input was when it went in, minus what the loop has taken off.
+        // Its light flashes as the repeat starts (where the input rose then) and fades quickly, so
+        // each repeat stands out from the one before; held notes keep only a faint glow.
         float dryGain, wetGain;
         dsp::Engine::mixGains (params.mix, dryGain, wetGain);
         const float outDb = juce::Decibels::gainToDecibels (wetGain, -120.0f) - duckDb;
         for (size_t i = 0; i < taps.size(); ++i)
         {
-            const float db = history.at (taps[i].seconds) + juce::Decibels::gainToDecibels (taps[i].gain, -120.0f) + outDb;
-            tapLevels[i].follow (juce::jmap (juce::jlimit (-60.0f, -12.0f, db), -60.0f, -12.0f, 0.0f, 1.0f), dt);
+            const float in = history.at (taps[i].seconds);
+            const float rise = in - history.at (taps[i].seconds + kOnsetSeconds);
+            const float db = in + juce::Decibels::gainToDecibels (taps[i].gain, -120.0f) + outDb;
+            const float level = juce::jmap (juce::jlimit (-60.0f, -12.0f, db), -60.0f, -12.0f, 0.0f, 1.0f);
+            const float onset = juce::jlimit (0.0f, 1.0f, rise / kOnsetDb);
+            tapLevels[i].follow (level * (kHeldGlow + (1.0f - kHeldGlow) * onset), dt, kTapReleaseSeconds);
             tapLights[i] = tapLevels[i].value;
         }
-        view.setFrame (params, tapLights);
+        view.setFrame (params, tapLights, wetRiseDb, dt);
         curve.setParams (params);
 
         // Nothing live moves under the glass, so the blurred backdrop only needs taking again
@@ -164,7 +171,7 @@ public:
             repaint();
         }
         updateLights (params, wetDb, duckDb, keyDb, dt);
-        meter.update (duckDb, dt);
+        duckHistory.update (duckDb, keyDb, params.external, dt);
 
         const auto status = [&] {
             if (params.external)
@@ -278,8 +285,10 @@ private:
 
     void layoutDucking (juce::Rectangle<int> area)
     {
-        meter.setBounds (area.removeFromBottom (20).reduced (6, 0));
-        area.removeFromBottom (8);
+        // Like the Feedback panel: its display on top, the dials lined up with Feedback's.
+        duckHistory.setBounds (area.removeFromTop (54).reduced (4, 0));
+        area.removeFromTop (6);
+        area.removeFromTop (22 - 15);
         const int w = area.getWidth() / 3;
         duck.setBounds (area.removeFromLeft (w).reduced (2, 0));
         duckThreshold.setBounds (area.removeFromLeft (w).reduced (2, 0));
@@ -297,12 +306,17 @@ private:
     // sounds, in the accent, fading with the feedback; amber swells with the ducking under the
     // Ducking panel, violet with the key when the side chain is the key. Drawn into the small
     // blurred backdrop, so it costs a few gradients on a quarter-size image, not a recapture.
+    static constexpr float kOnsetSeconds = 0.06f;      // a repeat's rise is measured over this
+    static constexpr float kOnsetDb = 9.0f;            // a rise this big lights it fully
+    static constexpr float kHeldGlow = 0.2f;           // what a held note keeps
+    static constexpr float kTapReleaseSeconds = 0.12f;
+
     struct Light
     {
         float value = 0.0f;
-        void follow (float target, float dt)
+        void follow (float target, float dt, float releaseSeconds = 0.30f)
         {
-            const float tau = target > value ? 0.025f : 0.30f; // flash on, fade like a breath
+            const float tau = target > value ? 0.025f : releaseSeconds; // flash on, fade like a breath
             value += (target - value) * (1.0f - std::exp (-dt / tau));
         }
     };
@@ -335,7 +349,7 @@ private:
             // The repeats, below their place on the timeline; the right channel's sit a little lower.
             for (size_t i = 0; i < taps.size() && i < tapLights.size(); ++i)
                 if (const float x = (float) view.getX() + view.xForSeconds (taps[i].seconds); x < (float) getWidth() + 60.0f)
-                    light ({ x, panelTop + (taps[i].channel == 0 ? 40.0f : 90.0f) }, 120.0f, colours::accent, 0.50f * tapLights[i]);
+                    light ({ x, panelTop + (taps[i].channel == 0 ? 40.0f : 90.0f) }, 120.0f, colours::accent, 0.65f * tapLights[i]);
             light ({ out.getCentreX(), out.getCentreY() + 20.0f }, 110.0f, colours::accent, 0.40f * wetLight.value);
             light ({ dk.getCentreX() - 50.0f, dk.getCentreY() + 30.0f }, 200.0f, colours::sidechain, 0.50f * keyLight.value);
             light ({ dk.getCentreX() + 20.0f, dk.getCentreY() + 10.0f }, 220.0f, colours::reduction, 0.60f * duckLight.value);
@@ -366,7 +380,7 @@ private:
     tide::Knob highCut;
     tide::Knob duck, duckThreshold, duckRelease;
     tide::Segmented keySource;
-    DuckMeter meter;
+    DuckHistory duckHistory;
     tide::Knob width, mix;
 
     LevelHistory history;
@@ -431,6 +445,7 @@ void TideEchoEditor::advanceFrame (double now)
     const float key = ui.keyDb.exchange (-120.0f);
     const float input = ui.inputDb.exchange (-120.0f);
     const float wet = ui.wetDb.exchange (-120.0f);
+    const float wetRise = ui.wetRiseDb.exchange (0.0f); // an event, not a level: never held over
     const bool fresh = blocks != lastBlockCount || duck > 0.0f || key > -120.0f || input > -120.0f || wet > -120.0f;
     lastBlockCount = blocks;
 
@@ -449,6 +464,6 @@ void TideEchoEditor::advanceFrame (double now)
         heldKey = heldInput = heldWet = -120.0f;
     }
 
-    content->frame (heldInput, heldWet, heldDuck, heldKey, dt);
+    content->frame (heldInput, heldWet, wetRise, heldDuck, heldKey, dt);
 }
 } // namespace tide::echo

@@ -7,7 +7,7 @@ Tide Echo is a stereo and ping-pong delay with tempo sync, filters in the feedba
 | Path | What lives there |
 |---|---|
 | `Source/dsp/` | Fractional delay lines, loop filters, limiter, ducker: the whole engine. `Engine::taps()` predicts the repeats for the display |
-| `Source/ui/` | The repeats timeline (draggable first repeats), the feedback filter curve, the duck meter |
+| `Source/ui/` | The repeats timeline (draggable first repeats), the feedback filter curve, the ducking history (draggable threshold) |
 
 ## Rules
 

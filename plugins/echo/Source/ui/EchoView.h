@@ -9,6 +9,8 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <tide_style/tide_style.h>
 
+#include <array>
+
 #include <vector>
 
 namespace tide::echo
@@ -21,9 +23,12 @@ public:
 
     explicit EchoView (juce::AudioProcessorValueTreeState& state);
 
-    /** Once per frame: the settings (with the host tempo) and how lit each tap is (0..1, by index
-        into getTaps(); may be shorter). Repaints only the clear area. */
-    void setFrame (const dsp::EngineParams& params, const std::vector<float>& tapLights);
+    /** Once per frame: the settings (with the host tempo), how lit each tap is (0..1, by index
+        into getTaps(); may be shorter), how sharply the engine's repeats got louder since the last
+        frame (dB, EngineMeters::maxWetRiseDb) and the seconds since then. A tap whose light jumps
+        up sends a ripple out from its tip, but only if the output really rose, and as strongly as
+        it did. Repaints only the clear area. */
+    void setFrame (const dsp::EngineParams& params, const std::vector<float>& tapLights, float wetRiseDb, float dt);
 
     const std::vector<dsp::Engine::Tap>& getTaps() const noexcept { return taps; }
 
@@ -58,6 +63,7 @@ private:
     void paintGrid (juce::Graphics&);
     void paintTaps (juce::Graphics&);
     void paintReadout (juce::Graphics&);
+    void paintRipples (juce::Graphics&);
 
     juce::RangedAudioParameter &time, &note, &offset;
     juce::ParameterAttachment timeAttachment, noteAttachment, offsetAttachment;
@@ -65,6 +71,16 @@ private:
     dsp::EngineParams params;
     std::vector<dsp::Engine::Tap> taps;
     std::vector<float> lights;
+
+    // A ring that spreads out from a repeat's tip as it starts, fading as it grows. Fixed slots, so
+    // a busy echo reuses the oldest instead of allocating.
+    struct Ripple
+    {
+        float x = 0.0f, y = 0.0f, age = 1.0e9f, strength = 0.0f;
+    };
+    std::array<Ripple, 24> ripples;
+    std::array<float, kMaxTaps> previousLights {};
+    float recentRiseDb = 0.0f; // the output's rise over the last few frames
     float spanSeconds = 1.0f;
 
     juce::Rectangle<float> clear, plot;
