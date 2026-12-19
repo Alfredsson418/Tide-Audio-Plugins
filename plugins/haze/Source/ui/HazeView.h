@@ -1,7 +1,8 @@
 // What Haze does, over the whole window. On the left, the tape's speed: a trace of its pitch in
 // cents scrolling past the head, dimmed where a dropout thinned the oxide. On the right, the tone:
 // the high end Wear leaves, over the hiss floor. Drag the knee of the curve to set Wear;
-// Option-click it to reset. Both show the controls as Memory has aged them.
+// Option-click it to reset. Both show the controls as Memory has aged them. Behind the trace, two
+// cassette reels turn at the tape's speed, and above it the preset is written on the tape's label.
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
@@ -29,6 +30,8 @@ public:
     void pushChunks (const Chunk* chunks, int count);
     /** Once per display frame: the settings, the time since the last one, and whether audio is running. */
     void setFrame (const dsp::EngineParams&, float dt, bool audio);
+    /** What is written on the tape's label: the preset's name. */
+    void setLabel (const juce::String& name);
 
     /** For the editor's lights: how far the tape is off speed just now (0..1 of the range), and
         how deep a dropout it is in (0 none, 1 silent). */
@@ -59,11 +62,17 @@ private:
     /** The tone Wear leaves at hz (dB), with the effective wear w: the same blend as the engine's. */
     static float wearDb (float hz, float w) noexcept;
     juce::Point<float> knee() const noexcept;
+    float reelRadius() const noexcept { return speedPlot.getHeight() * 0.36f; }
+    juce::Point<float> reelCentre (int reel) const noexcept;
+    static float reelPack (int reel) noexcept;
     bool overKnee (juce::Point<float>) const noexcept;
 
     void drawStaticLayer (juce::Graphics&);
     void paintBackground (juce::Graphics&);
     void paintGrid (juce::Graphics&);
+    void paintLabel (juce::Graphics&);
+    void paintReelBodies (juce::Graphics&);
+    void paintReels (juce::Graphics&);
     void paintTrace (juce::Graphics&);
     void paintTone (juce::Graphics&);
     void paintReadouts (juce::Graphics&);
@@ -77,7 +86,10 @@ private:
     std::vector<Chunk> history; // a ring of kHistory, oldest at `write`
     int write = 0;
     float silentFor = 1.0f;
-    float wobbleNow = 0.0f, dropoutNow = 0.0f;
+    float wobbleNow = 0.0f, dropoutNow = 0.0f, centsNow = 0.0f;
+    // The reels: how far each has turned, and how fast the tape runs (1 playing, 0 stopped).
+    float reelAngle[2] {}, transport = 0.0f;
+    juce::String label;
     bool running = false;
 
     juce::Image headImage;

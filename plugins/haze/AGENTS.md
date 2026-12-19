@@ -7,7 +7,7 @@ Tide Haze is tape and cassette wear: saturation, wow and flutter, hiss, a high e
 | Path | What lives there |
 |---|---|
 | `Source/dsp/` | The whole engine (`Engine`), with what Memory does to each control (`MemoryWeights`, `aged`, `Effective`); the fractional delay and the half-band oversampling come from `shared/tide_dsp` |
-| `Source/ui/` | The tape-speed trace and the tone plot with its draggable knee (`HazeView`) |
+| `Source/ui/` | The tape-speed trace with its reels and label, and the tone plot with its draggable knee (`HazeView`) |
 
 ## Rules
 
@@ -17,6 +17,8 @@ Tide Haze is tape and cassette wear: saturation, wow and flutter, hiss, a high e
 - **0 % is clean:** with every control at 0 the output is the input, delayed (`testCleanAndLatency`). Saturation and Wear fade in over their first steps rather than switching on a curve that still colours the sound.
 - **Randomness is seeded:** the drift, the hiss and the dropouts come from `dsp::Random`, reseeded by `reset()`, so a session renders the same each time. Don't reseed it anywhere else (the processor sets the parameters every block).
 - **Lighting follows the wear.** Behind Motion, the accent wavers with how far the tape is off speed; behind Tone, it warms with the saturation; behind Age, it glows with Memory; behind Output, the level going out. All of it dims at each dropout (`updateLightLevels` and `updateLights` in `Source/PluginEditor.cpp`).
+- **Show what Memory does.** Each control it ages shows a faint reach arc on its knob out to where Memory takes it (`tide::Knob::setReach`), and the dropout lamp lights at every dropout, Memory's included: a knob at 0 % can still be working.
+- **The reels turn with the tape,** at its speed (exaggerated so wow shows), and stop with the transport. Their bodies are in the cached static layer; only the spokes and hub teeth are drawn per frame.
 - **No clicks.** Every control glides over 30 ms. `testNoClicks` checks each kind of change; extend it when you add one.
 
 ## Checks

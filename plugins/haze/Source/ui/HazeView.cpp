@@ -47,6 +47,7 @@ void HazeView::pushChunks (const Chunk* chunks, int count)
         deepest = juce::jmin (deepest, chunks[i].dropoutDb);
         cents = chunks[i].cents;
     }
+    centsNow = cents;
     if (count > 0)
     {
         silentFor = 0.0f;
@@ -64,7 +65,27 @@ void HazeView::setFrame (const dsp::EngineParams& p, float dt, bool audio)
     if (! running)
         wobbleNow = follow (wobbleNow, 0.0f, dt, 0.2f);
     dropoutNow = follow (dropoutNow, 0.0f, dt, 0.12f);
+
+    // The reels run with the tape: they spin up and run down like a motor, drag and shiver with
+    // the speed (exaggerated, or 1 % would not show), and hitch at a dropout.
+    transport = follow (transport, running ? 1.0f : 0.0f, dt, running ? 0.25f : 0.6f);
+    const float speed = transport * (1.0f + 18.0f * (std::pow (2.0f, centsNow / 1200.0f) - 1.0f)) * (1.0f - 0.6f * dropoutNow);
+    for (int r = 0; r < 2; ++r)
+    {
+        // The same tape speed turns a smaller pack faster.
+        reelAngle[r] -= dt * speed * 1.1f / reelPack (r);
+        reelAngle[r] = std::fmod (reelAngle[r], juce::MathConstants<float>::twoPi);
+    }
     repaint (clear.getSmallestIntegerContainer());
+}
+
+void HazeView::setLabel (const juce::String& name)
+{
+    if (name != label)
+    {
+        label = name;
+        repaint (clear.getSmallestIntegerContainer());
+    }
 }
 
 void HazeView::setClearArea (juce::Rectangle<float> area)
@@ -191,7 +212,9 @@ void HazeView::paint (juce::Graphics& g)
     drawStaticLayer (g);
     juce::Graphics::ScopedSaveState s (g);
     g.reduceClipRegion (clear.getSmallestIntegerContainer());
+    paintReels (g);
     paintTrace (g);
+    paintLabel (g);
     paintTone (g);
     paintReadouts (g);
 }
@@ -220,6 +243,7 @@ void HazeView::drawStaticLayer (juce::Graphics& g)
         juce::Graphics lg (layer->image);
         lg.addTransform (juce::AffineTransform::scale (scale));
         paintBackground (lg);
+        paintReelBodies (lg);
         paintGrid (lg);
         layer->key = staticId;
         layer->scale = scale;
@@ -299,6 +323,90 @@ void HazeView::paintGrid (juce::Graphics& g)
     g.drawText ("TONE", juce::Rectangle<float> (tonePlot.getX() - 40.0f, clear.getY() + 12.0f, 200.0f, 14.0f), juce::Justification::centredLeft, false);
 }
 
+void HazeView::paintLabel (juce::Graphics& g)
+{
+    // A cassette's paper label, reduced to its ruled line: side A, and the preset written on it.
+    const float lineY = std::round (clear.getY() + 27.0f);
+    const float left = clear.getX() + 140.0f, right = speedPlot.getRight() - 200.0f;
+    const auto badge = juce::Rectangle<float> (left, lineY - 15.0f, 17.0f, 17.0f);
+    g.setColour (colours::accent.withAlpha (0.7f));
+    g.drawRoundedRectangle (badge.reduced (0.5f), 3.0f, 1.0f);
+    g.setFont (Fonts::get (11.0f, Fonts::Weight::semibold));
+    g.drawText ("A", badge, juce::Justification::centred, false);
+
+    g.setColour (colours::gridStrong);
+    g.fillRect (juce::Rectangle<float> (badge.getRight() + 8.0f, lineY + 2.0f, right - badge.getRight() - 8.0f, 1.0f));
+    g.setColour (colours::grid);
+    g.fillRect (juce::Rectangle<float> (badge.getRight() + 8.0f, lineY + 6.0f, right - badge.getRight() - 8.0f, 1.0f));
+
+    g.setFont (Fonts::get (15.0f).italicised());
+    g.setColour (colours::accent.interpolatedWith (colours::text, 0.35f));
+    g.drawText (label, juce::Rectangle<float> (badge.getRight() + 14.0f, lineY - 18.0f, right - badge.getRight() - 14.0f, 20.0f),
+                juce::Justification::centredLeft, true);
+}
+
+float HazeView::reelPack (int reel) noexcept { return reel == 0 ? 0.62f : 0.84f; } // left takes up, right still full
+
+juce::Point<float> HazeView::reelCentre (int reel) const noexcept
+{
+    const float r = reelRadius();
+    return { reel == 0 ? speedPlot.getX() + r + 4.0f : speedPlot.getRight() - r - 4.0f, speedPlot.getCentreY() };
+}
+
+void HazeView::paintReelBodies (juce::Graphics& g)
+{
+    // What does not turn: the flange, the wound tape (dark oxide) and its rim. In the cached
+    // layer, since these are the largest soft shapes on screen.
+    const float r = reelRadius();
+    for (int reel = 0; reel < 2; ++reel)
+    {
+        const auto c = reelCentre (reel);
+        const auto disc = [&] (float radius) { return juce::Rectangle<float> (2.0f * radius, 2.0f * radius).withCentre (c); };
+        g.setColour (juce::Colour (0xff0b0b0a));
+        g.fillEllipse (disc (r));
+        g.setColour (juce::Colours::white.withAlpha (0.05f));
+        g.drawEllipse (disc (r), 1.0f);
+        const float pack = r * reelPack (reel);
+        g.setColour (juce::Colour (0xff17130e));
+        g.fillEllipse (disc (pack));
+        g.setColour (colours::accent.withAlpha (0.10f));
+        g.drawEllipse (disc (pack), 1.0f);
+        g.setColour (juce::Colour (0xff121210));
+        g.fillEllipse (disc (r * 0.27f));
+        g.setColour (colours::accent.withAlpha (0.35f));
+        g.drawEllipse (disc (r * 0.27f), 1.2f);
+    }
+}
+
+void HazeView::paintReels (juce::Graphics& g)
+{
+    // What turns: three spokes and the hub's six teeth, as plain lines and quads so a frame stays cheap.
+    const float r = reelRadius();
+    for (int reel = 0; reel < 2; ++reel)
+    {
+        const auto c = reelCentre (reel);
+        const float a = reelAngle[reel], hub = r * 0.27f, pack = r * reelPack (reel), half = r * 0.07f;
+        juce::Path spokes;
+        for (int s = 0; s < 3; ++s)
+        {
+            const float angle = a + (float) s * juce::MathConstants<float>::twoPi / 3.0f;
+            const juce::Point<float> dir (std::cos (angle), std::sin (angle)), side (-dir.y, dir.x);
+            const auto from = c + dir * (hub + 6.0f), to = c + dir * (pack - 8.0f);
+            spokes.addQuadrilateral (from.x + side.x * half, from.y + side.y * half, to.x + side.x * half, to.y + side.y * half,
+                                     to.x - side.x * half, to.y - side.y * half, from.x - side.x * half, from.y - side.y * half);
+        }
+        g.setColour (juce::Colours::white.withAlpha (0.03f));
+        g.fillPath (spokes);
+        g.setColour (colours::accent.withAlpha (0.35f));
+        for (int t = 0; t < 6; ++t)
+        {
+            const float angle = a + (float) t * juce::MathConstants<float>::twoPi / 6.0f;
+            const juce::Point<float> dir (std::cos (angle), std::sin (angle));
+            g.drawLine (juce::Line<float> (c + dir * (hub * 0.45f), c + dir * (hub * 0.78f)), 2.0f);
+        }
+    }
+}
+
 void HazeView::paintTrace (juce::Graphics& g)
 {
     const float step = speedPlot.getWidth() / (float) (kHistory - 1);
@@ -335,10 +443,21 @@ void HazeView::paintTrace (juce::Graphics& g)
         const auto band = juce::Rectangle<float>::leftTopRightBottom (speedPlot.getX() + step * (float) i - step * 0.5f, speedPlot.getY(),
                                                                        speedPlot.getX() + step * (float) (j - 1) + step * 0.5f, speedPlot.getBottom());
         const float depth = 1.0f - std::pow (10.0f, deepest / 20.0f);
-        g.setColour (juce::Colours::black.withAlpha (0.25f + 0.5f * depth));
+        g.setColour (juce::Colours::black.withAlpha (0.35f + 0.45f * depth));
         g.fillRect (band);
-        g.setColour (colours::accent.withAlpha (0.25f));
-        g.fillRect (band.withHeight (2.0f).withY (speedPlot.getBottom() - 2.0f));
+        g.setColour (colours::accent.withAlpha (0.07f));
+        g.fillRect (band);
+        g.setColour (colours::accent.withAlpha (0.55f));
+        g.fillRect (band.withWidth (1.0f));
+        g.fillRect (band.withX (band.getRight() - 1.0f).withWidth (1.0f));
+        // How deep it went, where there is room to say.
+        if (band.getWidth() > 34.0f)
+        {
+            g.setFont (Fonts::get (10.5f));
+            g.setColour (colours::textDim);
+            g.drawText (juce::String (juce::roundToInt (deepest)).replace ("-", juce::CharPointer_UTF8 ("\xe2\x88\x92")) + " dB",
+                        band.withHeight (16.0f).translated (0.0f, 4.0f), juce::Justification::centred, false);
+        }
         i = j;
     }
 

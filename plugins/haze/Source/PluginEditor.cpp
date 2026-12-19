@@ -63,6 +63,22 @@ public:
         }
         output.setArcOrigin (0.0f);
 
+        // What each control does, shown in the header while the mouse is over it: the tooltips
+        // say the same at more length, but only after a wait.
+        hints = {
+            { &memory, "Memory", "Ages the whole tape: turns every control up together. The faint arcs show where it takes each." },
+            { &wow, "Wow", "A slow drift in pitch, as a tape running unevenly. Seen as the long waves in the trace." },
+            { &flutter, "Flutter", "A fast wobble in pitch, as a capstan not quite round. Seen as the ripples in the trace." },
+            { &dropouts, "Dropouts", "Moments where the level dips and the top goes dull. The lamp above lights at each one; Memory adds them too." },
+            { &saturation, "Saturation", "Warms and rounds off the loud parts, adding harmonics. Quiet parts keep their level." },
+            { &wear, "Wear", "Dulls the high end, as a worn copy does. Drag the knee of the Tone curve to set it too." },
+            { &hiss, "Hiss", "Tape hiss under the music: the grey floor in the Tone plot." },
+            { &output, "Output", "The level coming out, after the tape." },
+            { &mix, "Mix", "Blends the tape with the dry signal, lined up." },
+        };
+        for (auto& h : hints)
+            h.knob->addMouseListener (this, true);
+
         memory.getSlider().setTooltip ("Ages the tape: turns every control below up together, each by its own share, so one knob takes "
                                        "a clean copy to a worn one. The controls keep their own settings; Memory adds to them.");
         wow.getSlider().setTooltip ("A slow drift in speed, and so in pitch: up to 1.2 % either way, half a cycle a second with a "
@@ -90,6 +106,22 @@ public:
         syncPresetMenu();
     }
 
+    void mouseEnter (const juce::MouseEvent& e) override { setHint (hintFor (e.eventComponent)); }
+    void mouseExit (const juce::MouseEvent& e) override
+    {
+        // Moving between a knob's own parts exits one and enters the next; keep the hint while
+        // the mouse is still over the same knob, or still dragging it.
+        if (e.mods.isAnyMouseButtonDown())
+            return;
+        const auto* under = juce::Desktop::getInstance().getMainMouseSource().getComponentUnderMouse();
+        setHint (hintFor (under));
+    }
+    void mouseUp (const juce::MouseEvent& e) override
+    {
+        const auto* under = juce::Desktop::getInstance().getMainMouseSource().getComponentUnderMouse();
+        setHint (under != nullptr ? hintFor (under) : hintFor (e.eventComponent));
+    }
+
     void syncPresetMenu() { presets.setSelectedId (processor.getCurrentProgram() + 1, juce::dontSendNotification); }
 
     void frameUpdate (float outPeak, float dt, bool audio)
@@ -99,6 +131,7 @@ public:
         TideHazeProcessor::UiFeed::Chunk chunks[TideHazeProcessor::UiFeed::kChunks];
         const int n = processor.ui.pullChunks (chunks, TideHazeProcessor::UiFeed::kChunks);
         view.pushChunks (chunks, n);
+        view.setLabel (processor.getProgramName (processor.getCurrentProgram()));
         view.setFrame (params, dt, audio);
         updateLightLevels (params, outPeak, dt);
 
@@ -111,6 +144,13 @@ public:
             repaint();
         }
         updateLights();
+        const auto e = dsp::Effective::of (params);
+        updateLamp (e.dropouts > 0.0f);
+        // Memory turns the controls up without moving them: show how far, as a faint arc on each.
+        const std::pair<tide::Knob*, float> aged[] = { { &wow, e.wow }, { &flutter, e.flutter }, { &dropouts, e.dropouts },
+                                                       { &saturation, e.saturation }, { &wear, e.wear }, { &hiss, e.hiss } };
+        for (const auto& [knob, value] : aged)
+            knob->setReach (params.memory > 0.0f ? std::optional<float> (100.0f * value) : std::nullopt);
         syncPresetMenu();
     }
 
@@ -118,6 +158,38 @@ public:
     {
         const auto headerArea = headerGlass.getGlassBoundsInParent().toFloat();
         paint::wordmark (g, headerArea.withTrimmedLeft (22.0f).withWidth (200.0f).reduced (0.0f, 9.0f), "Haze");
+
+        // The hint: the control's name, then what it does.
+        const auto hintArea = hintBounds().toFloat();
+        if (hint != nullptr)
+        {
+            juce::AttributedString text;
+            text.append (juce::String (hint->name) + "  ", Fonts::get (12.5f, Fonts::Weight::semibold), colours::accent);
+            text.append (hint->text, Fonts::get (12.5f), colours::text);
+            text.setJustification (juce::Justification::centredLeft);
+            text.setWordWrap (juce::AttributedString::none);
+            text.draw (g, hintArea);
+        }
+
+        // The dropout lamp, on the Motion panel's caption row: lit while the tape is in one.
+        const auto lamp = lampBounds().toFloat();
+        const auto dot = juce::Rectangle<float> (9.0f, 9.0f).withCentre ({ lamp.getX() + 6.0f, lamp.getCentreY() });
+        const float lit = lampEnabled ? juce::jlimit (0.0f, 1.0f, 2.5f * lampLevel) : 0.0f;
+        if (lit > 0.01f)
+        {
+            g.setColour (colours::accent.withAlpha (0.25f * lit));
+            g.fillEllipse (dot.expanded (5.0f * lit));
+        }
+        if (lampEnabled)
+        {
+            g.setColour (juce::Colour (0xff141412).interpolatedWith (colours::accent, 0.15f + 0.85f * lit));
+            g.fillEllipse (dot);
+        }
+        g.setColour (lampEnabled ? colours::accent.withAlpha (0.6f) : colours::textFaint);
+        g.drawEllipse (dot, 1.0f);
+        g.setFont (Fonts::caption());
+        g.setColour (lampEnabled ? (lit > 0.3f ? colours::text : colours::textDim) : colours::textFaint);
+        g.drawText (lampEnabled ? "DROPOUT" : "NO DROPOUTS", lamp.withTrimmedLeft (16.0f), juce::Justification::centredLeft, false);
     }
 
     void resized() override
@@ -151,6 +223,52 @@ public:
     }
 
 private:
+    struct Hint
+    {
+        juce::Component* knob;
+        const char* name;
+        const char* text;
+    };
+
+    const Hint* hintFor (const juce::Component* c) const
+    {
+        for (const auto& h : hints)
+            if (c != nullptr && (c == h.knob || h.knob->isParentOf (c)))
+                return &h;
+        return nullptr;
+    }
+
+    void setHint (const Hint* h)
+    {
+        if (h != hint)
+        {
+            hint = h;
+            repaint (hintBounds());
+        }
+    }
+
+    juce::Rectangle<int> hintBounds() const
+    {
+        const auto h = headerGlass.getGlassBoundsInParent();
+        return juce::Rectangle<int>::leftTopRightBottom (presets.getRight() + 24, h.getY(), h.getRight() - 20, h.getBottom());
+    }
+
+    juce::Rectangle<int> lampBounds() const
+    {
+        return motionGlass.getCaptionBounds().removeFromRight (120).withSizeKeepingCentre (120, 16);
+    }
+
+    void updateLamp (bool enabled)
+    {
+        const float level = view.dropout();
+        if (enabled != lampEnabled || std::abs (level - lampLevel) > 0.004f)
+        {
+            lampEnabled = enabled;
+            lampLevel = level;
+            repaint (lampBounds().expanded (8));
+        }
+    }
+
     //==============================================================================
     // Light follows what Haze does: champagne behind each panel with the level going out,
     // wavering behind Motion with how far the tape is off speed, warmer behind Tone with the
@@ -219,6 +337,10 @@ private:
     tide::Knob memory, wow, flutter, dropouts, saturation, wear, hiss, output, mix;
 
     Light outLight, ageLight, motionLight, toneLight;
+    std::vector<Hint> hints;
+    const Hint* hint = nullptr;
+    bool lampEnabled = false;
+    float lampLevel = 0.0f;
 };
 
 //==============================================================================
