@@ -50,6 +50,13 @@ A suite of Audio Unit plug-ins (AUv2 + AUv3) for macOS. They share one look: con
       Tremolo, auto-pan and harmonic tremolo, locked to the song, on one band or all of it.
     </td>
   </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="plugins/swell/README.md"><img src="plugins/swell/docs/screenshot.png" alt="Tide Swell" width="100%"></a>
+      <h4><a href="plugins/swell/README.md">Tide Swell</a></h4>
+      Volume and filter shapes drawn over a beat to four bars, for pumping, gates and swells in time with the song.
+    </td>
+  </tr>
 </table>
 
 ### Stereo and space
