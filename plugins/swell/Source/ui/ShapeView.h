@@ -103,7 +103,7 @@ private:
 
     // The filter lane's spectrogram: one cycle across, the lane's Low..High range up the side. The
     // raw spectra are kept so the image can be redrawn when the range changes.
-    static constexpr int kSpectrogramColumns = 256, kSpectrogramRows = 96;
+    static constexpr int kSpectrogramColumns = 256, kSpectrogramRows = 160;
     std::vector<float> spectra;
     juce::Image spectrogram;
     juce::String spectrogramRange;

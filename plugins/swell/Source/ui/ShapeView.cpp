@@ -10,6 +10,7 @@ namespace
     constexpr float kGrab = 8.0f;
     constexpr int kCurvePoints = 240;
     constexpr int kGridDivisions = 16; // the snap grid: sixteenths of the cycle
+    constexpr float kSmoothOctaves = 1.0f / 6.0f; // the spectrogram's rows each average this much
 
     juce::RangedAudioParameter& param (juce::AudioProcessorValueTreeState& s, const char* id)
     {
@@ -101,15 +102,23 @@ void ShapeView::writeSpectrogramColumn (int column)
     const float pointsPerOctave = (float) (SpectrumAnalyser::kNumPoints - 1) / std::log2 (SpectrumAnalyser::kMaxHz / SpectrumAnalyser::kMinHz);
 
     juce::Image::BitmapData pixels (spectrogram, column, 0, 1, kSpectrogramRows, juce::Image::BitmapData::writeOnly);
+    // Each row shows the energy within a sixth of an octave around its frequency, so a sound reads
+    // as an area: sampled at single frequencies, the gaps between a note's harmonics ruled the
+    // lane with stripes.
+    const float halfWidth = juce::jmax (1.0f, kSmoothOctaves * 0.5f * pointsPerOctave);
+    const int last = SpectrumAnalyser::kNumPoints - 1;
     for (int row = 0; row < kSpectrogramRows; ++row)
     {
         // Row 0 is the top of the lane: High.
         const float octave = hi + (lo - hi) * (float) row / (float) (kSpectrogramRows - 1);
-        const float pos = juce::jlimit (0.0f, (float) (SpectrumAnalyser::kNumPoints - 1), (octave - std::log2 (SpectrumAnalyser::kMinHz)) * pointsPerOctave);
-        const int i0 = (int) pos;
-        const int i1 = juce::jmin (SpectrumAnalyser::kNumPoints - 1, i0 + 1);
-        const float db = levels[i0] + (pos - (float) i0) * (levels[i1] - levels[i0]);
-        const float level = std::pow (juce::jlimit (0.0f, 1.0f, (db + 72.0f) / 60.0f), 1.6f);
+        const float pos = (octave - std::log2 (SpectrumAnalyser::kMinHz)) * pointsPerOctave;
+        const int from = juce::jlimit (0, last, (int) std::floor (pos - halfWidth));
+        const int to = juce::jlimit (from, last, (int) std::ceil (pos + halfWidth));
+        double power = 0.0;
+        for (int i = from; i <= to; ++i)
+            power += std::pow (10.0, 0.1 * (double) levels[i]);
+        const float db = (float) (10.0 * std::log10 (power / (double) (to - from + 1) + 1.0e-12));
+        const float level = std::pow (juce::jlimit (0.0f, 1.0f, (db + 72.0f) / 60.0f), 1.2f);
         pixels.setPixelColour (0, row, colours::accent.withAlpha (0.75f * level));
     }
 }
