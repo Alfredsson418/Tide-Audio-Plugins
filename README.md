@@ -64,6 +64,11 @@ A suite of Audio Unit plug-ins (AUv2 + AUv3) for macOS. They share one look: con
       <h4><a href="plugins/swell/README.md">Tide Swell</a></h4>
       Volume and filter shapes drawn over a beat to four bars, for pumping, gates and swells in time with the song.
     </td>
+    <td width="50%" valign="top">
+      <a href="plugins/align/README.md"><img src="plugins/align/docs/screenshot.png" alt="Tide Align" width="100%"></a>
+      <h4><a href="plugins/align/README.md">Tide Align</a></h4>
+      Lines up two mics on one source: Analyse measures the offset and polarity and sets them, to a fraction of a sample.
+    </td>
   </tr>
 </table>
 
