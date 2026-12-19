@@ -1,5 +1,6 @@
-// Two cycles of the modulation against the beat: the gain each part gets (left and right, or the
-// lows and highs in harmonic mode), with a playhead where the LFO is now.
+// Two cycles of the modulation against the beat, split at a centre line: the gain the left (or,
+// in harmonic mode, the lows) gets rises above it and the right's (or the highs') hangs below, with
+// a playhead where the LFO is now.
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
@@ -37,11 +38,11 @@ public:
 
 private:
     float xForCycles (float c) const noexcept;
-    float yForGain (float g) const noexcept;
+    /** half 0 is the upper one (left or lows), 1 the lower (right or highs); gain 0 sits on the centre line. */
+    float yForGain (float g, int half) const noexcept;
     float gainMax() const noexcept;
     /** The two curves the view draws, at cycle position c. */
     std::array<float, 2> curveGains (double c) const noexcept;
-    bool showsSecondCurve() const noexcept;
 
     void drawStaticLayer (juce::Graphics&);
     void paintBackground (juce::Graphics&);
