@@ -28,4 +28,5 @@ Tide Erode is the sound of a lossy codec: an MDCT, a hearing model and a bit bud
 scripts/check.sh erode
 scripts/snapshot.sh erode out.png                          # a pad, kick and hat loop into "Low Stream"
 TIDE_SNAPSHOT_PRESET=6 scripts/snapshot.sh erode out.png   # "Glitch Stream": packet loss
+TIDE_SNAPSHOT_PRESET=10 scripts/snapshot.sh erode out.png  # "Phone Call": the low cut
 ```

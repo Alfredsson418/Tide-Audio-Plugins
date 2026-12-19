@@ -314,9 +314,16 @@ void ErodeView::paintEdge (juce::Graphics& g)
     const float x = std::round (hzToX (dsp::lowpassFor (params.bitrate)));
     const auto column = juce::Rectangle<float> (x - 70.0f, plot.getY(), 140.0f, plot.getHeight());
 
-    // What lies past the lowpass is gone: darken it.
+    // What lies past the lowpass, or under the low cut, is gone: darken it.
     g.setColour (juce::Colours::black.withAlpha (0.45f));
     g.fillRect (juce::Rectangle<float>::leftTopRightBottom (x, plot.getY(), plot.getRight(), plot.getBottom()));
+    if (params.lowCutHz >= 1.0f)
+    {
+        const float lowX = std::round (hzToX (params.lowCutHz));
+        g.fillRect (juce::Rectangle<float>::leftTopRightBottom (plot.getX(), plot.getY(), lowX, plot.getBottom()));
+        g.setColour (colours::accent.withAlpha (0.5f));
+        g.drawDashedLine (juce::Line<float> (lowX + 0.5f, plot.getY(), lowX + 0.5f, plot.getBottom()), kDashes, 2, 1.0f);
+    }
 
     // The edge glows with how much is being thrown away. A narrow cached column, drawn 1:1:
     // a layer costs in proportion to the pixels it covers.

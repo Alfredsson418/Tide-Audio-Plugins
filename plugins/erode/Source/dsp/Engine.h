@@ -4,7 +4,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include "tide_dsp/Constants.h"
 #include "tide_dsp/Fft.h"
+#include "tide_dsp/Filters.h"
 
 #include <algorithm>
 #include <array>
@@ -14,14 +16,14 @@
 
 namespace tide::dsp
 {
-inline constexpr double kPi = 3.14159265358979323846;
-
 /** The frame choices, in the parameter's order. Hops are powers of two near these lengths, so
     the frame sizes of a codec (128 to 1024 samples at 44.1 and 48 kHz) and the pre-echo they give
     stay the same at every sample rate. */
 inline constexpr int kNumFrames = 4;
 inline constexpr double kHopMs[kNumFrames] = { 2.667, 5.333, 10.667, 21.333 };
 inline constexpr float kMinBitrate = 6.0f, kMaxBitrate = 320.0f;
+inline constexpr float kMaxLowCutHz = 500.0f;
+inline constexpr float kLowCutOffHz = 5.0f; // "off" runs the filter here, far below anything heard
 
 inline int hopFor (int frame, double sampleRate) noexcept
 {
@@ -65,6 +67,7 @@ struct EngineParams
     float loss = 0.0f;      // 0..1: share of frames lost
     float mix = 1.0f;
     bool listenLost = false; // hear what is thrown away
+    float lowCutHz = 0.0f;   // highpass before the codec, as a phone line's; below 1 Hz is off
 };
 
 /** A frame's spectrum for the display: what went in and what came out, by display band. */
@@ -442,7 +445,8 @@ class Engine
 {
 public:
     static constexpr int kMaxChannels = 2;
-    static constexpr double kSwitchFadeMs = 20.0, kMixGlideMs = 20.0, kListenFadeMs = 15.0;
+    static constexpr double kSwitchFadeMs = 20.0, kMixGlideMs = 20.0, kListenFadeMs = 15.0, kLowCutGlideMs = 30.0;
+    static constexpr int kLowCutUpdate = 32; // samples between cutoff updates: tan() is too dear per sample
 
     void prepare (double sampleRate)
     {
@@ -456,7 +460,10 @@ public:
             size <<= 1;
         for (auto& h : history)
             h.assign ((size_t) size, 0.0f);
+        for (auto& h : coded)
+            h.assign ((size_t) size, 0.0f);
         historyMask = size - 1;
+        lowCutCoeff = (float) std::exp (-(double) kLowCutUpdate / (kLowCutGlideMs * 0.001 * sr));
         switchStep = (float) (1.0 / (kSwitchFadeMs * 0.001 * sr));
         mixCoeff = (float) std::exp (-1.0 / (kMixGlideMs * 0.001 * sr));
         listenStep = (float) (1.0 / (kListenFadeMs * 0.001 * sr));
@@ -487,7 +494,15 @@ public:
     {
         for (auto& h : history)
             std::fill (h.begin(), h.end(), 0.0f);
+        for (auto& h : coded)
+            std::fill (h.begin(), h.end(), 0.0f);
         writePos = 0;
+        for (auto& f : lowCut)
+            f.reset();
+        lowCutHz = lowCutTarget();
+        setLowCut (lowCutHz);
+        sinceLowCut = 0;
+        lowCutOn = params.lowCutHz >= 1.0f ? 1.0f : 0.0f;
         for (auto& c : chains)
             c.reset();
         active = std::clamp (params.frame, 0, kNumFrames - 1);
@@ -533,6 +548,26 @@ public:
             const float inR = stereo ? channels[1][i] : inL;
             history[0][(size_t) writePos] = inL;
             history[1][(size_t) writePos] = inR;
+            // The codec hears the input through the low cut; the dry stays whole.
+            if (sinceLowCut-- <= 0)
+            {
+                lowCutHz = lowCutTarget() + (lowCutHz - lowCutTarget()) * lowCutCoeff;
+                setLowCut (lowCutHz);
+                sinceLowCut = kLowCutUpdate - 1;
+            }
+            // Off is the input itself: even a filter far below hearing turns the phase of the
+            // bass. The filter keeps running, so turning it on blends in a settled signal.
+            const float onTarget = params.lowCutHz >= 1.0f ? 1.0f : 0.0f;
+            lowCutOn = lowCutOn < onTarget ? std::min (onTarget, lowCutOn + listenStep) : std::max (onTarget, lowCutOn - listenStep);
+            const float hpL = lowCut[0].process (inL);
+            coded[0][(size_t) writePos] = inL + (hpL - inL) * lowCutOn;
+            if (stereo)
+            {
+                const float hpR = lowCut[1].process (inR);
+                coded[1][(size_t) writePos] = inR + (hpR - inR) * lowCutOn;
+            }
+            else
+                coded[1][(size_t) writePos] = coded[0][(size_t) writePos];
 
             float wetL = 0.0f, wetR = 0.0f;
             runChain (chains[(size_t) active], stereo, wetL, wetR, sink, pending < 0 || fade < 0.5f);
@@ -620,7 +655,7 @@ private:
     {
         const int n = c.mdct.size();
         const int at = (writePos - c.pad) & historyMask;
-        const float l = history[0][(size_t) at], r = history[1][(size_t) at];
+        const float l = coded[0][(size_t) at], r = coded[1][(size_t) at];
         const int lanes = stereo ? 2 : 1;
         c.lanes[0].in[(size_t) (n + c.pos)] = stereo ? 0.5f * (l + r) : l;
         if (stereo)
@@ -690,10 +725,21 @@ private:
         }
     }
 
+    float lowCutTarget() const noexcept { return std::clamp (params.lowCutHz, kLowCutOffHz, kMaxLowCutHz); }
+    void setLowCut (float hz) noexcept
+    {
+        const float g = prewarp (hz, sr);
+        for (auto& f : lowCut)
+            f.setCutoff (g);
+    }
+
     double sr = 48000.0;
     int maxHop = 1024, latency = 2048;
     std::array<Chain, kNumFrames> chains;
-    std::array<std::vector<float>, 2> history;
+    std::array<std::vector<float>, 2> history, coded; // the input as it is, and through the low cut
+    std::array<Butterworth4<FilterMode::highpass>, 2> lowCut;
+    float lowCutHz = kLowCutOffHz, lowCutCoeff = 0.0f, lowCutOn = 0.0f; // lowCutOn fades like the listen
+    int sinceLowCut = 0;
     int historyMask = 0, writePos = 0;
     int active = 3, pending = -1;
     float fade = 0.0f, switchStep = 0.0f;

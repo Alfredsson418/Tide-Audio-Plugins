@@ -33,6 +33,15 @@ namespace
                  [=] (float, float, float x) { return std::log (juce::jlimit (lo, hi, x) / lo) / std::log (hi / lo); },
                  [=] (float, float, float x) { return juce::jlimit (lo, hi, x < 20.0f ? std::round (x * 2.0f) * 0.5f : std::round (x)); } };
     }
+    /** A phone line starts at about 300 Hz: the middle of the knob sits at 150 Hz, so the lows,
+        where a cut is heard most, get most of the travel. */
+    juce::NormalisableRange<float> lowCutRange()
+    {
+        juce::NormalisableRange<float> range (0.0f, dsp::kMaxLowCutHz, 1.0f);
+        range.setSkewForCentre (150.0f);
+        return range;
+    }
+
     /** A real call loses 1 to 5 % and is barely usable past 10 %, so the first half of the knob
         covers 0 to 10 %; the rest is there for streams broken on purpose. */
     juce::NormalisableRange<float> lossRange()
@@ -58,10 +67,12 @@ juce::String formatHz (float hz)
 
 juce::String formatPercent (float percent) { return juce::String (juce::roundToInt (percent)) + " %"; }
 
+juce::String formatLowCut (float hz) { return hz < 1.0f ? juce::String ("Off") : formatHz (hz); }
+
 juce::String formatLoss (float percent)
 {
     // Tenths where most of the knob is: 2.5 % and 3 % of frames lost sound different.
-    return percent < 9.95f ? juce::String (percent, 1) + " %" : formatPercent (percent);
+    return percent < 0.05f || percent >= 9.95f ? formatPercent (percent) : juce::String (percent, 1) + " %";
 }
 
 juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
@@ -75,6 +86,13 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
                                                   .withStringFromValueFunction ([] (float v, int) { return formatBitrate (v); })
                                                   .withValueFromStringFunction (parseNumber)));
     codec->addChild (std::make_unique<juce::AudioParameterChoice> (pid (ids::frame), "Frame", frameNames, dsp::kNumFrames - 1));
+    codec->addChild (std::make_unique<Float> (pid (ids::lowCut), "Low Cut", lowCutRange(), 0.0f,
+                                              FloatAttributes()
+                                                  .withLabel ("Hz")
+                                                  .withStringFromValueFunction ([] (float v, int) { return formatLowCut (v); })
+                                                  .withValueFromStringFunction ([] (const juce::String& s) {
+                                                      return s.trim().equalsIgnoreCase ("off") ? 0.0f : parseNumber (s);
+                                                  })));
 
     auto damage = std::make_unique<juce::AudioProcessorParameterGroup> ("damage", "Damage", " | ");
     damage->addChild (std::make_unique<Float> (pid (ids::swirl), "Swirl", juce::NormalisableRange<float> (0.0f, 100.0f, 1.0f), 0.0f, percentFormat()));
@@ -95,7 +113,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
 
 ParameterReader::ParameterReader (juce::AudioProcessorValueTreeState& s)
     : bitrate (get (s, ids::bitrate)), frame (get (s, ids::frame)), swirl (get (s, ids::swirl)), collapse (get (s, ids::collapse)),
-      loss (get (s, ids::loss)), mix (get (s, ids::mix)), listen (get (s, ids::listen))
+      loss (get (s, ids::loss)), mix (get (s, ids::mix)), listen (get (s, ids::listen)), lowCut (get (s, ids::lowCut))
 {
 }
 
@@ -117,6 +135,7 @@ dsp::EngineParams ParameterReader::read() const noexcept
     p.loss = f (loss) * 0.01f;
     p.mix = f (mix) * 0.01f;
     p.listenLost = f (listen) >= 0.5f;
+    p.lowCutHz = f (lowCut);
     return p;
 }
 

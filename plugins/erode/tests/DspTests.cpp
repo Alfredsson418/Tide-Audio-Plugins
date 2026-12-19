@@ -290,6 +290,37 @@ static void testLowpassFollowsBitrate()
     }
 }
 
+static void testLowCut()
+{
+    std::printf ("the low cut, before the codec\n");
+    const double sr = 48000.0;
+    // Tones an octave under and over the cut, at a bitrate that codes both cleanly.
+    for (float cut : { 0.0f, 300.0f })
+    {
+        auto p = at (320.0f);
+        p.lowCutHz = cut;
+        auto e = make (sr, p);
+        std::vector<float> x ((size_t) sr);
+        for (size_t i = 0; i < x.size(); ++i)
+            x[i] = 0.25f * (float) (std::sin (2.0 * kPi * 150.0 * (double) i / sr) + std::sin (2.0 * kPi * 1200.0 * (double) i / sr));
+        const auto y = run (*e, mono (x));
+        const size_t from = (size_t) (0.3 * sr);
+        const double low = db (toneAmp (y.l, 150.0, sr, from)) - db (0.25), high = db (toneAmp (y.l, 1200.0, sr, from)) - db (0.25);
+        std::printf ("  low cut %3.0f Hz: 150 Hz at %.1f dB, 1200 Hz at %.1f dB\n", (double) cut, low, high);
+        CHECK (std::abs (high) < 0.5, "low cut %g: the tone above it moved %.1f dB", (double) cut, high);
+        if (cut == 0.0f)
+            CHECK (std::abs (low) < 0.5, "off, the low cut still takes %.1f dB off 150 Hz", -low);
+        else
+            CHECK (low < -20.0, "a 300 Hz low cut leaves 150 Hz at %.1f dB", low);
+
+        // The dry is not filtered: at mix 0 the bass is all there.
+        p.mix = 0.0f;
+        auto dryE = make (sr, p);
+        const auto dry = run (*dryE, mono (x));
+        CHECK (std::abs (db (toneAmp (dry.l, 150.0, sr, from)) - db (0.25)) < 0.1, "low cut %g filters the dry", (double) cut);
+    }
+}
+
 static void testCollapse()
 {
     std::printf ("stereo collapse\n");
@@ -415,6 +446,8 @@ static void testNoClicks()
         { "frame shorter", base, with ([] (EngineParams& p) { p.frame = 0; }) },
         { "frame longer", with ([] (EngineParams& p) { p.frame = 1; }), base },
         { "collapse", base, with ([] (EngineParams& p) { p.collapse = 1.0f; }) },
+        { "low cut on", base, with ([] (EngineParams& p) { p.lowCutHz = 300.0f; }) },
+        { "low cut moved", with ([] (EngineParams& p) { p.lowCutHz = 60.0f; }), with ([] (EngineParams& p) { p.lowCutHz = kMaxLowCutHz; }) },
         // On the antiphase signal below, full collapse leaves silence: mix and listen then jump
         // between silence and the whole signal, where a missing glide would show.
         { "mix", with ([] (EngineParams& p) { p.collapse = 1.0f; }), with ([] (EngineParams& p) { p.collapse = 1.0f; p.mix = 0.0f; }) },
@@ -467,6 +500,7 @@ static void testRealtimeAndStability()
             p.loss = 0.5f * u (rng);
             p.mix = u (rng);
             p.listenLost = u (rng) > 0.8f;
+            p.lowCutHz = u (rng) > 0.5f ? kMaxLowCutHz * u (rng) : 0.0f;
             e->setParams (p);
         }
         for (int i = 0; i < 512; ++i)
@@ -518,6 +552,7 @@ int main()
     testLatencyAndTransparency();
     testBudget();
     testLowpassFollowsBitrate();
+    testLowCut();
     testCollapse();
     testLossAndSwirl();
     testMixAndListen();

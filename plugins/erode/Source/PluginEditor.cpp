@@ -38,6 +38,7 @@ public:
           damageGlass (backdrop, "Damage", style (18.0f)),
           outputGlass (backdrop, "Output", style (18.0f)),
           bitrate (param (state, ids::bitrate), "Bitrate"),
+          lowCut (param (state, ids::lowCut), "Low cut"),
           frame (param (state, ids::frame), frameNames),
           swirl (param (state, ids::swirl), "Swirl"),
           collapse (param (state, ids::collapse), "Collapse"),
@@ -50,7 +51,7 @@ public:
         for (auto* glass : { &headerGlass, &codecGlass, &damageGlass, &outputGlass })
             addAndMakeVisible (glass);
 
-        const std::initializer_list<juce::Component*> controls { &presets, &bitrate, &frame, &swirl, &collapse, &loss, &mix, &listen };
+        const std::initializer_list<juce::Component*> controls { &presets, &bitrate, &lowCut, &frame, &swirl, &collapse, &loss, &mix, &listen };
         for (auto* c : controls)
         {
             addAndMakeVisible (c);
@@ -61,6 +62,8 @@ public:
 
         bitrate.getSlider().setTooltip ("How many bits the codec may spend each second, for both channels together. Fewer bits: a lower "
                                         "lowpass, coarser detail, and more of the quiet parts thrown away.");
+        lowCut.getSlider().setTooltip ("Takes the lows off before the codec, as a phone line does (from about 300 Hz). "
+                                       "Off leaves the input whole.");
         frame.setTooltip ("How long each frame is. Long frames smear the noise of the coding over time, so it is heard just "
                           "before a hit (pre-echo); short ones keep hits sharp but sound grainier. Changing it crossfades.");
         swirl.getSlider().setTooltip ("Throws away more of the quiet detail, and lets bands come and go from frame to frame: the "
@@ -133,7 +136,12 @@ public:
         outputGlass.setGlassBounds ({ 746, 424, 244, 206 });
 
         frame.setBounds (codecGlass.getCaptionBounds().removeFromRight (200).withSizeKeepingCentre (200, 22));
-        bitrate.setBounds (codecGlass.getContentBounds().withSizeKeepingCentre (140, codecGlass.getContentBounds().getHeight()).reduced (0, 4));
+        {
+            auto c = codecGlass.getContentBounds();
+            const int w = c.getWidth() / 2;
+            bitrate.setBounds (c.removeFromLeft (w).reduced (8, 4));
+            lowCut.setBounds (c.reduced (8, 4));
+        }
         {
             auto d = damageGlass.getContentBounds();
             const int w = d.getWidth() / 3;
@@ -215,7 +223,7 @@ private:
     tide::GlassPanel headerGlass, codecGlass, damageGlass, outputGlass;
 
     juce::ComboBox presets;
-    tide::Knob bitrate;
+    tide::Knob bitrate, lowCut;
     tide::Segmented frame;
     tide::Knob swirl, collapse, loss, mix;
     tide::PowerButton listen;

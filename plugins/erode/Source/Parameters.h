@@ -18,6 +18,7 @@ namespace ids
     inline constexpr auto loss = "loss";
     inline constexpr auto mix = "mix";
     inline constexpr auto listen = "listen";
+    inline constexpr auto lowCut = "lowCut";
 } // namespace ids
 
 /** The frame choices, in dsp order (dsp::kHopMs). Stored by index: append only. */
@@ -40,7 +41,7 @@ public:
 private:
     static std::atomic<float>* get (juce::AudioProcessorValueTreeState&, const char* id);
 
-    std::atomic<float> *bitrate, *frame, *swirl, *collapse, *loss, *mix, *listen;
+    std::atomic<float> *bitrate, *frame, *swirl, *collapse, *loss, *mix, *listen, *lowCut;
 };
 
 /** Text formatting shared by parameters and the UI. */
@@ -48,5 +49,6 @@ juce::String formatBitrate (float kbps);
 juce::String formatHz (float hz);
 juce::String formatPercent (float percent);
 juce::String formatLoss (float percent);
+juce::String formatLowCut (float hz);
 
 } // namespace tide::erode
