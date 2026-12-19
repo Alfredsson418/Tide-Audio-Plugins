@@ -167,4 +167,137 @@ void HistoryView::paint (juce::Graphics& g)
     item ("Key", colours::sidechain);
     item ("Threshold", colours::textFaint);
 }
+//==============================================================================
+NeedleMeter::NeedleMeter()
+{
+    setInterceptsMouseClicks (false, false);
+    setTitle ("Gain reduction needle");
+}
+
+void NeedleMeter::update (float gainReductionDb, float dt)
+{
+    // A damped spring, as a moving-coil meter is: about 2 Hz, damped to overshoot by a few per cent.
+    constexpr float omega = juce::MathConstants<float>::twoPi * 2.1f, damping = 0.62f;
+    const float target = juce::jlimit (0.0f, kRangeDb * 1.08f, gainReductionDb);
+    const int steps = juce::jmax (1, (int) std::ceil (dt / 0.002f));
+    const float h = dt / (float) steps;
+    for (int i = 0; i < steps; ++i)
+    {
+        velocity += h * (omega * omega * (target - position) - 2.0f * damping * omega * velocity);
+        position += h * velocity;
+    }
+    position = juce::jlimit (-0.4f, kRangeDb * 1.1f, position); // the pins at either end
+    if (std::abs (position - shown) > 0.01f)
+    {
+        shown = position;
+        repaint();
+    }
+}
+
+namespace
+{
+    constexpr float kSwingDegrees = 42.0f, kSideRoom = 26.0f, kTopRoom = 26.0f, kHood = 20.0f;
+
+    // Sized from the width, so the scale's ends and their labels stay on the plate.
+    float scaleRadius (juce::Rectangle<float> b) noexcept
+    {
+        return (b.getWidth() * 0.5f - kSideRoom) / std::sin (juce::degreesToRadians (kSwingDegrees));
+    }
+}
+
+juce::Point<float> NeedleMeter::pivot() const noexcept
+{
+    const auto b = getLocalBounds().toFloat();
+    return { b.getCentreX(), b.getY() + kTopRoom + scaleRadius (b) };
+}
+
+float NeedleMeter::angleFor (float db) const noexcept
+{
+    // Spread like a VU's scale: the first few dB, where most compression lives, get the most room.
+    const float t = std::sqrt (juce::jlimit (0.0f, 1.12f, db / kRangeDb));
+    return juce::degreesToRadians (-kSwingDegrees + 2.0f * kSwingDegrees * t);
+}
+
+void NeedleMeter::paintScale (juce::Graphics& g)
+{
+    const auto b = getLocalBounds().toFloat();
+    const auto plate = b.reduced (0.5f);
+    g.setColour (juce::Colour (0xf0101012));
+    g.fillRoundedRectangle (plate, 10.0f);
+    g.setGradientFill (juce::ColourGradient (colours::reduction.withAlpha (0.10f), b.getCentreX(), b.getBottom(),
+                                             colours::reduction.withAlpha (0.0f), b.getCentreX(), b.getY(), false));
+    g.fillRoundedRectangle (plate, 10.0f);
+    g.setColour (colours::panelEdge);
+    g.drawRoundedRectangle (plate, 10.0f, 1.0f);
+
+    const auto c = pivot();
+    const float radius = scaleRadius (b);
+    juce::Path arc;
+    arc.addCentredArc (c.x, c.y, radius, radius, 0.0f, angleFor (0.0f), angleFor (kRangeDb), true);
+    g.setColour (colours::textDim.withAlpha (0.6f));
+    g.strokePath (arc, juce::PathStrokeType (1.0f));
+
+    g.setFont (Fonts::get (9.5f));
+    for (float db : { 0.0f, 1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f, 8.0f, 10.0f, 15.0f, 20.0f })
+    {
+        const bool major = db == 0.0f || db == 3.0f || db == 6.0f || db == 10.0f || db == 20.0f;
+        const float a = angleFor (db);
+        const juce::Point<float> dir (std::sin (a), -std::cos (a));
+        g.setColour (major ? colours::text.withAlpha (0.75f) : colours::textFaint);
+        g.drawLine (juce::Line<float> (c + dir * radius, c + dir * (radius + (major ? 6.0f : 3.5f))), major ? 1.2f : 1.0f);
+        if (major)
+            g.drawText (juce::String (juce::roundToInt (db)), juce::Rectangle<float> (24.0f, 12.0f).withCentre (c + dir * (radius + 13.0f)),
+                        juce::Justification::centred, false);
+    }
+}
+
+void NeedleMeter::paintHood (juce::Graphics& g)
+{
+    // The hood over the needle's base, as on a moving-coil meter: drawn over the needle, so it lives here, not in the scale.
+    const auto b = getLocalBounds().toFloat().reduced (0.5f);
+    juce::Path hood;
+    hood.addRoundedRectangle (b.getX(), b.getBottom() - kHood, b.getWidth(), kHood, 10.0f, 10.0f, false, false, true, true);
+    g.setColour (juce::Colour (0xff17171a));
+    g.fillPath (hood);
+    g.setColour (colours::panelEdge);
+    g.drawLine (b.getX() + 1.0f, b.getBottom() - kHood, b.getRight() - 1.0f, b.getBottom() - kHood, 1.0f);
+    g.setFont (Fonts::caption (9.5f));
+    g.setColour (colours::reduction.withAlpha (0.8f));
+    g.drawText ("GR dB", b.withTrimmedTop (b.getHeight() - kHood), juce::Justification::centred, false);
+}
+
+void NeedleMeter::paint (juce::Graphics& g)
+{
+    const float s = juce::jmax (0.1f, g.getInternalContext().getPhysicalPixelScaleFactor());
+    if (! scale.isValid() || ! juce::approximatelyEqual (s, scaleFor))
+    {
+        scale = juce::Image (juce::Image::ARGB, juce::jmax (1, juce::roundToInt ((float) getWidth() * s)),
+                             juce::jmax (1, juce::roundToInt ((float) getHeight() * s)), true);
+        juce::Graphics sg (scale);
+        sg.addTransform (juce::AffineTransform::scale (s));
+        paintScale (sg);
+        hood = juce::Image (juce::Image::ARGB, scale.getWidth(), scale.getHeight(), true);
+        juce::Graphics hg (hood);
+        hg.addTransform (juce::AffineTransform::scale (s));
+        paintHood (hg);
+        scaleFor = s;
+    }
+    g.drawImage (scale, getLocalBounds().toFloat());
+
+    // The needle: from the pivot, hidden below the plate, up to just past the scale.
+    const auto b = getLocalBounds().toFloat();
+    juce::Graphics::ScopedSaveState clip (g);
+    g.reduceClipRegion (getLocalBounds().reduced (1));
+    const auto c = pivot();
+    const float a = angleFor (juce::jmax (0.0f, position));
+    const juce::Point<float> dir (std::sin (a), -std::cos (a));
+    const auto tip = c + dir * (scaleRadius (b) + 4.0f);
+    const auto from = c + dir * (c.y - b.getBottom() + kHood);
+    g.setColour (colours::reduction.withAlpha (0.22f));
+    g.drawLine (juce::Line<float> (from, tip), 4.0f);
+    g.setColour (colours::reduction);
+    g.drawLine (juce::Line<float> (from, tip), 1.5f);
+    g.drawImage (hood, getLocalBounds().toFloat());
+}
+
 } // namespace tide::press

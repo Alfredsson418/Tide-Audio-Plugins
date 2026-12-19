@@ -56,6 +56,7 @@ public:
     {
         // Z-order: the spectrum at the back, glass over it, controls on the glass.
         addAndMakeVisible (spectrum);
+        addAndMakeVisible (needle); // in the display's corner, not under the glass
         for (auto* glass : { &headerGlass, &historyGlass, &meterGlass, &bandGlass, &dynamicsGlass, &sidechainGlass })
             addAndMakeVisible (glass);
 
@@ -113,6 +114,7 @@ public:
         }
         updateLights (out, grDb, scDb, dt);
         meter.update (grDb, dt);
+        needle.update (grDb, dt);
         history.update (grDb, scDb, dt);
 
         const bool keyPresent = scDb > -60.0f;
@@ -172,6 +174,7 @@ public:
 
         // What is left between the header and the lower glass is the clear view of the spectrum.
         spectrum.setClearArea ({ 0.0f, 56.0f, 1000.0f, 290.0f });
+        needle.setBounds (800, 226, 150, 98);
 
         historyGlass.setGlassBounds ({ 10, 352, 912, 64 });
         history.setBounds (historyGlass.getGlassBoundsInParent().reduced (14, 8));
@@ -326,6 +329,7 @@ private:
 
     HistoryView history;
     GainReductionMeter meter;
+    NeedleMeter needle;
     juce::ComboBox presets;
 
     tide::Knob threshold, ratio, knee, makeup, attack, release, lookahead, mix;

@@ -25,6 +25,30 @@ private:
     float level = 0.0f, peak = 0.0f, peakAge = 0.0f;
 };
 
+/** An analogue gain-reduction needle, inset in the display's corner. It swings like a VU meter:
+    weighted, about 300 ms to settle, with a little overshoot, so it reads the compressor's push
+    rather than every peak. Its scale is cached; only the needle is drawn each frame. */
+class NeedleMeter : public juce::Component
+{
+public:
+    static constexpr float kRangeDb = 20.0f;
+
+    NeedleMeter();
+    void update (float gainReductionDb, float dt);
+    void paint (juce::Graphics&) override;
+
+private:
+    float angleFor (float db) const noexcept;
+    juce::Point<float> pivot() const noexcept;
+    void paintHood (juce::Graphics&);
+    void paintScale (juce::Graphics&);
+
+    float position = 0.0f, velocity = 0.0f; // the needle, in dB of reduction
+    float shown = -1.0f;
+    juce::Image scale, hood;
+    float scaleFor = 0.0f;
+};
+
 /** Scrolling history: gain reduction hanging from the top, sidechain level and threshold underneath. */
 class HistoryView : public juce::Component
 {
