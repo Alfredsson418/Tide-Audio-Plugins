@@ -11,7 +11,7 @@ Candidates for the next Tide plug-ins. Each one must do something Logic's built-
 
 ## Accents
 
-Pick each accent when work starts, and add it to the identity table in [AGENTS.md](AGENTS.md). Reserved for the whole suite (see the Colour rule in AGENTS.md): amber (gain reduction), violet (key) and red (warning). Taken: northern-lights green (Press), coral pink (Shape), ice blue (Echo), lime yellow (Pulse), deep blue (Carve), cyan (Width), moonlight white (Swell). Crimson is not free: it sits between Shape's coral pink and the warning red. Few clearly separate hues are left; check a new accent against every reserved and taken colour.
+Pick each accent when work starts, and add it to the identity table in [AGENTS.md](AGENTS.md). Reserved for the whole suite (see the Colour rule in AGENTS.md): amber (gain reduction), violet (key) and red (warning). Taken: northern-lights green (Press), coral pink (Shape), ice blue (Echo), lime yellow (Pulse), deep blue (Carve), cyan (Width), moonlight white (Swell), acid green (Clip). Crimson is not free: it sits between Shape's coral pink and the warning red. Few clearly separate hues are left; check a new accent against every reserved and taken colour.
 
 ## Suite work
 
