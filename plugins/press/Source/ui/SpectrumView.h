@@ -21,6 +21,9 @@ public:
         interaction stay inside it; only the background and band shading run on underneath the glass. */
     void setClearArea (juce::Rectangle<float> area);
 
+    /** Where the gain-reduction needle behind the spectrum points, in dB; drawn at the next setFrame. */
+    void setNeedle (float gainReductionDb) noexcept { needleDb = gainReductionDb; }
+
     /** Changes whenever what lies under the glass changes (size, clear area, band settings). */
     juce::String staticKey() const;
 
@@ -62,6 +65,10 @@ private:
     void paintBackground (juce::Graphics&);
     void paintGrid (juce::Graphics&);
     void paintBandShading (juce::Graphics&);
+    void paintNeedleScale (juce::Graphics&);
+    void paintNeedle (juce::Graphics&);
+    juce::Point<float> needlePivot() const noexcept;
+    float needleRadius() const noexcept;
     void paintSpectrum (juce::Graphics&, const std::vector<float>& levels, juce::Colour, bool filled);
     void paintBand (juce::Graphics&);
     void paintSidechainFilters (juce::Graphics&);
@@ -74,7 +81,7 @@ private:
     juce::ParameterAttachment hpfAttachment, lpfAttachment; // carry the filter pills' drag gestures
 
     std::vector<float> output, sidechain, sidechainUnfiltered;
-    float gainReduction = 0.0f;
+    float gainReduction = 0.0f, needleDb = 0.0f;
     bool sidechainVisible = false;
 
     juce::Rectangle<float> clear, plot;

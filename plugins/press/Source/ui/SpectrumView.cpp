@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "SpectrumView.h"
 #include "../Parameters.h"
+#include "Meters.h"
 #include "tide_dsp/Filters.h"
 #include <tide_analysis/tide_analysis.h>
 
@@ -14,6 +15,14 @@ namespace
     constexpr float kHandleGrab = 7.0f;
     constexpr float kPillRow = 30.0f;                  // room above the plot for the edge labels
     constexpr float kLabelRow = 20.0f;                 // room below the plot for the frequency labels
+    constexpr float kNeedleSwing = 40.0f;              // degrees either side of upright
+
+    // Spread like a VU's scale: the first few dB, where most compression lives, get the most room.
+    float needleAngle (float db) noexcept
+    {
+        const float t = std::sqrt (juce::jlimit (0.0f, 1.12f, db / tide::press::NeedleBallistics::kRangeDb));
+        return juce::degreesToRadians (-kNeedleSwing + 2.0f * kNeedleSwing * t);
+    }
     constexpr float kFilterLane = 64.0f;               // the side-chain filters' response: the bottom of the plot
 
     juce::RangedAudioParameter& param (juce::AudioProcessorValueTreeState& s, const char* id)
@@ -111,6 +120,7 @@ float SpectrumView::bandWeight (float hz) const noexcept
 void SpectrumView::paint (juce::Graphics& g)
 {
     drawStaticLayer (g);
+    paintNeedle (g);
     if (sidechainVisible)
     {
         // The key before the filters, dashed and faint, when a filter takes something away.
@@ -173,6 +183,7 @@ void SpectrumView::drawStaticLayer (juce::Graphics& g)
         paintBackground (lg);
         paintGrid (lg);
         paintBandShading (lg);
+        paintNeedleScale (lg);
         layer->key = key;
         layer->scale = scale;
     }
@@ -546,4 +557,66 @@ void SpectrumView::toggle (juce::RangedAudioParameter& p)
     p.endChangeGesture();
     repaint();
 }
+//==============================================================================
+// The gain-reduction meter behind the spectrum: a faint moving-coil scale in the static layer,
+// and a muted needle drawn under the curves, both kept inside the plot so nothing live sits under the glass.
+
+juce::Point<float> SpectrumView::needlePivot() const noexcept
+{
+    return { plot.getCentreX(), plot.getBottom() + plot.getHeight() * 0.9f };
+}
+
+float SpectrumView::needleRadius() const noexcept
+{
+    return plot.getHeight() * 1.72f; // the arc's top a little under the plot's
+}
+
+void SpectrumView::paintNeedleScale (juce::Graphics& g)
+{
+    const auto c = needlePivot();
+    const float r = needleRadius();
+    const float range = NeedleBallistics::kRangeDb;
+
+    juce::Path arc;
+    arc.addCentredArc (c.x, c.y, r, r, 0.0f, needleAngle (0.0f), needleAngle (range), true);
+    g.setColour (colours::text.withAlpha (0.10f));
+    g.strokePath (arc, juce::PathStrokeType (1.0f));
+
+    g.setFont (Fonts::get (10.0f));
+    for (float db : { 0.0f, 1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f, 8.0f, 10.0f, 15.0f, 20.0f })
+    {
+        const bool major = db == 0.0f || db == 3.0f || db == 6.0f || db == 10.0f || db == 20.0f;
+        const float a = needleAngle (db);
+        const juce::Point<float> dir (std::sin (a), -std::cos (a));
+        g.setColour (colours::text.withAlpha (major ? 0.16f : 0.09f));
+        g.drawLine (juce::Line<float> (c + dir * r, c + dir * (r + (major ? 7.0f : 4.0f))), 1.0f);
+        if (major)
+        {
+            g.setColour (colours::text.withAlpha (0.20f));
+            g.drawText (juce::String (juce::roundToInt (db)), juce::Rectangle<float> (24.0f, 12.0f).withCentre (c + dir * (r + 15.0f)),
+                        juce::Justification::centred, false);
+        }
+    }
+    g.setFont (Fonts::caption (9.5f));
+    g.setColour (colours::reduction.withAlpha (0.22f));
+    const auto under = c + juce::Point<float> (0.0f, -r * 0.8f);
+    g.drawText ("GR dB", juce::Rectangle<float> (60.0f, 12.0f).withCentre (under), juce::Justification::centred, false);
+}
+
+void SpectrumView::paintNeedle (juce::Graphics& g)
+{
+    juce::Graphics::ScopedSaveState clip (g);
+    g.reduceClipRegion (plot.getSmallestIntegerContainer());
+    const auto c = needlePivot();
+    const float a = needleAngle (juce::jmax (0.0f, needleDb));
+    const juce::Point<float> dir (std::sin (a), -std::cos (a));
+    const juce::Line<float> needle (c, c + dir * (needleRadius() + 5.0f));
+    // Amber, as gain reduction always is, but greyed and faint, so the spectrum stays on top.
+    const auto muted = colours::reduction.withMultipliedSaturation (0.45f);
+    g.setColour (muted.withAlpha (0.08f));
+    g.drawLine (needle, 6.0f);
+    g.setColour (muted.withAlpha (0.42f));
+    g.drawLine (needle, 1.5f);
+}
+
 } // namespace tide::press
