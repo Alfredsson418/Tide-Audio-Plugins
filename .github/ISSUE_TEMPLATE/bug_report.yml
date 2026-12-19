@@ -16,6 +16,7 @@ body:
         - Tide Width
         - Tide Swell
         - Tide Clip
+        - Tide Erode
         - Several, or the suite's look
     validations:
       required: true
