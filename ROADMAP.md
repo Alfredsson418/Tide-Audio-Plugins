@@ -14,9 +14,9 @@ Candidates for the next Tide plug-ins. Each one must do something Logic's built-
 
 ## Accents
 
-Pick each accent when work starts, and add it to the identity table in [AGENTS.md](AGENTS.md). Reserved for the whole suite (see the Colour rule in AGENTS.md): amber (gain reduction), violet (key) and red (warning). Taken: northern-lights green (Press), coral pink (Shape), ice blue (Echo), lime yellow (Pulse), deep blue (Carve), cyan (Width), moonlight white (Swell), acid green (Clip). Crimson is not free: it sits between Shape's coral pink and the warning red. Few clearly separate hues are left; check a new accent against every reserved and taken colour.
+Pick each accent when work starts, and add it to the identity table in [AGENTS.md](AGENTS.md). Reserved for the whole suite (see the Colour rule in AGENTS.md): amber (gain reduction), violet (key) and red (warning). Taken: northern-lights green (Press), coral pink (Shape), ice blue (Echo), lime yellow (Pulse), deep blue (Carve), cyan (Width), moonlight white (Swell), acid green (Clip), magenta (Align). Crimson is not free: it sits between Shape's coral pink and the warning red. Few clearly separate hues are left; check a new accent against every reserved and taken colour.
 
 ## Suite work
 
-- **Shared DSP:** Press's crossover is in `shared/tide_dsp/`, used by Press, Pulse and Width, and ready for Gate; so are its gain computer and smoothing, used by Press, Shape's dynamic bands and Carve, and ready for Gate. Shape's EQ design is there too, used by Shape and Carve. Move more there as other plug-ins need it: Width's band matrix and stereo analysis (Stage), Echo's delay line (Stage, Haze, Chop).
+- **Shared DSP:** Press's crossover is in `shared/tide_dsp/`, used by Press, Pulse and Width, and ready for Gate; so are its gain computer and smoothing, used by Press, Shape's dynamic bands and Carve, and ready for Gate. Shape's EQ design is there too, used by Shape and Carve. Move more there as other plug-ins need it: Width's band matrix and stereo analysis (Stage), Echo's delay line or Align's windowed-sinc one (Stage, Haze, Chop).
 - **Releases:** a signed and notarised installer per plug-in, or one for the suite. This needs an Apple Developer ID.
