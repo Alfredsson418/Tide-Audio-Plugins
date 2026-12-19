@@ -77,6 +77,12 @@ int main (int argc, char* argv[])
     processor.setCurrentProgram (2); // "Kick Clears Pad Lows": external key, band 60-400 Hz
     setParam (state, tide::press::ids::lowFreq, 45.0f);
     setParam (state, tide::press::ids::highFreq, 320.0f);
+    // TIDE_SNAPSHOT_HPF=<Hz> also switches on the side chain's high-pass, to show both filters.
+    if (const char* hpf = std::getenv ("TIDE_SNAPSHOT_HPF"))
+    {
+        setParam (state, tide::press::ids::scHpfOn, 1.0f);
+        setParam (state, tide::press::ids::scHpfFreq, (float) std::atof (hpf));
+    }
 
     std::unique_ptr<juce::AudioProcessorEditor> editorBase (processor.createEditor());
     auto& editor = dynamic_cast<tide::press::TidePressEditor&> (*editorBase);

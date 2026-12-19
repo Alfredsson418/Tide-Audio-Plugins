@@ -97,11 +97,12 @@ public:
 
     void syncPresetMenu() { presets.setSelectedId (processor.getCurrentProgram() + 1, juce::dontSendNotification); }
 
-    void frame (const std::vector<float>& out, const std::vector<float>& sc, float grDb, float curveGrDb, float scDb, float dt)
+    void frame (const std::vector<float>& out, const std::vector<float>& sc, const std::vector<float>& scUnfiltered,
+                float grDb, float curveGrDb, float scDb, float dt)
     {
         const bool external = param (state, ids::scSource).getValue() >= 0.5f;
         const bool listening = param (state, ids::listen).getValue() >= 0.5f;
-        spectrum.setFrame (out, sc, curveGrDb, external || listening || hpfOn.getToggleState() || lpfOn.getToggleState());
+        spectrum.setFrame (out, sc, scUnfiltered, curveGrDb, external || listening || hpfOn.getToggleState() || lpfOn.getToggleState());
         // Nothing live moves under the glass, so the blurred backdrop only needs taking again
         // when the background behind it changes.
         if (const auto key = spectrum.staticKey(); key != backdropKey)
@@ -400,6 +401,7 @@ void TidePressEditor::advanceFrame (double now)
     const double sr = pressProcessor.ui.sampleRate.load();
     outputAnalyser.update (pressProcessor.ui.output, sr, dt);
     sidechainAnalyser.update (pressProcessor.ui.sidechain, sr, dt);
+    sidechainUnfilteredAnalyser.update (pressProcessor.ui.sidechainUnfiltered, sr, dt);
 
     // Read the maxima since the last frame. If no block has been processed since then they are
     // just the reset values, not a real 0 dB, so keep showing the previous frame's values.
@@ -429,6 +431,6 @@ void TidePressEditor::advanceFrame (double now)
                              ? heldGainReduction
                              : curveGainReduction + (heldGainReduction - curveGainReduction) * (1.0f - std::exp (-dt / 0.05f));
 
-    content->frame (outputAnalyser.getLevels(), sidechainAnalyser.getLevels(), heldGainReduction, curveGainReduction, heldSidechain, dt);
+    content->frame (outputAnalyser.getLevels(), sidechainAnalyser.getLevels(), sidechainUnfilteredAnalyser.getLevels(), heldGainReduction, curveGainReduction, heldSidechain, dt);
 }
 } // namespace tide::press

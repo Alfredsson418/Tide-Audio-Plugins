@@ -7,7 +7,7 @@ Tide Press is a band-limited sidechain compressor. The suite's [AGENTS.md](../..
 | Path | What lives there |
 |---|---|
 | `Source/dsp/` | Detector, lookahead and the three-band engine; the crossover filters and the gain computer are in `shared/tide_dsp/` |
-| `Source/ui/` | Spectrum with draggable band edges, gain-reduction history, meters |
+| `Source/ui/` | Spectrum with draggable band edges and side-chain filters, gain-reduction history, meters |
 
 ## Rules
 

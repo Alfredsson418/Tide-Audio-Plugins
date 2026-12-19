@@ -15,7 +15,7 @@ public:
 
     /** Called once per frame with the analyser curves (dB at SpectrumAnalyser points) and the current gain reduction. */
     void setFrame (const std::vector<float>& outputLevels, const std::vector<float>& sidechainLevels,
-                   float gainReductionDb, bool showSidechain);
+                   const std::vector<float>& sidechainUnfilteredLevels, float gainReductionDb, bool showSidechain);
 
     /** The part of the view not covered by glass, in local coordinates. The live spectrum, labels and
         interaction stay inside it; only the background and band shading run on underneath the glass. */
@@ -37,7 +37,7 @@ public:
     void mouseDoubleClick (const juce::MouseEvent&) override;
 
 private:
-    enum class Target { none, low, high, band };
+    enum class Target { none, low, high, band, hpf, lpf };
 
     struct Edge
     {
@@ -65,11 +65,15 @@ private:
     void paintSpectrum (juce::Graphics&, const std::vector<float>& levels, juce::Colour, bool filled);
     void paintBand (juce::Graphics&);
     void paintSidechainFilters (juce::Graphics&);
+    /** 0..1: how much of the key at hz the detector hears through the side-chain filters. */
+    float keyFilterWeight (float hz) const noexcept;
+    juce::Rectangle<float> filterPill (bool highPass) const;
 
     Edge low, high;
     juce::RangedAudioParameter &makeup, &mix, &scHpfOn, &scHpfFreq, &scLpfOn, &scLpfFreq;
+    juce::ParameterAttachment hpfAttachment, lpfAttachment; // carry the filter pills' drag gestures
 
-    std::vector<float> output, sidechain;
+    std::vector<float> output, sidechain, sidechainUnfiltered;
     float gainReduction = 0.0f;
     bool sidechainVisible = false;
 
@@ -85,6 +89,6 @@ private:
     StaticLayer staticLayers[2]; // screen scale and backdrop-capture scale
     int nextStaticLayer = 0;
     Target hover = Target::none, dragging = Target::none;
-    float dragStartLow = 0.0f, dragStartHigh = 0.0f, dragStartX = 0.0f;
+    float dragStartLow = 0.0f, dragStartHigh = 0.0f, dragStartX = 0.0f, dragStartFilter = 0.0f;
 };
 } // namespace tide::press
