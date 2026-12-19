@@ -29,6 +29,23 @@ No clearly separate hue is left, so the planned accents stand apart by lightness
 
 Ruled out: gold and bronze (too near amber), periwinkle (too near violet, and Gate shows the key) and mint (too near Press's green).
 
+## Character
+
+Haze turns two cassette reels at the tape's speed behind its trace, and writes the preset on the tape's label. Each plug-in can get one such touch: an object from its world, which moves with what the plug-in does, so it is never only decoration. It lives in the display, never under the glass, keeps to the reserved colours, and stays cheap enough for the frame budget (anything large goes in a cached layer).
+
+| Plug-in | Touch | What moves it |
+|---|---|---|
+| Press | An analogue gain-reduction needle in the display's corner, in amber, with a VU's swing and overshoot | The gain reduction |
+| Shape | Boosts and cuts lit like a ribbon of glass: ridges catch the light, dips fall into shadow, each in its band's colour | Each band's gain and the energy it shapes |
+| Echo | Ripples: each repeat is a ring spreading out from the dry hit, fading as the loop takes it down; ping-pong rings alternate sides | The repeats and the feedback |
+| Pulse | A pendulum swinging across the top of the display, at the LFO's rate and shape | The LFO; its side follows the pan |
+| Carve | Cuts drawn as grooves chiselled into the display, dark with an amber edge, with a few chips flying off a deep cut | Each band's cut |
+| Width | A vectorscope trail like smoke drifting behind the map, fading over a second | The stereo signal itself |
+| Swell | A waterline: the volume shape as a tide rising and falling, with moonlight on its surface at the playhead | The volume shape and the playhead |
+| Clip | Sparks thrown off the ceiling lines where peaks hit them, in amber | How much is clipped off |
+| Align | A vernier scale under the two waveforms: its marks slide into register, and lock when the offset is found | The offset and the match |
+| Erode | Lost frames as blocky tiles missing from the display, like a broken video stream, in rust | Lost frames and dropped bands |
+
 ## Suite work
 
 - **Shared DSP:** Press's crossover is in `shared/tide_dsp/`, used by Press, Pulse and Width, and ready for Gate; so are its gain computer and smoothing, used by Press, Shape's dynamic bands and Carve, and ready for Gate. Shape's EQ design is there too, used by Shape and Carve. Move more there as other plug-ins need it: Width's band matrix and stereo analysis (Stage), Echo's delay line or Align's windowed-sinc one (Stage, Haze, Chop).
