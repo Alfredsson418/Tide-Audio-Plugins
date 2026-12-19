@@ -93,7 +93,15 @@ JUCE_DIR=/path/to/JUCE scripts/check.sh
 
 - **Shared DSP:** when a second plug-in needs engine code another one has, move it to `shared/tide_dsp/` with tests instead of copying it. Run `scripts/check.sh` with no names after changing it.
 - **Shared style:** use `shared/tide_style` as it is; don't fork it or copy it into a plug-in. Changes to it must stay generic and keep every plug-in building and looking right.
-- **Colour:** each plug-in has one accent, set with `TIDE_ACCENT_COLOUR` and `TIDE_ACCENT_SOFT_COLOUR` in its `CMakeLists.txt`. The background is black, amber always means gain reduction, and violet always means the sidechain or key.
+- **Colour:** each plug-in has one accent, set with `TIDE_ACCENT_COLOUR` and `TIDE_ACCENT_SOFT_COLOUR` in its `CMakeLists.txt`, for its own job. The background is black. These colours are reserved for the whole suite (`shared/tide_style/style/TideColours.h`, listed in the README's Colours section):
+
+  | Colour | Name in code | Means | Never use it for |
+  |---|---|---|---|
+  | Amber `#F2A83B` | `colours::reduction` | Gain reduction: turned down, cut or ducked | Anything else, including a plug-in's accent |
+  | Violet `#B18CF0` | `colours::sidechain` | The side chain or key | Anything else, including a plug-in's accent |
+  | Red `#E8664F` | `colours::warning` | Something needs attention: no side-chain bus, out of phase | Decoration, or a normal state |
+
+  No accent may be close enough to one of them to be mistaken for it. When a new meaning is shared by two plug-ins, add it here, to `TideColours.h` and to the README's table, not as a plug-in's own colour.
 - **Look:**
   - Lay controls on `tide::GlassPanel`s over a full-window display.
   - **Reactive lighting follows the plug-in's function.** The light behind the glass shows what the plug-in is doing, not just how loud the audio is: a compressor glows with its gain reduction, an EQ with the energy in each band, and so on. Put each light behind the controls it belongs to, in that function's colour (amber for gain reduction, violet for the key, the accent or band colours for the plug-in's own job). Each plug-in's AGENTS.md says what drives its lights; decide this for a new plug-in before building its editor.
@@ -104,7 +112,7 @@ JUCE_DIR=/path/to/JUCE scripts/check.sh
 
 ## Adding a plug-in
 
-1. Start from its entry in [ROADMAP.md](ROADMAP.md), if it has one, and remove it from there once it is added. Copy an existing plug-in's folder to `plugins/<name>` (lower case, one word) and rename its target, product name, bundle ID, subtype, export prefix and accent. Pick a subtype and accent no other plug-in uses, and keep clear of amber and violet.
+1. Start from its entry in [ROADMAP.md](ROADMAP.md), if it has one, and remove it from there once it is added. Copy an existing plug-in's folder to `plugins/<name>` (lower case, one word) and rename its target, product name, bundle ID, subtype, export prefix and accent. Pick a subtype and accent no other plug-in uses, and keep clear of the reserved colours (amber, violet and red).
 2. Replace its `Source/`, `tests/` and `tools/` with the new plug-in's, keeping the same split.
 3. Rewrite its `AGENTS.md` (only what is specific to it: purpose, latency, what drives its lighting, extra rules) and `README.md`, and keep its one-line `CLAUDE.md`.
 4. Add it to the table above, to the plug-in lists in the issue forms (`.github/ISSUE_TEMPLATE/`), and as a cell in the root README, in the group for what it does (Dynamics, EQ, Time and modulation, Stereo and space; start a new group when none fits): screenshot, name and one line, two plug-ins per row.
