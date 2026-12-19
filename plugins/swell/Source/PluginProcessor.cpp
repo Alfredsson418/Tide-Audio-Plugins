@@ -28,6 +28,23 @@ void TideSwellProcessor::prepareToPlay (double sampleRate, int)
     engine.prepare (sampleRate); // the engine allocates nothing at all
 }
 
+void TideSwellProcessor::pushMono (AnalyzerFifo& fifo, const juce::AudioBuffer<float>& buffer, int numChannels) noexcept
+{
+    const float scale = 1.0f / (float) numChannels;
+    for (int start = 0; start < buffer.getNumSamples(); start += (int) monoScratch.size())
+    {
+        const int n = juce::jmin ((int) monoScratch.size(), buffer.getNumSamples() - start);
+        for (int i = 0; i < n; ++i)
+        {
+            float sum = 0.0f;
+            for (int ch = 0; ch < numChannels; ++ch)
+                sum += buffer.getReadPointer (ch)[start + i];
+            monoScratch[(size_t) i] = sum * scale;
+        }
+        fifo.push (monoScratch.data(), n);
+    }
+}
+
 void TideSwellProcessor::storeMax (std::atomic<float>& target, float value) noexcept
 {
     float prev = target.load (std::memory_order_relaxed);
@@ -63,6 +80,7 @@ void TideSwellProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
 
     engine.setParams (params.read());
     engine.setTransport (transport);
+    pushMono (ui.input, buffer, numChannels);
     dsp::EngineMeters meters;
     engine.process (buffer.getArrayOfWritePointers(), numChannels, numSamples, meters);
 
@@ -72,6 +90,7 @@ void TideSwellProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
     ui.bpm.store (bpm, std::memory_order_relaxed);
     ui.playing.store (transport.playing, std::memory_order_relaxed);
     storeMax (ui.inputDb, meters.maxInputDb);
+    pushMono (ui.output, buffer, numChannels);
     ui.blocksProcessed.fetch_add (1, std::memory_order_release);
 }
 

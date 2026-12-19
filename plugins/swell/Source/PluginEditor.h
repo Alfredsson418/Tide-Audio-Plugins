@@ -3,6 +3,7 @@
 
 #include "PluginProcessor.h"
 
+#include <tide_analysis/tide_analysis.h>
 #include <tide_style/tide_style.h>
 
 namespace tide::swell
@@ -36,6 +37,7 @@ private:
     // Display frames and audio blocks don't line up: a frame can arrive before the next block.
     std::uint32_t lastBlockCount = 0;
     float secondsWithoutAudio = 0.0f, heldInputDb = -120.0f;
+    SpectrumAnalyser inputAnalyser, outputAnalyser;
     juce::VBlankAttachment vblank;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (TideSwellEditor)
