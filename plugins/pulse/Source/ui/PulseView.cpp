@@ -162,9 +162,7 @@ void PulseView::paintGrid (juce::Graphics& g)
             }
     }
 
-    // Horizontal: the centre line both halves start from, and full level in each.
-    g.setColour (colours::gridStrong);
-    g.fillRect (juce::Rectangle<float> (plot.getX(), std::round (plot.getCentreY()), plot.getWidth(), 1.0f));
+    // Horizontal: full level in each half (the centre line goes over the curves, in paintCurves).
     const bool harmonic = params.mode == dsp::Mode::harmonic;
     g.setFont (Fonts::get (10.0f));
     for (int half = 0; half < 2; ++half)
@@ -215,6 +213,14 @@ void PulseView::paintCurves (juce::Graphics& g)
         g.setColour (colour);
         g.strokePath (curve, juce::PathStrokeType (1.8f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
     }
+
+    // The centre line both halves start from, over the bodies so it always reads: a dark gap
+    // between the halves with a clear line along it.
+    const float cy = plot.getCentreY();
+    g.setColour (juce::Colours::black.withAlpha (0.55f));
+    g.fillRect (juce::Rectangle<float> (plot.getX(), cy - kHalfGap * 0.5f, plot.getWidth(), kHalfGap));
+    g.setColour (colours::text.withAlpha (0.5f));
+    g.fillRect (juce::Rectangle<float> (plot.getX(), cy - 0.75f, plot.getWidth(), 1.5f));
 }
 
 void PulseView::paintLive (juce::Graphics& g)
