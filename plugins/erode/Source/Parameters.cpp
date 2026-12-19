@@ -33,6 +33,14 @@ namespace
                  [=] (float, float, float x) { return std::log (juce::jlimit (lo, hi, x) / lo) / std::log (hi / lo); },
                  [=] (float, float, float x) { return juce::jlimit (lo, hi, x < 20.0f ? std::round (x * 2.0f) * 0.5f : std::round (x)); } };
     }
+    /** A real call loses 1 to 5 % and is barely usable past 10 %, so the first half of the knob
+        covers 0 to 10 %; the rest is there for streams broken on purpose. */
+    juce::NormalisableRange<float> lossRange()
+    {
+        juce::NormalisableRange<float> range (0.0f, kMaxLossPercent, 0.1f);
+        range.setSkewForCentre (10.0f);
+        return range;
+    }
 } // namespace
 
 juce::String formatBitrate (float kbps)
@@ -50,6 +58,12 @@ juce::String formatHz (float hz)
 
 juce::String formatPercent (float percent) { return juce::String (juce::roundToInt (percent)) + " %"; }
 
+juce::String formatLoss (float percent)
+{
+    // Tenths where most of the knob is: 2.5 % and 3 % of frames lost sound different.
+    return percent < 9.95f ? juce::String (percent, 1) + " %" : formatPercent (percent);
+}
+
 juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
 {
     juce::AudioProcessorValueTreeState::ParameterLayout layout;
@@ -65,7 +79,11 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
     auto damage = std::make_unique<juce::AudioProcessorParameterGroup> ("damage", "Damage", " | ");
     damage->addChild (std::make_unique<Float> (pid (ids::swirl), "Swirl", juce::NormalisableRange<float> (0.0f, 100.0f, 1.0f), 0.0f, percentFormat()));
     damage->addChild (std::make_unique<Float> (pid (ids::collapse), "Stereo Collapse", juce::NormalisableRange<float> (0.0f, 100.0f, 1.0f), 0.0f, percentFormat()));
-    damage->addChild (std::make_unique<Float> (pid (ids::loss), "Packet Loss", juce::NormalisableRange<float> (0.0f, kMaxLossPercent, 0.5f), 0.0f, percentFormat()));
+    damage->addChild (std::make_unique<Float> (pid (ids::loss), "Packet Loss", lossRange(), 0.0f,
+                                               FloatAttributes()
+                                                   .withLabel ("%")
+                                                   .withStringFromValueFunction ([] (float v, int) { return formatLoss (v); })
+                                                   .withValueFromStringFunction (parseNumber)));
 
     auto out = std::make_unique<juce::AudioProcessorParameterGroup> ("out", "Output", " | ");
     out->addChild (std::make_unique<Float> (pid (ids::mix), "Mix", juce::NormalisableRange<float> (0.0f, 100.0f, 1.0f), 100.0f, percentFormat()));

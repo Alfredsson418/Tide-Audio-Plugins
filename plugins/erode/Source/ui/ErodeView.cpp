@@ -24,7 +24,7 @@ namespace
 ErodeView::ErodeView (juce::AudioProcessorValueTreeState& s)
     : bitrate (param (s, ids::bitrate)),
       bitrateAttachment (bitrate, [] (float) {}),
-      streamLost ((size_t) kStreamCells, 0), streamFrames ((size_t) kStreamCells, 0)
+      streamLost ((size_t) kStreamCells, 0), streamFrames ((size_t) kStreamCells, 0), streamShown ((size_t) kStreamCells, 0)
 {
     setOpaque (true);
     setTitle ("Erode");
@@ -83,8 +83,9 @@ void ErodeView::setFrame (const dsp::EngineParams& p, float dt, float light)
     const int previous = (streamWrite + kStreamCells - 1) % kStreamCells;
     framesSilent = framesThisFrame > 0 ? 0.0f : framesSilent + dt;
     const bool carry = framesThisFrame == 0 && framesSilent < 0.1f;
-    streamLost[(size_t) streamWrite] = carry ? streamLost[(size_t) previous] : lostThisFrame;
-    streamFrames[(size_t) streamWrite] = carry ? streamFrames[(size_t) previous] : framesThisFrame;
+    streamLost[(size_t) streamWrite] = lostThisFrame;
+    streamFrames[(size_t) streamWrite] = framesThisFrame;
+    streamShown[(size_t) streamWrite] = carry ? streamShown[(size_t) previous] : framesThisFrame == 0 ? 0 : lostThisFrame > 0 ? 2 : 1;
     streamWrite = (streamWrite + 1) % kStreamCells;
     lossFlash = lostThisFrame > 0 ? 1.0f : follow (lossFlash, 0.0f, dt, 0.15f);
     lostThisFrame = framesThisFrame = 0;
@@ -401,16 +402,16 @@ void ErodeView::paintStream (juce::Graphics& g)
     {
         // Oldest on the left.
         const int at = (streamWrite + i) % kStreamCells;
-        const int n = streamFrames[(size_t) at], l = streamLost[(size_t) at];
-        lost += l;
-        frames += n;
+        lost += streamLost[(size_t) at];
+        frames += streamFrames[(size_t) at];
+        const int shown = streamShown[(size_t) at];
         const auto cell = juce::Rectangle<float> (strip.getX() + w * (float) i, strip.getY(), juce::jmax (1.0f, w - 1.5f), strip.getHeight());
-        if (n == 0)
+        if (shown == 0)
         {
             g.setColour (colours::grid);
             g.fillRect (cell);
         }
-        else if (l > 0)
+        else if (shown == 2)
         {
             g.setColour (colours::accent.withAlpha (0.65f));
             g.drawRect (cell, 1.0f);

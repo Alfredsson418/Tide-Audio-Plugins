@@ -47,5 +47,6 @@ private:
 juce::String formatBitrate (float kbps);
 juce::String formatHz (float hz);
 juce::String formatPercent (float percent);
+juce::String formatLoss (float percent);
 
 } // namespace tide::erode

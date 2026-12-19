@@ -88,8 +88,10 @@ private:
     bool framesArrived = false;
     float cutoffHz = 20000.0f, kept = 1.0f, lostLight = 0.0f, lossFlash = 0.0f;
     int lostThisFrame = 0, framesThisFrame = 0;
-    // Rings of kStreamCells, one cell per display frame: frames lost, and frames made.
-    std::vector<int> streamLost, streamFrames;
+    // Rings of kStreamCells, one cell per display frame: frames lost and frames made (for the
+    // readout), and what the cell shows (0 nothing, 1 frames, 2 a loss), carried over the
+    // display frames that got no codec frame.
+    std::vector<int> streamLost, streamFrames, streamShown;
     int streamWrite = 0;
     float framesSilent = 0.0f; // seconds since the codec last made a frame
 
