@@ -292,7 +292,7 @@ private:
                 g.setGradientFill (grad);
                 g.fillEllipse (juce::Rectangle<float> (radius * 2.0f, radius * 2.0f).withCentre (c));
             };
-            light ({ juce::jlimit (60.0f, 940.0f, bandX), hist.getBottom() + 40.0f }, 230.0f, colours::accent, 0.55f * bandLight.value);
+            light ({ juce::jlimit (60.0f, 940.0f, bandX), hist.getBottom() + 40.0f }, 230.0f, colours::accent, 0.25f * bandLight.value);
             light ({ sc.getCentreX(), sc.getCentreY() + 30.0f }, 220.0f, colours::sidechain, 0.55f * keyLight.value);
             light ({ dyn.getCentreX(), dyn.getCentreY() + 20.0f }, 250.0f, colours::reduction, 0.60f * reductionLight.value);
             light ({ mtr.getCentreX(), mtr.getCentreY() + 40.0f }, 150.0f, colours::reduction, 0.50f * reductionLight.value);

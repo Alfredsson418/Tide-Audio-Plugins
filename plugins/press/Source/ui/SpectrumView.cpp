@@ -210,7 +210,7 @@ void SpectrumView::paintBackground (juce::Graphics& g)
         g.fillRect (juce::Rectangle<float> (radius * 2.0f, radius * 2.0f).withCentre (c).getIntersection (b));
     };
     const float bandCentre = 0.5f * (xForFreq (low.isOn() ? low.hz() : kMinFreq) + xForFreq (high.isOn() ? high.hz() : kMaxFreq));
-    glow ({ bandCentre, clear.getCentreY() + clear.getHeight() * 0.25f }, b.getWidth() * 0.42f, colours::accent.withAlpha (0.13f));
+    glow ({ bandCentre, clear.getCentreY() + clear.getHeight() * 0.25f }, b.getWidth() * 0.42f, colours::accent.withAlpha (0.07f));
     glow ({ b.getWidth() * 0.12f, b.getBottom() }, b.getWidth() * 0.45f, colours::sidechain.withAlpha (0.10f));
     glow ({ b.getRight(), 0.0f }, b.getWidth() * 0.4f, colours::sidechain.withAlpha (0.06f));
 }
@@ -277,7 +277,7 @@ void SpectrumView::paintBandShading (juce::Graphics& g)
     {
         const float t = (float) i / (float) stops;
         const float w = bandWeight (freqForX (plot.getX() + t * plot.getWidth()));
-        shade.addColour (t, colours::accent.withAlpha (0.15f * w));
+        shade.addColour (t, colours::accent.withAlpha (0.08f * w));
     }
     g.setGradientFill (shade);
     g.fillRect (plot.withY (0.0f).withBottom ((float) getHeight()));
