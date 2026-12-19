@@ -2,41 +2,63 @@
 
 A suite of audio plug-ins for Logic Pro (AUv2 + AUv3, macOS). They share one look: controls on frosted glass, lit from behind by whatever the plug-in is doing (the compressor glows with its gain reduction, the EQ with each band's energy), and each plug-in has its own accent colour.
 
-<!-- Two plug-ins per row: add a new <td> to the last row, or start a new <tr> when it is full. -->
+## Plug-ins
+
+<!-- Grouped by what the plug-ins do, two per row: add a new <td> to the last row of its group, or start a new <tr> when it is full. -->
+
+### Dynamics
+
 <table>
   <tr>
     <td width="50%" valign="top">
       <a href="plugins/press/README.md"><img src="plugins/press/docs/screenshot.png" alt="Tide Press" width="100%"></a>
-      <h3><a href="plugins/press/README.md">Tide Press</a></h3>
+      <h4><a href="plugins/press/README.md">Tide Press</a></h4>
       Band-limited sidechain compressor: only the range you pick is compressed.
     </td>
+  </tr>
+</table>
+
+### EQ
+
+<table>
+  <tr>
     <td width="50%" valign="top">
       <a href="plugins/shape/README.md"><img src="plugins/shape/docs/screenshot.png" alt="Tide Shape" width="100%"></a>
-      <h3><a href="plugins/shape/README.md">Tide Shape</a></h3>
+      <h4><a href="plugins/shape/README.md">Tide Shape</a></h4>
       Eight-band parametric and dynamic EQ, minimum, matched or linear phase.
     </td>
+    <td width="50%" valign="top">
+      <a href="plugins/carve/README.md"><img src="plugins/carve/docs/screenshot.png" alt="Tide Carve" width="100%"></a>
+      <h4><a href="plugins/carve/README.md">Tide Carve</a></h4>
+      Makes room in a track for a key track: 30 bands each cut by as much as the key is loud there.
+    </td>
   </tr>
+</table>
+
+### Time and modulation
+
+<table>
   <tr>
     <td width="50%" valign="top">
       <a href="plugins/echo/README.md"><img src="plugins/echo/docs/screenshot.png" alt="Tide Echo" width="100%"></a>
-      <h3><a href="plugins/echo/README.md">Tide Echo</a></h3>
+      <h4><a href="plugins/echo/README.md">Tide Echo</a></h4>
       Stereo and ping-pong delay whose repeats duck under the dry signal or a side chain.
     </td>
     <td width="50%" valign="top">
       <a href="plugins/pulse/README.md"><img src="plugins/pulse/docs/screenshot.png" alt="Tide Pulse" width="100%"></a>
-      <h3><a href="plugins/pulse/README.md">Tide Pulse</a></h3>
+      <h4><a href="plugins/pulse/README.md">Tide Pulse</a></h4>
       Tremolo, auto-pan and harmonic tremolo, locked to the song, on one band or all of it.
     </td>
   </tr>
+</table>
+
+### Stereo and space
+
+<table>
   <tr>
     <td width="50%" valign="top">
-      <a href="plugins/carve/README.md"><img src="plugins/carve/docs/screenshot.png" alt="Tide Carve" width="100%"></a>
-      <h3><a href="plugins/carve/README.md">Tide Carve</a></h3>
-      Makes room in a track for a key track: 30 bands each cut by as much as the key is loud there.
-    </td>
-    <td width="50%" valign="top">
       <a href="plugins/width/README.md"><img src="plugins/width/docs/screenshot.png" alt="Tide Width" width="100%"></a>
-      <h3><a href="plugins/width/README.md">Tide Width</a></h3>
+      <h4><a href="plugins/width/README.md">Tide Width</a></h4>
       Width and position per band, bass mono and correlation, around a map of where each sound sits.
     </td>
   </tr>
