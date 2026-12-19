@@ -1,6 +1,6 @@
 # Tide Width
 
-Stereo width and position per band, around a map of the stereo field, for Logic Pro (AUv2 + AUv3, macOS), part of the **Tide** plug-in suite. You see where each sound sits, from left to right and from the lows to the highs, then narrow, widen or move a range of it, fold the bass to mono and watch what would cancel on mono speakers. All code is original.
+Stereo width and position per band, around a map of the stereo field, (Audio Unit, AUv2 + AUv3, for macOS), part of the **Tide** plug-in suite. You see where each sound sits, from left to right and from the lows to the highs, then narrow, widen or move a range of it, fold the bass to mono and watch what would cancel on mono speakers. All code is original.
 
 ![Tide Width: the stereo field as a map, bright where the energy sits, with three bands as brackets, the bass-mono area hatched, each band's correlation on the right, and the Bands and Stereo panels](docs/screenshot.png)
 
@@ -25,7 +25,7 @@ scripts/snapshot.sh width out.png       # render the editor to a PNG and time a 
 scripts/validate.sh width               # install the AU and run auval
 ```
 
-Outputs are in `build/plugins/width/TideWidth_artefacts/Release/`. Never change the AU codes (`Tide` / `TdWd`): Logic stores them in sessions.
+Outputs are in `build/plugins/width/TideWidth_artefacts/Release/`. Never change the AU codes (`Tide` / `TdWd`): hosts store them in sessions.
 
 ## Code
 

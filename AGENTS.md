@@ -1,6 +1,6 @@
 # Tide suite: instructions for coding agents
 
-This repository holds every plug-in of the **Tide** suite for Logic Pro (AUv2 + AUv3, macOS, JUCE, C++20). Read [README.md](README.md) for the plug-ins and building. Each plug-in has its own `plugins/<name>/AGENTS.md` with the rules that apply only to it; read it before you change that plug-in.
+This repository holds every plug-in of the **Tide** suite of Audio Units (AUv2 + AUv3, macOS, JUCE, C++20). They are made with Logic Pro in mind: each one must do something Logic's own plug-ins don't, or clearly expand one that has few features (see [ROADMAP.md](ROADMAP.md)). Keep that rationale here and in the roadmap; the READMEs and the GitHub templates name no host. Read [README.md](README.md) for the plug-ins and building. Each plug-in has its own `plugins/<name>/AGENTS.md` with the rules that apply only to it; read it before you change that plug-in.
 
 ## Layout
 
@@ -61,7 +61,7 @@ JUCE_DIR=/path/to/JUCE scripts/check.sh
 
   `prepare()` is the only place an engine allocates. Each plug-in's allocation-counting test must stay at zero.
 - **Sample-rate independence.** Express every time and frequency constant in ms or Hz and convert it using the sample rate.
-- **Stable identifiers.** Logic stores these in sessions, so never rename or renumber them:
+- **Stable identifiers.** Hosts store these in sessions, so never rename or renumber them:
   - parameter IDs (`Source/Parameters.h`)
   - choice-parameter value lists
   - plug-in codes (manufacturer `Tide`, each plug-in's subtype)
@@ -104,7 +104,7 @@ JUCE_DIR=/path/to/JUCE scripts/check.sh
 1. Start from its entry in [ROADMAP.md](ROADMAP.md), if it has one, and remove it from there once it is added. Copy an existing plug-in's folder to `plugins/<name>` (lower case, one word) and rename its target, product name, bundle ID, subtype, export prefix and accent. Pick a subtype and accent no other plug-in uses, and keep clear of amber and violet.
 2. Replace its `Source/`, `tests/` and `tools/` with the new plug-in's, keeping the same split.
 3. Rewrite its `AGENTS.md` (only what is specific to it: purpose, latency, what drives its lighting, extra rules) and `README.md`, and keep its one-line `CLAUDE.md`.
-4. Add it to the table above and as a cell in the root README, in the group for what it does (Dynamics, EQ, Time and modulation, Stereo and space; start a new group when none fits): screenshot, name and one line, two plug-ins per row.
+4. Add it to the table above, to the plug-in lists in the issue forms (`.github/ISSUE_TEMPLATE/`), and as a cell in the root README, in the group for what it does (Dynamics, EQ, Time and modulation, Stereo and space; start a new group when none fits): screenshot, name and one line, two plug-ins per row.
 5. `scripts/check.sh` picks it up on its own.
 
 ## Style

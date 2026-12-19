@@ -104,7 +104,7 @@ public:
         for (auto* k : { &lowCut, &highCut })
             k->setCaptionVisible (false);
 
-        sync.setTooltip ("Follow Logic's tempo with a note value, or set the time freely in ms.");
+        sync.setTooltip ("Follow the song's tempo with a note value, or set the time freely in ms.");
         offset.getSlider().setTooltip ("Moves the right channel's repeats later (+) or earlier (-) than the left's.");
         mode.setTooltip ("Stereo: each side repeats on its own. Ping-Pong: the repeats bounce from left to right.");
         feedback.getSlider().setTooltip ("How much of each repeat comes back as the next one.");
@@ -113,7 +113,7 @@ public:
         duck.getSlider().setTooltip ("How far the repeats drop while the key is playing, so they fill the gaps instead of the phrase.");
         duckThreshold.getSlider().setTooltip ("Key level where ducking starts; full depth is reached 12 dB above it.");
         duckRelease.getSlider().setTooltip ("How quickly the repeats come back once the key stops.");
-        keySource.setTooltip ("Duck under this plug-in's own input, or under the track chosen in Logic's Side Chain menu (top of the plug-in window).");
+        keySource.setTooltip ("Duck under this plug-in's own input, or under the track routed to its side chain.");
         width.getSlider().setTooltip ("Stereo width of the repeats: 0 % puts them in the middle.");
         mix.getSlider().setTooltip ("Dry stays at full level up to 50 %, the repeats are at full level from 50 %.");
 
@@ -121,7 +121,7 @@ public:
         for (int i = 0; i < (int) factory.size(); ++i)
             presets.addItem (factory[(size_t) i].name, i + 1);
         presets.setTitle ("Factory presets");
-        presets.setTooltip ("Factory presets. Save your own with Logic's plug-in settings menu.");
+        presets.setTooltip ("Factory presets. Save your own with the host's preset menu.");
         presets.onChange = [this] {
             const int index = presets.getSelectedId() - 1;
             if (index >= 0 && index != processor.getCurrentProgram())
@@ -195,7 +195,7 @@ public:
             {
                 case Status::keyOk:     return { colours::sidechain, "Key signal" };
                 case Status::keySilent: return { colours::textFaint, "No key signal" };
-                case Status::noBus:     return { colours::warning, "Choose a Side Chain in Logic" };
+                case Status::noBus:     return { colours::warning, "Pick a side chain in the host" };
                 case Status::input:     return { colours::reduction, "Ducks under the input" };
                 case Status::off:       break;
             }
