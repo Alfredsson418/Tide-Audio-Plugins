@@ -240,7 +240,8 @@ void CarveView::paintBackground (juce::Graphics& g)
     g.fillAll();
 
     // Ambient light on black for the glass to pick up, in Carve's three colours: amber from the
-    // top (the cut), violet from below (the key) and the blue of the track between.
+    // top (the cut), violet from below (the key), and the blue of the track around the range,
+    // where Carve works on it.
     auto glow = [&] (juce::Point<float> c, float radius, juce::Colour colour)
     {
         g.setGradientFill (juce::ColourGradient (colour, c.x, c.y, colour.withAlpha (0.0f), c.x + radius, c.y, true));
@@ -248,17 +249,29 @@ void CarveView::paintBackground (juce::Graphics& g)
     };
     glow ({ b.getCentreX(), 0.0f }, b.getWidth() * 0.45f, colours::reduction.withAlpha (0.05f));
     glow ({ b.getCentreX(), b.getBottom() }, b.getWidth() * 0.5f, colours::sidechain.withAlpha (0.07f));
-    glow ({ b.getWidth() * 0.2f, clear.getCentreY() }, b.getWidth() * 0.35f, colours::accent.withAlpha (0.07f));
+    const float rangeCentre = 0.5f * (xForFreq (juce::jlimit (kMinFreq, kMaxFreq, params.lowHz)) + xForFreq (juce::jlimit (kMinFreq, kMaxFreq, params.highHz)));
+    glow ({ rangeCentre, clear.getCentreY() + clear.getHeight() * 0.25f }, b.getWidth() * 0.42f, colours::accent.withAlpha (0.12f));
 }
 
 void CarveView::paintGrid (juce::Graphics& g)
 {
-    // Outside the range nothing is cut: those parts of the spectrum step back.
-    const float lowX = xForFreq (juce::jlimit (kMinFreq, kMaxFreq, params.lowHz));
-    const float highX = xForFreq (juce::jlimit (kMinFreq, kMaxFreq, params.highHz));
-    g.setColour (juce::Colours::black.withAlpha (0.45f));
-    g.fillRect (juce::Rectangle<float>::leftTopRightBottom (plot.getX(), plot.getY(), juce::jmax (plot.getX(), lowX), plot.getBottom()));
-    g.fillRect (juce::Rectangle<float>::leftTopRightBottom (juce::jmin (plot.getRight(), highX), plot.getY(), plot.getRight(), plot.getBottom()));
+    // The range, where the track can be cut, shaded in blue and fading over the same third of an
+    // octave as the engine's range (Engine::rangeWeight). It runs the full height, so the header
+    // and the panels below pick up its colour through the glass.
+    {
+        auto ramp = [] (double octaves) { return std::clamp (octaves / dsp::Engine::kRangeTaperOctaves + 0.5, 0.0, 1.0); };
+        juce::ColourGradient shade (colours::accent.withAlpha (0.0f), plot.getX(), 0.0f, colours::accent.withAlpha (0.0f), plot.getRight(), 0.0f, false);
+        constexpr int stops = 96;
+        for (int i = 1; i < stops; ++i)
+        {
+            const float t = (float) i / (float) stops;
+            const double f = freqForX (plot.getX() + t * plot.getWidth());
+            const double w = ramp (std::log2 (f / std::max (1.0, (double) params.lowHz))) * ramp (std::log2 (std::max (1.0, (double) params.highHz) / f));
+            shade.addColour (t, colours::accent.withAlpha (0.15f * (float) w));
+        }
+        g.setGradientFill (shade);
+        g.fillRect (plot.withY (0.0f).withBottom ((float) getHeight()));
+    }
 
     for (float decade : { 10.0f, 100.0f, 1000.0f, 10000.0f })
         for (int m = 1; m <= 9; ++m)
