@@ -34,6 +34,11 @@ A suite of audio plug-ins for Logic Pro (AUv2 + AUv3, macOS). They share one loo
       <h3><a href="plugins/carve/README.md">Tide Carve</a></h3>
       Makes room in a track for a key track: 30 bands each cut by as much as the key is loud there.
     </td>
+    <td width="50%" valign="top">
+      <a href="plugins/width/README.md"><img src="plugins/width/docs/screenshot.png" alt="Tide Width" width="100%"></a>
+      <h3><a href="plugins/width/README.md">Tide Width</a></h3>
+      Width and position per band, bass mono and correlation, around a map of where each sound sits.
+    </td>
   </tr>
 </table>
 
