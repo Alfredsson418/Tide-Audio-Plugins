@@ -12,7 +12,6 @@ Tape and cassette wear (Audio Unit, AUv2 + AUv3, for macOS), part of the **Tide*
 - **Artefacts:** how often and how hard they happen, with a switch for each kind: **Crinkles** (creased tape: chirps in pitch and stutters in level), **Azimuth** (a crooked head: the top smears between left and right) and **Crackle** (dirt and splices: crackle and clicks). The switches can be automated to bring artefacts in only where you want them.
 - **Saturation:** soft and slightly off centre, so it adds even harmonics too, at twice the sample rate. Quiet parts keep their level.
 - **Wear:** dulls the high end, from open down to about 2.5 kHz. **Hiss:** bright tape hiss, under the same wear.
-- **MIDI:** play notes into Haze to fire artefacts exactly where you want them, in any octave: **C** a crinkle, **D** a click, **E** a dropout held for as long as the key. Velocity sets how hard. Notes fire whatever the switches and knobs say.
 - **Output** and **Mix** with the dry signal, lined up.
 - **Display:** the tape's speed in cents, scrolling past the head between two reels that turn at its speed, dimmed at each dropout and specked with crackle; the tone Wear leaves, over the hiss floor. Drag the knee of the curve to set Wear (Option-click resets).
 - **What Memory does, shown:** a faint arc on each knob out to where Memory takes it, and a lamp that lights at every dropout.

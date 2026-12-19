@@ -39,7 +39,7 @@ void TideHazeProcessor::storeMax (std::atomic<float>& target, float value) noexc
     }
 }
 
-void TideHazeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
+void TideHazeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
 {
     juce::ScopedNoDenormals noDenormals;
 
@@ -50,57 +50,13 @@ void TideHazeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
         return;
 
     engine.setParams (params.read());
-
-    // Notes fire on the sample they fall on: process up to each, then fire it.
-    auto* const* io = mainBus.getArrayOfWritePointers();
-    float* at[dsp::Engine::kMaxChannels] {};
-    int done = 0;
-    auto processUpTo = [&] (int end)
-    {
-        if (end <= done)
-            return;
-        for (int ch = 0; ch < numMain; ++ch)
-            at[ch] = io[ch] + done;
-        engine.process (at, numMain, end - done, this);
-        done = end;
-    };
-    for (const auto metadata : midi)
-    {
-        processUpTo (juce::jlimit (0, numSamples, metadata.samplePosition));
-        handleMidi (metadata.getMessage());
-    }
-    processUpTo (numSamples);
+    engine.process (mainBus.getArrayOfWritePointers(), numMain, numSamples, this);
 
     float peak = 0.0f;
     for (int ch = 0; ch < numMain; ++ch)
         peak = juce::jmax (peak, mainBus.getMagnitude (ch, 0, numSamples));
     storeMax (ui.outPeak, peak);
     ui.blocksProcessed.fetch_add (1, std::memory_order_release);
-}
-
-void TideHazeProcessor::handleMidi (const juce::MidiMessage& m) noexcept
-{
-    using Trigger = dsp::Engine::Trigger;
-    if (m.isAllNotesOff() || m.isAllSoundOff())
-    {
-        engine.releaseAll();
-        return;
-    }
-    if (! m.isNoteOnOrOff())
-        return;
-    const int pitchClass = m.getNoteNumber() % 12;
-    const bool on = m.isNoteOn(); // a note-on at velocity 0 is a note-off
-    if (pitchClass == 0 && on)
-        engine.trigger (Trigger::crinkle, m.getFloatVelocity());
-    else if (pitchClass == 2 && on)
-        engine.trigger (Trigger::click, m.getFloatVelocity());
-    else if (pitchClass == 4)
-    {
-        if (on)
-            engine.trigger (Trigger::dropout, m.getFloatVelocity());
-        else
-            engine.release (Trigger::dropout);
-    }
 }
 
 void TideHazeProcessor::pushChunk (float pitchCents, float dropoutDb, float peak, int pops) noexcept

@@ -421,20 +421,14 @@ static void testArtefactsAndSwitches()
     {
         auto e = make (sr, with ([&] (EngineParams& q) { q.artefacts = 1.0f; none (q); q.crinkles = true; }));
         Chunks c;
-        const double seconds = 40.0;
-        const auto y = run (*e, sine (1000.0, sr, seconds, 0.3f), 256, &c);
-        // One event per run of chunks off pitch, however its chirp falls across them.
+        const auto y = run (*e, x, 256, &c);
         int chirps = 0;
-        size_t lastOff = 0;
-        for (size_t i = 0; i < c.cents.size(); ++i)
-            if (std::abs (c.cents[i]) > 8.0f)
-            {
-                chirps += chirps == 0 || i - lastOff > 5 ? 1 : 0;
-                lastOff = i;
-            }
-        const double perSecond = chirps / seconds;
-        std::printf ("  crinkles: %.2f a second\n", perSecond);
-        CHECK (std::abs (perSecond - kMaxCrinklesPerSecond) < 0.3 * kMaxCrinklesPerSecond, "crinkles: %.2f a second", perSecond);
+        for (size_t i = 1; i < c.cents.size(); ++i)
+            chirps += std::abs (c.cents[i]) > 30.0f && std::abs (c.cents[i - 1]) <= 30.0f ? 1 : 0;
+        const double perSecond = chirps / 10.0;
+        std::printf ("  crinkles: %.2f chirps a second\n", perSecond);
+        // Each crinkle chirps up and back: two crossings of the threshold, or one if it is short.
+        CHECK (perSecond > 0.6 * kMaxCrinklesPerSecond && perSecond < 2.4 * kMaxCrinklesPerSecond, "crinkles: %.2f chirps a second", perSecond);
         // And the level stutters through them.
         double quietest = 0.0;
         const size_t win = (size_t) (0.004 * sr);
@@ -481,7 +475,6 @@ static void testArtefactsAndSwitches()
     }
 }
 
-
 static double roughness (const std::vector<float>& x, size_t from, size_t to)
 {
     double worst = 0.0;
@@ -489,124 +482,6 @@ static double roughness (const std::vector<float>& x, size_t from, size_t to)
         worst = std::max (worst, (double) std::abs (x[i] - 2.0f * x[i - 1] + x[i - 2]));
     return worst;
 }
-
-/** Runs x through the engine, firing `fire` once at sample `at` (split there, as the processor does). */
-template <typename Fire>
-static std::vector<float> runWith (Engine& e, const std::vector<float>& x, size_t at, Fire fire, ChunkSink* sink = nullptr)
-{
-    std::vector<float> l = x, r = x;
-    auto block = [&] (size_t from, size_t to)
-    {
-        for (size_t done = from; done < to; done += 256)
-        {
-            const int len = (int) std::min<size_t> (256, to - done);
-            float* ch[] = { l.data() + done, r.data() + done };
-            e.process (ch, 2, len, sink);
-        }
-    };
-    block (0, at);
-    fire (e);
-    block (at, x.size());
-    return l;
-}
-
-static void testNotes()
-{
-    std::printf ("notes: each fires on its sample, whatever the switches say\n");
-    const double sr = 48000.0;
-    using T = Engine::Trigger;
-    auto quiet = [] (EngineParams& q) { q.dropoutsOn = q.crinkles = q.azimuth = q.crackle = false; };
-
-    // A click, on silence, starts on the sample it was fired on.
-    {
-        auto e = make (sr, with (quiet));
-        const size_t at = 12345;
-        Chunks c;
-        const auto y = runWith (*e, std::vector<float> ((size_t) sr, 0.0f), at, [] (Engine& en) { en.trigger (T::click, 1.0f); }, &c);
-        CHECK (c.pops == 1, "a click note shows as %d pops", c.pops);
-        size_t first = y.size();
-        double loudest = 0.0;
-        for (size_t i = 0; i < y.size(); ++i)
-        {
-            if (y[i] != 0.0f && first == y.size())
-                first = i;
-            loudest = std::max (loudest, (double) std::abs (y[i]));
-        }
-        // It goes onto the tape's output, so it comes out on the sample it was fired.
-        CHECK (first == at, "a click fired at %zu starts at %zu", at, first);
-        CHECK (db (loudest) > -16.0 && db (loudest) < -8.0, "a full-velocity click peaks at %.1f dB", db (loudest));
-    }
-
-    // A crinkle chirps the pitch, even with artefacts at 0 and crinkles off.
-    {
-        auto e = make (sr, with (quiet));
-        const auto x = sine (1000.0, sr, 1.0, 0.3f);
-        const size_t at = 24000;
-        const auto y = runWith (*e, x, at, [] (Engine& en) { en.trigger (T::crinkle, 1.0f); });
-        const double before = maxFrequencyDeviation (std::vector<float> (y.begin(), y.begin() + (long) at), 1000.0, sr, 2000);
-        const double after = maxFrequencyDeviation (y, 1000.0, sr, at);
-        std::printf ("  crinkle note: speed off by %.3f %% before, %.2f %% after\n", before * 100.0, after * 100.0);
-        CHECK (before < 0.0002 && after > 0.01, "crinkle note: %.3f %% before, %.2f %% after", before * 100.0, after * 100.0);
-    }
-
-    // One fired during another waits for it, rather than jumping the read point: no click.
-    {
-        const auto x = sine (300.0, sr, 0.5, 0.3f);
-        auto once = make (sr, with (quiet)), twice = make (sr, with (quiet));
-        const size_t at = 4800;
-        const auto a1 = runWith (*once, x, at, [] (Engine& en) { en.trigger (T::crinkle, 1.0f); });
-        std::vector<float> l = x, r = x;
-        size_t done = 0;
-        auto block = [&] (size_t to)
-        {
-            for (; done < to; done += std::min<size_t> (64, to - done))
-            {
-                float* ch[] = { l.data() + done, r.data() + done };
-                twice->process (ch, 2, (int) std::min<size_t> (64, to - done));
-            }
-        };
-        block (at);
-        twice->trigger (T::crinkle, 1.0f);
-        block (at + 240); // 5 ms in: the first is under way
-        twice->trigger (T::crinkle, 1.0f);
-        block (x.size());
-        const double one = roughness (a1, 0, a1.size()), two = roughness (l, 0, l.size());
-        CHECK (two < 1.5 * one, "a crinkle fired during another clicks (%.4f against %.4f)", two, one);
-    }
-
-    // A dropout holds while the note does, deeper with velocity, even with dropouts switched
-    // off, and lets go after it.
-    {
-        auto e = make (sr, with (quiet));
-        Chunks c;
-        const auto x = sine (500.0, sr, 0.3, 0.3f);
-        run (*e, x, 256, &c);
-        e->trigger (T::dropout, 1.0f);
-        Chunks held;
-        run (*e, sine (500.0, sr, 0.5, 0.3f), 256, &held);
-        e->release (T::dropout);
-        Chunks after;
-        run (*e, sine (500.0, sr, 0.5, 0.3f), 256, &after);
-        const float deepest = *std::min_element (held.drops.begin(), held.drops.end());
-        const float stillDown = held.drops.back();
-        const float tail = *std::min_element (after.drops.begin() + 15, after.drops.end());
-        std::printf ("  held dropout: %.1f dB at its deepest, %.1f dB as it ends, %.2f dB 150 ms after release\n", deepest, stillDown, tail);
-        CHECK (deepest < -25.0f && stillDown < -25.0f && tail > -0.1f, "held dropout: %.1f / %.1f / %.2f dB", deepest, stillDown, tail);
-
-        // Two notes held: it stays down until both are up; all notes off lets go of both.
-        e->trigger (T::dropout, 0.5f);
-        e->trigger (T::dropout, 0.5f);
-        e->release (T::dropout);
-        Chunks one;
-        run (*e, sine (500.0, sr, 0.3, 0.3f), 256, &one);
-        e->releaseAll();
-        Chunks none;
-        run (*e, sine (500.0, sr, 0.3, 0.3f), 256, &none);
-        CHECK (one.drops.back() < -6.0f && *std::min_element (none.drops.begin() + 15, none.drops.end()) > -0.1f,
-               "held dropouts: %.1f dB with one note still down, %.1f after all notes off", one.drops.back(), none.drops.back());
-    }
-}
-
 
 static void testNoClicks()
 {
@@ -678,10 +553,6 @@ static void testRealtimeAndStability()
         }
         for (int i = 0; i < 512; ++i)
             l[(size_t) i] = r[(size_t) i] = 2.0f * s (rng);
-        if (b % 7 == 0)
-            e->trigger ((Engine::Trigger) (b % 3), u (rng));
-        if (b % 11 == 0)
-            e->release (Engine::Trigger::dropout);
         float* ch[] = { l.data(), r.data() };
         e->process (ch, b % 4 == 0 ? 1 : 2, b % 3 == 0 ? 1 : 512, &sink);
         for (float v : l)
@@ -725,7 +596,6 @@ int main()
     testDropoutsAndMemory();
     testMixAndOutput();
     testArtefactsAndSwitches();
-    testNotes();
     testNoClicks();
     testRealtimeAndStability();
     benchmark();

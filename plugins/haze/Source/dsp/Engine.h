@@ -169,10 +169,6 @@ public:
         crinkleSkip = crinkleDepth = crinkleRate = 0.0f;
         popLevel = 0.0f;
         popDecay = 0.0f;
-        heldDropouts = 0;
-        heldDepth = 1.0f;
-        pendingCrinkle = 0.0f;
-        heldActive = false;
         chunkPops = 0;
         wowPhase = flutterPhase = flutter2Phase = 0.0;
         drift = driftTarget = 0.0f;
@@ -189,44 +185,6 @@ public:
     }
 
     void setParams (const EngineParams& p) noexcept { params = p; }
-
-    /** What a note can fire. A note always fires, whatever the switches and amounts say: it is
-        played on purpose. Velocity (0..1) sets how hard. */
-    enum class Trigger
-    {
-        crinkle, // a crinkle now
-        click,   // a click now
-        dropout  // a dropout, held until release()
-    };
-    /** Fires at the next sample processed: split the block at the note to place it exactly. */
-    void trigger (Trigger what, float velocity) noexcept
-    {
-        velocity = std::clamp (velocity, 0.0f, 1.0f);
-        switch (what)
-        {
-            case Trigger::crinkle:
-                // Waits for one under way to end: restarting it would jump the read point.
-                pendingCrinkle = std::max (0.25f, velocity);
-                break;
-            case Trigger::click:
-                popLevel = dbToGain (-36.0f + 26.0f * velocity);
-                popDecay = (float) std::exp (-1.0 / (0.0003 * sr));
-                ++chunkPops;
-                break;
-            case Trigger::dropout:
-                heldDropouts = std::min (heldDropouts + 1, 16);
-                heldDepth = dbToGain (-(4.0f + 26.0f * velocity));
-                break;
-        }
-    }
-    /** Lets go of every held dropout: all notes off (hosts send it when the transport stops). */
-    void releaseAll() noexcept { heldDropouts = 0; }
-    /** Lets go of a held dropout (one per note released). */
-    void release (Trigger what) noexcept
-    {
-        if (what == Trigger::dropout && heldDropouts > 0)
-            --heldDropouts;
-    }
 
     /** Fixed for a sample rate: the wow's centre plus the oversampling's round trip. */
     int latencySamples() const noexcept { return latency; }
@@ -281,13 +239,15 @@ public:
 
             // Crinkles: a crease passes the head. The read point bumps out and back (a chirp in
             // pitch) and the level stutters, over a smooth window so neither clicks.
-            if (crinklePos >= crinkleLength && pendingCrinkle > 0.0f)
+            if (crinklePos >= crinkleLength && crinkleChance > 0.0f && random.next() < crinkleChance)
             {
-                startCrinkle (pendingCrinkle, pendingCrinkle);
-                pendingCrinkle = 0.0f;
+                crinkleLength = std::max (1, (int) ((0.010 + 0.030 * random.next()) * sr));
+                crinklePos = 0;
+                crinkleSkip = (random.next() < 0.5f ? -1.0f : 1.0f) * (0.3f + 0.7f * random.next()) * kMaxCrinkleMs * 0.001f * (float) sr
+                              * std::sqrt (e.artefacts);
+                crinkleDepth = 0.3f + 0.5f * e.artefacts * random.next();
+                crinkleRate = (float) ((60.0 + 140.0 * random.next()) / sr);
             }
-            else if (crinklePos >= crinkleLength && crinkleChance > 0.0f && random.next() < crinkleChance)
-                startCrinkle (std::sqrt (e.artefacts), e.artefacts * random.next());
             float stutter = 1.0f;
             if (crinklePos < crinkleLength)
             {
@@ -329,19 +289,7 @@ public:
             }
 
             // Dropouts: the oxide thins for a moment, so the level dips and the top goes dull.
-            if (heldDropouts > 0)
-            {
-                // A held note: in a dropout until it is let go, then released as usual.
-                dropRemaining = 1;
-                dropDepth = heldDepth;
-                heldActive = true;
-            }
-            else if (heldActive)
-            {
-                dropRemaining = 0;
-                heldActive = false;
-            }
-            else if (! params.dropoutsOn)
+            if (! params.dropoutsOn)
                 dropRemaining = 0; // switched off mid-dip: it releases as usual
             if (dropRemaining <= 0 && dropChance > 0.0f && random.next() < dropChance)
             {
@@ -425,16 +373,6 @@ public:
     }
 
 private:
-    /** A crease reaches the head: size scales the skip, depth the level's stutter (both 0..1). */
-    void startCrinkle (float size, float depth) noexcept
-    {
-        crinkleLength = std::max (1, (int) ((0.010 + 0.030 * random.next()) * sr));
-        crinklePos = 0;
-        crinkleSkip = (random.next() < 0.5f ? -1.0f : 1.0f) * (0.3f + 0.7f * random.next()) * kMaxCrinkleMs * 0.001f * (float) sr * size;
-        crinkleDepth = 0.3f + 0.5f * depth;
-        crinkleRate = (float) ((60.0 + 140.0 * random.next()) / sr);
-    }
-
     // A delay swinging by A samples at f Hz changes the speed by up to 2 pi f A / sr.
     float wowSamples (float depth) const noexcept { return (float) (depth * kMaxWowPercent * 0.01 * sr / (2.0 * kPi * kWowHz)); }
     float flutterSamples (float depth) const noexcept { return (float) (depth * kMaxFlutterPercent * 0.01 * sr / (2.0 * kPi * kFlutterHz)); }
@@ -470,9 +408,6 @@ private:
     float crinkleSkip = 0.0f, crinkleDepth = 0.0f, crinkleRate = 0.0f;
     float popLevel = 0.0f, popDecay = 0.0f;
     int chunkPops = 0;
-    int heldDropouts = 0;
-    float heldDepth = 1.0f, pendingCrinkle = 0.0f;
-    bool heldActive = false;
 
     int chunkLength = 480, chunkFill = 0;
     double chunkCents = 0.0;

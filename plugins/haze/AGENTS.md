@@ -11,11 +11,10 @@ Tide Haze is tape and cassette wear: saturation, wow and flutter, hiss, a high e
 
 ## Rules
 
-- **Identity:** `Tide` / `TdHz`, bundle ID `com.tide.haze`, accent champagne. Haze is a music effect (`aumf`, an effect that takes MIDI), not an `aufx`: the AU type is stored in sessions like the codes, so it stays. Champagne is pale and cool next to the reserved amber; keep it pale, and use no amber in Haze's display (a dropout is drawn dark, not as gain reduction).
+- **Identity:** `Tide` / `TdHz`, bundle ID `com.tide.haze`, accent champagne. Champagne is pale and cool next to the reserved amber; keep it pale, and use no amber in Haze's display (a dropout is drawn dark, not as gain reduction).
 - **Latency is fixed at `Engine::latencySamples()`:** the wow's centre (10 ms) plus the half-band round trip (31 samples): 472 samples at 44.1 kHz, 511 at 48 kHz, 991 at 96 kHz. The dry path is delayed to match, so Mix lines up.
 - **Memory never changes a control's own value.** The engine runs on `Effective::of`, and the display draws the same values. Memory alone must sound exactly like the controls set where it takes them (`testDropoutsAndMemory`). Change a weight in `MemoryWeights` only, never in two places.
 - **0 % is clean:** with every control at 0 the output is the input, delayed (`testCleanAndLatency`). Saturation and Wear fade in over their first steps rather than switching on a curve that still colours the sound.
-- **Notes fire on their sample:** the processor splits the block at each MIDI event (`handleMidi`): C a crinkle, D a click, E a dropout held until the note ends (all notes off lets go). A note always fires, whatever the switches and amounts; a crinkle fired during another waits for it to end (`testNotes`).
 - **Switches stop events from starting; they never cut one off.** Dropouts, crinkles and crackle under way run out; azimuth glides. So automating a switch never clicks. With every switch off the artefacts change nothing, to the sample (`testArtefactsAndSwitches`).
 - **Randomness is seeded:** the drift, the hiss, the dropouts and the artefacts come from `dsp::Random`, reseeded by `reset()`, so a session renders the same each time. Don't reseed it anywhere else (the processor sets the parameters every block).
 - **Lighting follows the wear.** Behind Motion, the accent wavers with how far the tape is off speed; behind Tone, it warms with the saturation; behind Age, it glows with Memory; behind Output, the level going out. All of it dims at each dropout (`updateLightLevels` and `updateLights` in `Source/PluginEditor.cpp`).

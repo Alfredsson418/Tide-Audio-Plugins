@@ -16,14 +16,12 @@ juce_add_plugin(TideHaze
     PLUGIN_CODE TdHz
 
     IS_SYNTH FALSE
-    NEEDS_MIDI_INPUT TRUE
+    NEEDS_MIDI_INPUT FALSE
     NEEDS_MIDI_OUTPUT FALSE
     IS_MIDI_EFFECT FALSE
     EDITOR_WANTS_KEYBOARD_FOCUS FALSE
 
-    # A music effect: an effect that takes MIDI, for the notes that fire artefacts. Stored in
-    # sessions with the codes: never change it once released.
-    AU_MAIN_TYPE kAudioUnitType_MusicEffect
+    AU_MAIN_TYPE kAudioUnitType_Effect
     AU_SANDBOX_SAFE TRUE
     AU_EXPORT_PREFIX TideHazeAU
 

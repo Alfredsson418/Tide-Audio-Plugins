@@ -138,19 +138,6 @@ public:
         const auto headerArea = headerGlass.getGlassBoundsInParent().toFloat();
         paint::wordmark (g, headerArea.withTrimmedLeft (22.0f).withWidth (200.0f).reduced (0.0f, 9.0f), "Haze");
 
-        // What the notes do: Haze takes MIDI, and nothing else would say so.
-        const auto legend = headerArea.withTrimmedLeft ((float) presets.getRight() + 24.0f - headerArea.getX()).withTrimmedRight (22.0f);
-        juce::AttributedString notes;
-        notes.append ("MIDI   ", Fonts::caption(), colours::textFaint);
-        for (const auto& [note, what] : { std::pair { "C ", "crinkle    " }, std::pair { "D ", "click    " }, std::pair { "E ", "dropout, held" } })
-        {
-            notes.append (note, Fonts::get (12.0f, Fonts::Weight::semibold), colours::accent);
-            notes.append (what, Fonts::get (12.0f), colours::textDim);
-        }
-        notes.setJustification (juce::Justification::centredRight);
-        notes.setWordWrap (juce::AttributedString::none);
-        notes.draw (g, legend);
-
         // The dropout lamp, beside the switch on the Motion panel's caption row: lit while the tape is in one.
         const auto lamp = lampBounds().toFloat();
         const auto dot = juce::Rectangle<float> (9.0f, 9.0f).withCentre ({ lamp.getX() + 6.0f, lamp.getCentreY() });
