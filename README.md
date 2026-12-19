@@ -93,6 +93,11 @@ A suite of Audio Unit plug-ins (AUv2 + AUv3) for macOS. They share one look: con
       <h4><a href="plugins/erode/README.md">Tide Erode</a></h4>
       The sound of a lossy codec: low bitrates, swirl, pre-echo and packet loss, from its own MDCT and hearing model.
     </td>
+    <td width="50%" valign="top">
+      <a href="plugins/haze/README.md"><img src="plugins/haze/docs/screenshot.png" alt="Tide Haze" width="100%"></a>
+      <h4><a href="plugins/haze/README.md">Tide Haze</a></h4>
+      Tape and cassette wear: wow, flutter, saturation, hiss, dropouts and artefacts, aged together with one Memory knob.
+    </td>
   </tr>
 </table>
 

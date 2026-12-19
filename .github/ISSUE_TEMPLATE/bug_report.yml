@@ -18,6 +18,7 @@ body:
         - Tide Clip
         - Tide Align
         - Tide Erode
+        - Tide Haze
         - Several, or the suite's look
     validations:
       required: true
