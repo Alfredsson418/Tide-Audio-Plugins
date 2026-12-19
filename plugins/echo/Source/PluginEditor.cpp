@@ -81,6 +81,7 @@ public:
           duckThreshold (param (state, ids::duckThreshold), "Threshold", colours::reduction),
           duckRelease (param (state, ids::duckRelease), "Release", colours::reduction),
           keySource (param (state, ids::keySource), { "Input", "Side Chain" }, colours::sidechain),
+          duckHistory (param (state, ids::duckThreshold)),
           width (param (state, ids::width), "Width"),
           mix (param (state, ids::mix), "Mix")
     {
@@ -91,14 +92,14 @@ public:
 
         const std::initializer_list<juce::Component*> controls { &presets, &keySource, &sync, &time, &note, &offset, &mode,
                                                                  &curve, &feedback, &lowCutOn, &lowCut, &highCutOn, &highCut,
-                                                                 &duck, &duckThreshold, &duckRelease, &meter, &width, &mix };
+                                                                 &duck, &duckThreshold, &duckRelease, &duckHistory, &width, &mix };
         for (auto* c : controls)
             addAndMakeVisible (c);
 
         // The glass under the controls redraws every frame; cache the controls themselves so only
         // the ones that changed are re-rendered.
         for (auto* c : controls)
-            if (c != &meter)
+            if (c != &duckHistory)
                 c->setBufferedToImage (true);
 
         for (auto* k : { &lowCut, &highCut })
@@ -164,7 +165,7 @@ public:
             repaint();
         }
         updateLights (params, wetDb, duckDb, keyDb, dt);
-        meter.update (duckDb, dt);
+        duckHistory.update (duckDb, keyDb, params.external, dt);
 
         const auto status = [&] {
             if (params.external)
@@ -278,8 +279,10 @@ private:
 
     void layoutDucking (juce::Rectangle<int> area)
     {
-        meter.setBounds (area.removeFromBottom (20).reduced (6, 0));
-        area.removeFromBottom (8);
+        // Like the Feedback panel: its display on top, the dials lined up with Feedback's.
+        duckHistory.setBounds (area.removeFromTop (54).reduced (4, 0));
+        area.removeFromTop (6);
+        area.removeFromTop (22 - 15);
         const int w = area.getWidth() / 3;
         duck.setBounds (area.removeFromLeft (w).reduced (2, 0));
         duckThreshold.setBounds (area.removeFromLeft (w).reduced (2, 0));
@@ -366,7 +369,7 @@ private:
     tide::Knob highCut;
     tide::Knob duck, duckThreshold, duckRelease;
     tide::Segmented keySource;
-    DuckMeter meter;
+    DuckHistory duckHistory;
     tide::Knob width, mix;
 
     LevelHistory history;

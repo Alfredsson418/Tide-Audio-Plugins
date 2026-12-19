@@ -1,4 +1,4 @@
-// Small displays that sit on the glass panels: the feedback filters' response per repeat, and the duck meter.
+// Small displays that sit on the glass panels: the feedback filters' response per repeat, and the ducking history.
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
@@ -28,14 +28,43 @@ private:
     juce::String key;
 };
 
-/** Horizontal amber bar: how far the repeats are ducked right now. */
-class DuckMeter : public juce::Component
+/** Scrolling history of the ducking: the key's level with the threshold over it (drag it to
+    set the threshold, double-click to reset it), and how far the repeats are pulled down hanging
+    from the top in amber, with the amount now in the corner. */
+class DuckHistory : public juce::Component,
+                    public juce::SettableTooltipClient
 {
 public:
-    void update (float duckDb, float dt);
+    static constexpr float kSeconds = 4.0f;
+    static constexpr float kPointsPerSecond = 60.0f;
+
+    explicit DuckHistory (juce::RangedAudioParameter& threshold);
+
+    /** Feed with the maxima since the previous frame; external says the key is the side chain. */
+    void update (float duckDb, float keyDb, bool external, float dt);
     void paint (juce::Graphics&) override;
+    void mouseMove (const juce::MouseEvent&) override;
+    void mouseExit (const juce::MouseEvent&) override;
+    void mouseDown (const juce::MouseEvent&) override;
+    void mouseDrag (const juce::MouseEvent&) override;
+    void mouseUp (const juce::MouseEvent&) override;
+    void mouseDoubleClick (const juce::MouseEvent&) override;
 
 private:
-    float shown = 0.0f, peak = 0.0f, peakHold = 0.0f;
+    struct Point { float duck = 0.0f, key = -120.0f; };
+
+    juce::Rectangle<float> plotArea() const noexcept;
+    float yForKey (float db) const noexcept;
+    float keyForY (float y) const noexcept;
+    bool nearThreshold (float y) const noexcept;
+
+    juce::RangedAudioParameter& threshold;
+    juce::ParameterAttachment thresholdAttachment;
+    std::vector<Point> points;
+    int head = 0;
+    float accumulated = 0.0f;
+    Point pending;
+    float shown = 0.0f;
+    bool external = false, hot = false, dragging = false;
 };
 } // namespace tide::echo
