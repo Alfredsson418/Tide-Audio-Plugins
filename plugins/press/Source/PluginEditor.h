@@ -3,9 +3,9 @@
 
 #include "PluginProcessor.h"
 #include "ui/Meters.h"
-#include "ui/SpectrumAnalyser.h"
 #include "ui/SpectrumView.h"
 
+#include <tide_analysis/tide_analysis.h>
 #include <tide_style/tide_style.h>
 
 namespace tide::press

@@ -6,7 +6,7 @@
 
 #include <vector>
 
-namespace tide::shape
+namespace tide
 {
 class AnalyzerFifo
 {
@@ -34,4 +34,4 @@ private:
     juce::AbstractFifo fifo;
     std::vector<float> buffer;
 };
-} // namespace tide::shape
+} // namespace tide

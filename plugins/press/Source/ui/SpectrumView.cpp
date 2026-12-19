@@ -2,7 +2,7 @@
 #include "SpectrumView.h"
 #include "../Parameters.h"
 #include "tide_dsp/Filters.h"
-#include "SpectrumAnalyser.h"
+#include <tide_analysis/tide_analysis.h>
 
 namespace tide::press
 {

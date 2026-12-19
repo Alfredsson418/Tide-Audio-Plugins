@@ -39,7 +39,8 @@ set(TIDE_SWELL_SOURCES
     Source/PluginEditor.cpp
     Source/Parameters.cpp
     Source/Presets.cpp
-    Source/ui/ShapeView.cpp)
+    Source/ui/ShapeView.cpp
+    Source/ui/FilterSpectrum.cpp)
 
 # Swell's own colour in the Tide suite: moonlight white (the shared tide_style reads these).
 set(TIDE_SWELL_STYLE_DEFINITIONS
@@ -59,8 +60,10 @@ target_compile_definitions(TideSwell PUBLIC
 target_link_libraries(TideSwell
     PRIVATE
         tide_style
+        tide_analysis
         tide_dsp
         juce::juce_audio_utils
+        juce::juce_dsp
     PUBLIC
         juce::juce_recommended_config_flags
         juce::juce_recommended_lto_flags
@@ -80,8 +83,10 @@ if(TIDE_BUILD_SNAPSHOT)
         ${TIDE_SWELL_STYLE_DEFINITIONS})
     target_link_libraries(TideSwellSnapshot PRIVATE
         tide_style
+        tide_analysis
         tide_dsp
         juce::juce_audio_utils
+        juce::juce_dsp
         juce::juce_recommended_config_flags)
 endif()
 

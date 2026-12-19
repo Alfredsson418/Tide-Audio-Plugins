@@ -5,6 +5,7 @@
 #include "dsp/Engine.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
+#include <tide_analysis/tide_analysis.h>
 
 #include <cstdint>
 
@@ -53,12 +54,17 @@ public:
         std::atomic<float> bpm { 120.0f };
         std::atomic<bool> playing { false };
         std::atomic<std::uint32_t> blocksProcessed { 0 };
+        AnalyzerFifo input, output; // mono sums, for the Filter panel's spectra
 
         static_assert (std::atomic<float>::is_always_lock_free);
     } ui;
 
 private:
     static void storeMax (std::atomic<float>& target, float value) noexcept;
+    /** Audio thread: the mono sum of the buffer into a FIFO, through a scratch buffer sized once. */
+    void pushMono (AnalyzerFifo&, const juce::AudioBuffer<float>&, int numChannels) noexcept;
+
+    std::vector<float> monoScratch = std::vector<float> (1024, 0.0f);
 
     ParameterReader params;
     float bpm = 120.0f; // the host's last tempo, kept when a block brings none

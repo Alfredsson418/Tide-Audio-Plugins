@@ -39,7 +39,6 @@ set(TIDE_SHAPE_SOURCES
     Source/PluginEditor.cpp
     Source/Parameters.cpp
     Source/Presets.cpp
-    Source/ui/SpectrumAnalyser.cpp
     Source/ui/EqDisplay.cpp
     Source/ui/BandColumn.cpp
     Source/ui/Controls.cpp)
@@ -62,6 +61,7 @@ target_compile_definitions(TideShape PUBLIC
 target_link_libraries(TideShape
     PRIVATE
         tide_style
+        tide_analysis
         tide_dsp
         juce::juce_audio_utils
         juce::juce_dsp
@@ -84,6 +84,7 @@ if(TIDE_BUILD_SNAPSHOT)
         ${TIDE_SHAPE_STYLE_DEFINITIONS})
     target_link_libraries(TideShapeSnapshot PRIVATE
         tide_style
+        tide_analysis
         tide_dsp
         juce::juce_audio_utils
         juce::juce_dsp

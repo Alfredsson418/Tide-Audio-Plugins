@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "PluginEditor.h"
 #include "Presets.h"
+#include "ui/FilterSpectrum.h"
 #include "ui/ShapeView.h"
 
 namespace tide::swell
@@ -54,13 +55,13 @@ public:
         for (auto* glass : { &headerGlass, &rhythmGlass, &volumeGlass, &filterGlass, &outputGlass })
             addAndMakeVisible (glass);
 
-        const std::initializer_list<juce::Component*> controls { &presets, &length, &filterType, &offset, &depth, &low, &high, &resonance, &output, &filterOn };
+        const std::initializer_list<juce::Component*> controls { &presets, &length, &filterType, &offset, &depth, &low, &high, &resonance, &output, &filterOn, &spectrum };
         for (auto* c : controls)
         {
             addAndMakeVisible (c);
             // The glass under the controls redraws every frame; cache the controls themselves so
-            // only the ones that changed are re-rendered.
-            c->setBufferedToImage (true);
+            // only the ones that changed are re-rendered. The spectrum changes every frame anyway.
+            c->setBufferedToImage (c != &spectrum);
         }
         output.setArcOrigin (0.0f);
         output.setCaptionVisible (false);
@@ -88,12 +89,13 @@ public:
 
     void syncPresetMenu() { presets.setSelectedId (processor.getCurrentProgram() + 1, juce::dontSendNotification); }
 
-    void frame (float inputDb, float dt)
+    void frame (float inputDb, const std::vector<float>& inputLevels, const std::vector<float>& outputLevels, float dt)
     {
         const auto params = reader.read();
         auto& ui = processor.ui;
         const float phase = ui.phase.load(), gain = ui.gain.load(), filterValue = ui.filterValue.load();
         view.setFrame (params, phase, gain, filterValue);
+        spectrum.setFrame (inputLevels, outputLevels, params, filterValue);
 
         // Nothing live moves under the glass, so the blurred backdrop only needs taking again
         // when the background behind it changes.
@@ -162,9 +164,12 @@ public:
         depth.setBounds (volumeGlass.getContentBounds().reduced (10, 4));
 
         filterOn.setBounds (filterGlass.getCaptionBounds().removeFromRight (56).withSizeKeepingCentre (56, 20));
+        // The type sits in the caption row, so the spectrum gets the top of the panel, as the
+        // display panels in the other plug-ins do.
+        filterType.setBounds (filterGlass.getCaptionBounds().withTrimmedLeft (70).withTrimmedRight (66).withSizeKeepingCentre (180, 22));
         auto filter = filterGlass.getContentBounds();
-        filterType.setBounds (filter.removeFromTop (26).reduced (40, 0));
-        filter.removeFromTop (8);
+        spectrum.setBounds (filter.removeFromTop (54).reduced (4, 0));
+        filter.removeFromTop (6);
         const int w = filter.getWidth() / 3;
         for (auto* k : { &low, &high, &resonance })
             k->setBounds (filter.removeFromLeft (w).reduced (4, 0));
@@ -234,6 +239,7 @@ private:
     tide::Segmented length, filterType;
     tide::Knob offset, depth, low, high, resonance, output;
     tide::PowerButton filterOn;
+    FilterSpectrum spectrum;
 
     Light dipLight, openLight;
     juce::Rectangle<float> statusArea;
@@ -301,6 +307,8 @@ void TideSwellEditor::advanceFrame (double now)
     {
         heldInputDb = -120.0f; // the host has stopped calling us
     }
-    content->frame (heldInputDb, dt);
+    inputAnalyser.update (ui.input, swellProcessor.getSampleRate(), dt);
+    outputAnalyser.update (ui.output, swellProcessor.getSampleRate(), dt);
+    content->frame (heldInputDb, inputAnalyser.getLevels(), outputAnalyser.getLevels(), dt);
 }
 } // namespace tide::swell
