@@ -2,6 +2,7 @@
 //   c++ -std=c++20 -O2 -I shared shared/tide_dsp/tests/DspTests.cpp -o dsp_tests && ./dsp_tests
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#include "tide_dsp/FractionalDelay.h"
 #include "tide_dsp/Dynamics.h"
 #include "tide_dsp/EqDesign.h" // with Filters.h: the shared headers must work together
 #include "tide_dsp/Fft.h"
@@ -271,6 +272,28 @@ static void testHalfband()
     }
 }
 
+static void testFractionalDelay()
+{
+    std::printf ("fractional delay line\n");
+    FractionalDelay line;
+    line.prepare (1000);
+    const double f = 0.01; // of the rate: well below where the interpolation dulls
+    float wholeErr = 0.0f, fracErr = 0.0f;
+    for (int i = 0; i < 3000; ++i)
+    {
+        if (i > 1200)
+        {
+            const float whole = line.read (100.0f);
+            const float frac = line.read (250.25f);
+            wholeErr = std::max (wholeErr, std::abs (whole - (float) std::sin (2.0 * kPi * f * (i - 100))));
+            fracErr = std::max (fracErr, std::abs (frac - (float) std::sin (2.0 * kPi * f * (i - 250.25))));
+        }
+        line.write ((float) std::sin (2.0 * kPi * f * i));
+    }
+    CHECK (wholeErr < 1.0e-6f, "a whole delay is off by %g", (double) wholeErr);
+    CHECK (fracErr < 1.0e-4f, "a fractional delay is off by %g", (double) fracErr);
+}
+
 int main()
 {
     testCrossoverSumsToAllpass();
@@ -281,6 +304,7 @@ int main()
     testBellDesign();
     testFft();
     testHalfband();
+    testFractionalDelay();
     std::printf (failures == 0 ? "\nAll shared DSP tests passed.\n" : "\n%d check(s) failed.\n", failures);
     return failures == 0 ? 0 : 1;
 }
