@@ -1,0 +1,48 @@
+name: Bug report
+description: Something sounds wrong, looks wrong, crashes or does not load.
+labels: [bug]
+body:
+  - type: dropdown
+    id: plugin
+    attributes:
+      label: Plug-in
+      description: Keep this list in step with the plug-ins in the README.
+      options:
+        - Tide Press
+        - Tide Shape
+        - Tide Echo
+        - Tide Pulse
+        - Tide Carve
+        - Tide Width
+        - Several, or the suite's look
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you heard or saw, and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to make it happen
+      description: The material, the settings or preset, and the steps. An audio clip or a screenshot helps.
+    validations:
+      required: true
+  - type: input
+    id: build
+    attributes:
+      label: Build
+      description: The branch and commit it was built from (`git log --oneline -1`).
+      placeholder: dev, 2b35c6e
+  - type: textarea
+    id: setup
+    attributes:
+      label: Setup
+      description: Whatever seems relevant.
+      placeholder: |
+        Host and version, AUv2 or AUv3
+        macOS version, Apple silicon or Intel
+        Sample rate and buffer size
