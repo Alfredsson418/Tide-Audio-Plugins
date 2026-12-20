@@ -53,6 +53,7 @@ private:
     void paintGrid (juce::Graphics&);
     void paintScope (juce::Graphics&);
     void paintStrip (juce::Graphics&);
+    void paintTape (juce::Graphics&);
 
     juce::RangedAudioParameter& delay;
     juce::ParameterAttachment attachment; // carries the drag gestures

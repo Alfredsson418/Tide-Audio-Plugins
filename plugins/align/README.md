@@ -10,7 +10,7 @@ Lines up two mics on one source (Audio Unit, AUv2 + AUv3, for macOS), part of th
 - **Delay** from 10 ms earlier to 20 ms later, shown in milliseconds, samples and the distance sound travels in that time. Fractional delays keep the top end (a 32-tap windowed-sinc interpolator).
 - **Invert** the polarity.
 - **Phase:** an allpass that turns the low end's phase against the top without changing the level, for pairs that no single delay lines up everywhere.
-- **Display:** the last hit on the key with this track as it goes out over it, each scaled to its own peak, so you can see the first swings line up. Below it, the offset strip shows how alike the two are at every delay: up is in phase, down turned over. Drag the line on it to set the delay (it snaps to the analysed peak), Option-click to reset, double-click to go back to the analysed delay.
+- **Display:** the last hit on the key with this track as it goes out over it, each scaled to its own peak, so you can see the first swings line up. Below it, the offset strip shows how alike the two are at every delay: up is in phase, down turned over. Along its foot, a tape measure runs out from 0 to the delay, marked every 10 cm. Drag the line on it to set the delay (it snaps to the analysed peak), Option-click to reset, double-click to go back to the analysed delay.
 - **Match:** how alike the two are right now, from −1 (against each other) to +1 (in phase).
 - **Glass interface:** lit from behind, violet with the key and magenta as the track lines up with it, brightest in phase. With *Reduce Transparency* on, the panels turn solid.
 - Factory presets, full automation, click-free changes, real-time safe. A fixed latency of 10 ms (and 15 samples) lets it move a track earlier; bypassed, it keeps that latency.
