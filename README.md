@@ -84,6 +84,18 @@ A suite of Audio Unit plug-ins (AUv2 + AUv3) for macOS. They share one look: con
   </tr>
 </table>
 
+### Character
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="plugins/erode/README.md"><img src="plugins/erode/docs/screenshot.png" alt="Tide Erode" width="100%"></a>
+      <h4><a href="plugins/erode/README.md">Tide Erode</a></h4>
+      The sound of a lossy codec: low bitrates, swirl, pre-echo and packet loss, from its own MDCT and hearing model.
+    </td>
+  </tr>
+</table>
+
 ## Colours
 
 Each plug-in has its own accent colour for its own job. Three colours mean the same thing in every plug-in:
@@ -120,6 +132,24 @@ scripts/validate.sh <plugin>            # install the AU and run auval
 ```
 
 Outputs are in `build/plugins/<plugin>/Tide<Plugin>_artefacts/Release/`.
+
+### Lite builds
+
+For slower Macs, the lite build drops the eye candy and keeps everything else. The controls, the sound, the meters and every display that shows what the audio is doing stay the same.
+
+| Dropped | Instead |
+|---|---|
+| Glass blur | Solid panels |
+| Reactive lights behind the panels | None |
+| Decorative character touches | None |
+| Live displays at 60 fps | 30 fps |
+
+```sh
+TIDE_LITE=ON scripts/build.sh [press shape …]      # builds into build-lite/
+TIDE_LITE=ON scripts/validate.sh <plugin>          # install the lite AU and run auval
+```
+
+A lite build has the same plug-in codes and parameters as the full one, so sessions open in either. Because of that, only one of the two can be installed at a time: installing one replaces the other.
 
 ## Code
 

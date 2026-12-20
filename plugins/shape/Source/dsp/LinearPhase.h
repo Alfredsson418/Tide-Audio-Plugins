@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
-#include "Fft.h"
+#include "tide_dsp/Fft.h"
 
 #include <algorithm>
 #include <array>

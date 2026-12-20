@@ -14,7 +14,7 @@ This repository holds every plug-in of the **Tide** suite of Audio Units (AUv2 +
 | `plugins/<name>/CMakeLists.txt` | The plug-in's identity, sources and accent | |
 | `shared/tide_style/` | JUCE module with the suite's look, used by every plug-in | Nothing specific to one plug-in goes here |
 | `shared/tide_analysis/` | JUCE module with the audio-to-UI sample FIFO and the FFT spectrum analyser, for the plug-ins that draw a spectrum | Link `tide_analysis` (and `juce_dsp`); the FIFO is the only part the audio thread touches |
-| `shared/tide_dsp/` | Header-only engine code used by more than one plug-in (the crossover, the EQ design, the gain computer), with its own `tests/` | No JUCE; include as `"tide_dsp/…"` and link `tide_dsp` |
+| `shared/tide_dsp/` | Header-only engine code used by more than one plug-in (the crossover, the EQ design, the gain computer, the FFT), with its own `tests/` | No JUCE; include as `"tide_dsp/…"` and link `tide_dsp` |
 | `scripts/` | Build, check, snapshot, auval; they take plug-in names | |
 | `CMakeLists.txt` | JUCE, tide_style, tide_analysis, tide_dsp and options, then every `plugins/*/` | |
 
@@ -50,6 +50,7 @@ JUCE_DIR=/path/to/JUCE scripts/check.sh
 - **Compatibility** (`.github/workflows/compat.yml`) builds on each Apple Silicon macOS runner GitHub offers, with the oldest and newest Xcode, and runs `scripts/compat.sh`: auval, both slices present, and no binary needing a newer macOS than the deployment target. Intel Macs are not supported: the builds stay universal, but nothing runs the Intel slice. It runs on pull requests into `main`, weekly and on demand, and puts a table in the run's summary, which the README's badge links to. When the matrix changes (GitHub retires runner images), update the Compatibility table in the README to match. Its *Tried in a host* column is the user's to fill in: change it only when they say they have tried every plug-in on that macOS.
 - Run `scripts/check.sh` with no names before committing a change to `shared/`, `scripts/` or the root `CMakeLists.txt`: it must keep every plug-in building.
 - **UI changes:** look at them before committing. `scripts/snapshot.sh <name> out.png` renders the editor at Retina scale and prints the cost of a UI frame; open the PNG. Check the Reduce Transparency fallback with `TIDE_REDUCE_TRANSPARENCY=1`. Keep a full Retina repaint well under 16 ms: anything redrawn every frame must be cheap, and large gradients or shadows belong in cached images. A change to `shared/tide_style` is a UI change to every plug-in: snapshot each one.
+- **Lite build** (`TIDE_LITE=ON`, see the README): `tide::kLiteBuild` is true, glass falls back to solid and the editors' lights stay off (both through `glass::prefersReducedTransparency()`), and `tide::FrameClock` runs the editor at 30 fps. Anything drawn only for looks, such as a character touch, must be left out when `tide::kLiteBuild` is true; nothing that shows what the audio does may be. Run `TIDE_LITE=ON scripts/check.sh` with no names before committing a change to `shared/tide_style` or to an editor's frame loop.
 - `scripts/build.sh` (Xcode generator) is the only way to build AUv3.
 - `scripts/validate.sh <name>` installs the AU into `~/Library/Audio/Plug-Ins/Components` and runs `auval`. That changes the user's system, so ask first.
 
@@ -93,6 +94,7 @@ JUCE_DIR=/path/to/JUCE scripts/check.sh
   | Tide Swell | `plugins/swell` | `TdSw` | moonlight white |
   | Tide Clip | `plugins/clip` | `TdCl` | acid green |
   | Tide Align | `plugins/align` | `TdAl` | magenta |
+  | Tide Erode | `plugins/erode` | `TdEr` | rust |
 
 - **Shared DSP:** when a second plug-in needs engine code another one has, move it to `shared/tide_dsp/` with tests instead of copying it. Run `scripts/check.sh` with no names after changing it.
 - **Shared style:** use `shared/tide_style` as it is; don't fork it or copy it into a plug-in. Changes to it must stay generic and keep every plug-in building and looking right.

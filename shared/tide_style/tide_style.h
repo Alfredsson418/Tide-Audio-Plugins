@@ -25,6 +25,7 @@
 
 #include <optional>
 
+#include "style/TideLite.h"
 #include "style/TideColours.h"
 #include "style/TideFonts.h"
 #include "style/TideGlass.h"
