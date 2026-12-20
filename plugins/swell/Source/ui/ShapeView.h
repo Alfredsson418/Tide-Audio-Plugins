@@ -40,6 +40,10 @@ public:
     /** Changes whenever what lies under the glass changes. */
     juce::String staticKey() const;
 
+    /** The plot stays on the song's beats; Offset slides the shapes later along it, wrapping
+        round. A time in the shape maps to a time on the plot, and back. */
+    float displayTime (float shapeTime) const noexcept;
+    float shapeTime (float displayTime) const noexcept;
     float xForTime (float t) const noexcept;
     LaneId editing() const;
 

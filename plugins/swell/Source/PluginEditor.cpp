@@ -202,7 +202,7 @@ private:
         if (glass::prefersReducedTransparency())
             return; // solid panels: nothing would show
 
-        const float x = view.xForTime (phase);
+        const float x = view.xForTime (view.displayTime (phase));
         const float top = (float) rhythmGlass.getGlassBoundsInParent().getY() + 16.0f;
         const float bottom = (float) rhythmGlass.getGlassBoundsInParent().getBottom() - 18.0f;
         const auto vol = volumeGlass.getGlassBoundsInParent().toFloat(), flt = filterGlass.getGlassBoundsInParent().toFloat();
