@@ -170,6 +170,32 @@ static void testDistance()
         CHECK (std::abs (gainAt (p, 500.0)) < 0.3, "%.0f m with Keep level: %.1f dB", d, gainAt (p, 500.0));
     }
 
+    // With the room and its tail on, Keep level holds the whole sound, not just the direct part:
+    // further away it grows roomier, not louder.
+    for (Room room : { Room::studio, Room::hall })
+    {
+        auto loudness = [&] (float d)
+        {
+            EngineParams q;
+            q.room = room;
+            q.reflections = 0.5f;
+            q.reverb = 0.5f;
+            q.air = 0.0f;
+            q.keepLevel = true;
+            q.distanceM = d;
+            auto e = make (sr, q);
+            const auto y = run (*e, music (sr, 2.0));
+            return powerDb (energy (y.l, (size_t) sr) + energy (y.r, (size_t) sr));
+        };
+        const double at1 = loudness (1.0f);
+        for (float d : { 4.0f, 12.0f, 40.0f })
+        {
+            const double change = loudness (d) - at1;
+            std::printf ("  room %d, Keep level: %2.0f m %+.1f dB against 1 m\n", (int) room, d, change);
+            CHECK (std::abs (change) < 2.0, "room %d with Keep level: %.0f m is %+.1f dB against 1 m", (int) room, d, change);
+        }
+    }
+
     EngineParams far = dry();
     far.distanceM = 30.0f;
     far.keepLevel = true;
@@ -321,6 +347,15 @@ static void testReverb()
     CHECK (tailToDirectDb (p) < -60.0, "reverb off still leaves a tail: %.1f dB", tailToDirectDb (p));
 
     p.reverb = 0.5f;
+    for (Room room : { Room::booth, Room::studio, Room::club, Room::hall })
+    {
+        EngineParams q = p;
+        q.room = room;
+        q.distanceM = 4.0f;
+        const double level = tailToDirectDb (q), want = Engine::kTailLevelDb[(int) room];
+        std::printf ("  room %d: tail %.1f dB at 4 m (wants %.1f)\n", (int) room, level, want);
+        CHECK (std::abs (level - want) < 1.0, "room %d: tail %.1f dB at 4 m, wants %.1f", (int) room, level, want);
+    }
     for (Room room : { Room::booth, Room::studio, Room::club, Room::hall })
     {
         p.room = room;

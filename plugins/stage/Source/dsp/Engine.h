@@ -502,7 +502,10 @@ public:
     // ...and the outer ear's shadow, where hearing is keenest: behind sounds hollow, not just dull.
     static constexpr float kRearDipHz = 4000.0f, kRearDipDb = -9.0f, kRearDipQ = 1.0f;
     static constexpr float kTailScale[kNumRooms] = { 0.35f, 0.6f, 0.85f, 1.0f };
-    static constexpr float kTailRoomGain[kNumRooms] = { 0.8f, 1.0f, 1.1f, 1.2f };
+    // How loud each room's tail is at Reverb 50 %, against the direct sound 4 m away: bigger
+    // rooms ring louder. The sends are fitted to give those levels (testReverb holds them).
+    static constexpr float kTailLevelDb[kNumRooms] = { -4.0f, 0.0f, 1.0f, 2.0f };
+    static constexpr float kTailSend[kNumRooms] = { 1.153f, 0.977f, 1.038f, 0.732f };
     static constexpr float kTailCalibration = 0.2f;                 // set by testReverb's critical distance
     static constexpr double kWobbleMs = 3.0, kWobbleDepthMs = 1.5, kWobbleHz = 0.35;
     static constexpr double kWindStepMs = 350.0, kRoomFadeMs = 25.0, kTailCrossfadeMs = 30.0;
@@ -900,10 +903,18 @@ private:
             }
         }
 
-        // The direct sound falls 6 dB a doubling; Keep level holds it, and lifts the reflections
-        // with it so the distance still shows in their balance.
+        // The direct sound falls 6 dB a doubling while the tail stays put. Keep level holds the
+        // sum of the direct sound, the reflections and the tail at what it is 1 m away, turning
+        // all three together, so the distance still shows in their balance but not in loudness.
         const float level = 1.0f / g.directM;
-        const float makeup = 1.0f + (1.0f / level - 1.0f) * smooth.keepLevel; // 1 when not keeping
+        const float walls = 1.0f - amount[(size_t) Place::farAway];
+        EngineParams nearby = p;
+        nearby.distanceM = kMinDistanceM;
+        const float tailEnergy = tailEnergyNow (walls);
+        const float here = energyAt (StageGeometry::of (nearby, sr), 1.0f, walls, tailEnergy);
+        const float there = energyAt (g, level, walls, tailEnergy);
+        const float makeupTarget = 1.0f + (std::sqrt (here / std::max (1.0e-9f, there)) - 1.0f) * smooth.keepLevel; // 1 when not keeping
+        makeup = jump ? makeupTarget : makeupTarget + (makeup - makeupTarget) * geometryGlide;
         set (levelGain, makeup);
         set (directGain, level * makeup);
         // Outdoors there are no walls: far away fades the room out.
@@ -961,9 +972,8 @@ private:
         {
             auto& t = tails[(size_t) k];
             const int room = (int) t.room;
-            // A longer tail holds more energy, so its send falls as the decay grows, keeping the rooms comparable.
             const float weight = k == 0 ? 1.0f - tailMix : tailMix;
-            set (t.input, weight * kTailRoomGain[room] / std::sqrt (kRooms[room].decaySeconds / 0.7f));
+            set (t.input, weight * kTailSend[room]);
         }
         // Heard from another room, outside or underwater, the room around the sound carries more
         // of it than the sound itself; far away outdoors there is no room at all.
@@ -988,6 +998,25 @@ private:
             f.configure (1, prewarp (150.0, sr), 0.0f);
         rattleHp.configure (2, prewarp (1500.0, sr), 0.70710678f);
         set (outGain, dbToGain (smooth.outputDb));
+    }
+
+    /** What the room's tail adds, in energy against the direct sound 1 m away, from the room's
+        level at 4 m. Without the places' boosts, which are meant to be heard. */
+    float tailEnergyNow (float room) const noexcept
+    {
+        const int r = std::clamp ((int) params.room, 0, kNumRooms - 1);
+        const float send = smooth.reverb / 0.5f * room;
+        return send * send * std::pow (10.0f, 0.1f * kTailLevelDb[r]) / 16.0f;
+    }
+
+    /** The direct sound at `direct`, its early reflections and the tail, in energy. */
+    float energyAt (const StageGeometry& g, float direct, float room, float tailEnergy) const noexcept
+    {
+        float reflections = 0.0f;
+        for (const auto& r : g.reflections)
+            reflections += 0.5f * r.gain * r.gain * (r.panL * r.panL + r.panR * r.panR);
+        const float er = smooth.reflections * room;
+        return direct * direct + reflections * er * er + tailEnergy;
     }
 
     // Two short allpasses per channel smear the reflections into a cluster rather than a comb.
@@ -1025,7 +1054,7 @@ private:
     float rattleEnv = 0.0f, drive = 0.0f;
     Ramp panL, panR, directGain, levelGain, erGain, outGain, widthNarrowing, airBlend, rearMix, rearDipGain, tapFade;
     Ramp tailSend, windGain;
-    float dampingHz = 8000.0f;
+    float dampingHz = 8000.0f, makeup = 1.0f;
     std::array<Section, 2> rearLp;
     std::array<Svf, 2> rearDip;
 
