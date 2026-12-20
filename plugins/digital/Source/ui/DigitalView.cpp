@@ -158,7 +158,7 @@ float DigitalView::bitrateForCutoff (float hz) noexcept
 
 bool DigitalView::overEdge (juce::Point<float> p) const noexcept
 {
-    return std::abs (p.x - hzToX (dsp::lowpassFor (params.bitrate))) <= kGrab && p.y >= plot.getY() - 20.0f && p.y <= plot.getBottom();
+    return std::abs (p.x - hzToX (dsp::edgeHzFor (params))) <= kGrab && p.y >= plot.getY() - 20.0f && p.y <= plot.getBottom();
 }
 
 //==============================================================================
@@ -320,7 +320,7 @@ void DigitalView::drawLayer (juce::Graphics& g, GlowLayer& layer, const juce::St
 
 void DigitalView::paintEdge (juce::Graphics& g)
 {
-    const float x = std::round (hzToX (dsp::lowpassFor (params.bitrate)));
+    const float x = std::round (hzToX (dsp::edgeHzFor (params)));
     const auto column = juce::Rectangle<float> (x - 70.0f, plot.getY(), 140.0f, plot.getHeight());
 
     // What lies past the lowpass, or under the low cut, is gone: darken it.
@@ -353,7 +353,7 @@ void DigitalView::paintEdge (juce::Graphics& g)
     g.drawDashedLine (juce::Line<float> (x + 0.5f, plot.getY(), x + 0.5f, plot.getBottom()), kDashes, 2, lit ? 2.0f : 1.4f);
 
     // The tag: where the lowpass is and the bitrate that puts it there.
-    const auto label = formatHz (dsp::lowpassFor (params.bitrate)) + "  " + formatBitrate (params.bitrate);
+    const auto label = formatHz (dsp::edgeHzFor (params)) + "  " + formatBitrate (params.bitrate);
     g.setFont (Fonts::get (11.5f));
     const float w = juce::GlyphArrangement::getStringWidth (g.getCurrentFont(), label) + 16.0f;
     auto tag = juce::Rectangle<float> (w, 20.0f).withCentre ({ x, plot.getY() + 14.0f });

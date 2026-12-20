@@ -44,14 +44,17 @@ public:
           collapse (param (state, ids::collapse), "Collapse"),
           loss (param (state, ids::loss), "Loss"),
           mix (param (state, ids::mix), "Mix"),
-          listen (param (state, ids::listen), "Lost")
+          listen (param (state, ids::listen), "Lost"),
+          codecType (param (state, ids::codecType), codecNames),
+          speaker (param (state, ids::speaker), speakerNames)
     {
         // Z-order: the display at the back, glass over it, controls on the glass.
         addAndMakeVisible (view);
         for (auto* glass : { &headerGlass, &codecGlass, &damageGlass, &outputGlass })
             addAndMakeVisible (glass);
 
-        const std::initializer_list<juce::Component*> controls { &presets, &bitrate, &lowCut, &frame, &swirl, &collapse, &loss, &mix, &listen };
+        const std::initializer_list<juce::Component*> controls { &presets, &codecType, &speaker, &bitrate, &lowCut, &frame, &swirl,
+                                                                 &collapse, &loss, &mix, &listen };
         for (auto* c : controls)
         {
             addAndMakeVisible (c);
@@ -74,6 +77,10 @@ public:
                                      "one, and after a few, by silence: the stutter of a bad connection.");
         mix.getSlider().setTooltip ("Blends the coded signal with the dry one, which is delayed to line up.");
         listen.setTooltip ("Hear only what the codec throws away.");
+        codecType.setTooltip ("Music: a codec for any sound, as in MP3s and streams. Voice: a speech codec, as phones and calls use: "
+                              "it rebuilds the sound from a model of a voice, so it turns buzzy and robotic on anything, and below "
+                              "14 kbps it is a phone line.");
+        speaker.setTooltip ("The small speaker the coded sound plays on: a phone's, a laptop's, or a car's.");
 
         const auto& factory = getFactoryPresets();
         for (int i = 0; i < (int) factory.size(); ++i)
@@ -93,6 +100,14 @@ public:
     void frameUpdate (float outPeak, float dt, bool audio)
     {
         const auto params = reader.read();
+        // Voice keeps its own 20 ms frames, and one channel.
+        const bool music = params.codec == dsp::CodecType::music;
+        if (frame.isVisible() != music)
+        {
+            frame.setVisible (music);
+            collapse.setEnabled (music);
+            repaint (codecGlass.getCaptionBounds());
+        }
 
         dsp::FrameView frames[TideDigitalProcessor::UiFeed::kFrames];
         const int n = processor.ui.pullFrames (frames, TideDigitalProcessor::UiFeed::kFrames);
@@ -116,6 +131,11 @@ public:
     {
         const auto headerArea = headerGlass.getGlassBoundsInParent().toFloat();
         paint::wordmark (g, headerArea.withTrimmedLeft (22.0f).withWidth (200.0f).reduced (0.0f, 9.0f), "Digital");
+        g.setFont (Fonts::caption());
+        g.setColour (colours::textDim);
+        g.drawText ("PLAYED ON", playedOnLabel.toFloat().withTrimmedRight (8.0f), juce::Justification::centredRight, false);
+        if (! frame.isVisible())
+            g.drawText ("20 MS FRAMES", frame.getBounds().toFloat().withTrimmedRight (10.0f), juce::Justification::centredRight, false);
     }
 
     void resized() override
@@ -127,6 +147,10 @@ public:
         {
             auto h = headerGlass.getGlassBoundsInParent().reduced (14, 8);
             presets.setBounds (h.withTrimmedLeft (170).withWidth (250).withSizeKeepingCentre (250, 28));
+            speaker.setBounds (h.removeFromRight (256).withSizeKeepingCentre (256, 24));
+            playedOnLabel = h.removeFromRight (80);
+            h.removeFromRight (12);
+            codecType.setBounds (h.removeFromRight (140).withSizeKeepingCentre (140, 24));
         }
 
         view.setClearArea ({ 0.0f, 56.0f, 1000.0f, 362.0f });
@@ -232,6 +256,8 @@ private:
     tide::Segmented frame;
     tide::Knob swirl, collapse, loss, mix;
     tide::PowerButton listen;
+    tide::Segmented codecType, speaker;
+    juce::Rectangle<int> playedOnLabel;
 
     Light outLight, keptLight, lostLight;
     float flicker = 0.0f;
