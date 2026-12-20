@@ -37,6 +37,7 @@ public:
           keyGlass (backdrop, "Key", style (18.0f)),
           cutGlass (backdrop, "Cut", style (18.0f)),
           outputGlass (backdrop, "Output", style (18.0f)),
+          meterGlass (backdrop, "Carved", style (18.0f)),
           threshold (param (state, ids::threshold), "Threshold", colours::sidechain),
           attack (param (state, ids::attack), "Attack", colours::sidechain),
           release (param (state, ids::release), "Release", colours::sidechain),
@@ -49,8 +50,11 @@ public:
     {
         // Z-order: the display at the back, glass over it, controls on the glass.
         addAndMakeVisible (view);
-        for (auto* glass : { &headerGlass, &keyGlass, &cutGlass, &outputGlass })
+        for (auto* glass : { &headerGlass, &keyGlass, &cutGlass, &outputGlass, &meterGlass })
             addAndMakeVisible (glass);
+        addAndMakeVisible (meter);
+        meter.setTitle ("Carved");
+        meter.setTooltip ("How much of the track's energy Carve takes away now.");
 
         const std::initializer_list<juce::Component*> controls { &presets, &threshold, &attack, &release, &depth, &margin, &mode, &low, &high, &output };
         for (auto* c : controls)
@@ -117,6 +121,7 @@ public:
             repaint();
         }
         updateLights (params, keyDb, cuts, active, dt);
+        updateMeter (trackDb, cuts, active, dt);
 
         const auto status = ! ui.sideChainAvailable.load() ? Status::none : (keyPeakDb > -70.0f ? Status::listening : Status::silent);
         if (status != keyStatus)
@@ -168,6 +173,12 @@ public:
 
         // What is left between the header and the lower glass is the clear view of the spectrum.
         view.setClearArea ({ 0.0f, 56.0f, 1000.0f, 362.0f });
+        {
+            // The Carved meter's glass stands beside the spectrum.
+            const auto strip = view.meterArea().getSmallestIntegerContainer();
+            meterGlass.setGlassBounds (juce::Rectangle<int>::leftTopRightBottom (strip.getX(), 62, 990, 416));
+            meter.setBounds (meterGlass.getGlassBoundsInParent());
+        }
 
         keyGlass.setGlassBounds ({ 10, 424, 330, 206 });
         cutGlass.setGlassBounds ({ 348, 424, 450, 206 });
@@ -204,6 +215,24 @@ private:
         }
     };
 
+    void updateMeter (const std::array<float, dsp::kNumBands>& trackDb, const std::array<float, dsp::kNumBands>& cuts,
+                      int active, float dt)
+    {
+        // The share of the track's energy the cut takes away: each band's power coming in, against
+        // the same less its cut (the overlap compensation makes the cut at a band's centre the one it
+        // asked for). Smoothed a little, so the tubes can be read.
+        double in = 0.0, out = 0.0;
+        for (int k = 0; k < active; ++k)
+        {
+            const double power = std::pow (10.0, (double) trackDb[(size_t) k] / 10.0);
+            in += power;
+            out += power * std::pow (10.0, (double) juce::jmin (0.0f, cuts[(size_t) k]) / 10.0);
+        }
+        const float target = in > 1.0e-9 ? (float) (100.0 * (1.0 - out / in)) : 0.0f;
+        carvedPercent += (target - carvedPercent) * (1.0f - std::exp (-dt / 0.12f));
+        meter.update (juce::jlimit (0.0f, 100.0f, carvedPercent), dt);
+    }
+
     void updateLights (const dsp::EngineParams& params, const std::array<float, dsp::kNumBands>& keyDb,
                        const std::array<float, dsp::kNumBands>& cuts, int active, float dt)
     {
@@ -232,6 +261,7 @@ private:
                 g.setGradientFill (grad);
                 g.fillEllipse (juce::Rectangle<float> (radius * 2.0f, radius * 2.0f).withCentre (c));
             };
+            meter.paintLight (g); // from the top of its glass down to the needle
             for (int k = 0; k < active; ++k)
             {
                 const float x = view.xForFreq ((float) dsp::Engine::bandHz (k));
@@ -240,7 +270,7 @@ private:
             }
         });
 
-        for (auto* glass : { &keyGlass, &cutGlass, &outputGlass })
+        for (auto* glass : { &keyGlass, &cutGlass, &outputGlass, &meterGlass })
             glass->repaint();
     }
 
@@ -251,7 +281,14 @@ private:
     glass::Backdrop backdrop; // before the panels, which hold a reference to it
     juce::String backdropKey;
     CarveView view;
-    tide::GlassPanel headerGlass, keyGlass, cutGlass, outputGlass;
+    tide::GlassPanel headerGlass, keyGlass, cutGlass, outputGlass, meterGlass;
+    // How much of the track's energy Carve takes away now, as a meter beside the spectrum.
+    tide::NeedleMeter meter { { 100.0f,
+                                { 0.0f, 5.0f, 10.0f, 15.0f, 20.0f, 25.0f, 30.0f, 35.0f, 40.0f, 45.0f, 50.0f,
+                                  55.0f, 60.0f, 65.0f, 70.0f, 75.0f, 80.0f, 85.0f, 90.0f, 95.0f, 100.0f },
+                                { 0.0f, 25.0f, 50.0f, 75.0f, 100.0f },
+                                "%", 3, 0, false, colours::reduction } };
+    float carvedPercent = 0.0f;
 
     juce::ComboBox presets;
     tide::Knob threshold, attack, release, depth, margin;

@@ -66,6 +66,7 @@ private:
     void paintBars (juce::Graphics&);
     void paintStream (juce::Graphics&);
     void paintReadout (juce::Graphics&);
+    void paintDisc (juce::Graphics&);
 
     /** Light drawn once at the screen's resolution and then only faded: an image drawn without
         scaling is the one cheap way to put soft light on screen every frame. */
@@ -94,6 +95,7 @@ private:
     std::vector<int> streamLost, streamFrames, streamShown;
     int streamWrite = 0;
     float framesSilent = 0.0f; // seconds since the codec last made a frame
+    float discTurn = 0.0f;     // the MiniDisc's angle, radians: it spins while frames arrive and skips at a loss
 
     juce::Image sparkleImage;
     GlowLayer edgeLayer;

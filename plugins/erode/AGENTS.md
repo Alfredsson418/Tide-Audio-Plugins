@@ -19,6 +19,7 @@ Tide Erode is the sound of a lossy codec: an MDCT, a hearing model and a bit bud
 - **Randomness is seeded:** swirl's dropouts and packet loss come from `dsp::Random`, reset with the engine, so the same session renders the same way. Don't reseed it anywhere else (the processor sets the parameters every block).
 - **Lost** is the delayed dry minus the coded signal, so kept plus lost is exactly the input.
 - **Lighting follows what is thrown away.** Behind Codec, rust with what comes through; behind Damage, a flicker with what is thrown away and a flash for each lost frame; behind Output, the level going out (`updateLightLevels` and `updateLights` in `Source/PluginEditor.cpp`). In the display the lowpass edge glows with the same loss (`ErodeView::paintEdge`), as a cached column drawn 1:1.
+- **Character: the MiniDisc.** Half a MiniDisc hangs from the top of the display at the right, behind the bars: it spins while the codec makes frames, stops when it goes quiet, and skips back at each lost frame, its laser flashing rust (`paintDisc` in `Source/ui/ErodeView.cpp`). White and rust only, inside the plot, and left out of the lite build.
 - **Stable choice list:** the frame names (`frameNames`, the same order as `kHopMs`). Append only.
 - **No clicks.** Mix glides, listen fades, frame changes crossfade. `testNoClicks` checks each kind of change; extend it when you add one.
 

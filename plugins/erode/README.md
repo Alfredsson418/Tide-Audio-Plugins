@@ -2,7 +2,7 @@
 
 The sound of a lossy codec (Audio Unit, AUv2 + AUv3, for macOS), part of the **Tide** plug-in suite. The swirl, smear and dull top of a low-bitrate MP3, a voice memo or a video call, on any track: its own MDCT codec with a hearing model and a bit budget, not a bitcrusher. All code is original.
 
-![Tide Erode: the spectrum in bands, pale for what goes in and rust for what the codec keeps, the glowing lowpass edge, the stream of frames, and the Codec, Damage and Output panels](docs/screenshot.png)
+![Tide Erode: the spectrum in bands, pale for what goes in and rust for what the codec keeps, the glowing lowpass edge, half a MiniDisc at the top right, the stream of frames, and the Codec, Damage and Output panels](docs/screenshot.png)
 
 ## Features
 
@@ -13,7 +13,7 @@ The sound of a lossy codec (Audio Unit, AUv2 + AUv3, for macOS), part of the **T
 - **Collapse:** drops the stereo width from the top down; at 100 % the output is mono.
 - **Loss:** frames lost in bursts, replaced by repeats of the last one and then silence, like a bad connection. The same on every render.
 - **Mix** with the dry signal, lined up, and **Lost** to hear only what the codec throws away.
-- **Display:** the spectrum in bands, a pale bar for what goes in and a rust one for what is kept, so the gap is what was thrown away; bands that drop out sparkle. The lowpass is the glowing edge: drag it to set the bitrate (Option-click resets). Underneath, the stream of frames, hollow where one was lost.
+- **Display:** the spectrum in bands, a pale bar for what goes in and a rust one for what is kept, so the gap is what was thrown away; bands that drop out sparkle. The lowpass is the glowing edge: drag it to set the bitrate (Option-click resets). Up in the corner a MiniDisc spins while frames arrive and skips at each one lost. Underneath, the stream of frames, hollow where one was lost.
 - **Glass interface:** lit from behind with what comes through, with what is thrown away (and each lost frame), and with the level going out. With *Reduce Transparency* on, the panels turn solid.
 - Factory presets for common sources: a voice memo, a video call, a phone call, a bad connection, an old MP3, an uploaded video, and more.
 - Full automation, click-free changes (the frame size too), real-time safe. A fixed latency of twice the longest frame: 2048 samples at 44.1 and 48 kHz (about 43 ms at 48 kHz).

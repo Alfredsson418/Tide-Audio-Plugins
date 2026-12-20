@@ -176,6 +176,8 @@ void ShapeView::paint (juce::Graphics& g)
     juce::Graphics::ScopedSaveState s (g);
     g.reduceClipRegion (clear.getSmallestIntegerContainer());
     const auto active = editing();
+    if constexpr (! tide::kLiteBuild)
+        paintFader (g); // a character touch: the lite build leaves it out
     paintLane (g, active == LaneId::volume ? LaneId::filter : LaneId::volume, false);
     paintLane (g, active, true);
     paintPlayhead (g);
@@ -401,6 +403,45 @@ void ShapeView::paintSpectrogram (juce::Graphics& g, const juce::Path& line)
     removed.closeSubPath();
     g.setColour (juce::Colours::black.withAlpha (0.6f));
     g.fillPath (removed);
+}
+
+void ShapeView::paintFader (juce::Graphics& g)
+{
+    // Character: a motorised fader near the plot's right edge, on the plot's scale, under the
+    // shapes. Its cap rides to the volume Swell plays now, as a console's automation moves it.
+    // Neutral, so amber keeps meaning only what is turned down.
+    const float x = plot.getRight() - 64.0f;
+    const auto slot = juce::Rectangle<float> (5.0f, plot.getHeight()).withCentre ({ x, plot.getCentreY() });
+    g.setColour (juce::Colours::black.withAlpha (0.8f));
+    g.fillRoundedRectangle (slot, 2.5f);
+    g.setColour (colours::text.withAlpha (0.08f));
+    g.drawRoundedRectangle (slot.expanded (0.5f), 3.0f, 1.0f);
+    for (int i = 0; i <= 20; ++i)
+    {
+        const float y = std::round (yForValue ((float) i / 20.0f));
+        const bool major = i % 10 == 0, mid = i % 2 == 0;
+        const float w = major ? 9.0f : mid ? 6.0f : 3.0f;
+        g.setColour (colours::text.withAlpha (major ? 0.20f : mid ? 0.12f : 0.07f));
+        g.fillRect (juce::Rectangle<float> (x - 12.0f - w, y - 0.5f, w, 1.0f));
+        g.fillRect (juce::Rectangle<float> (x + 12.0f, y - 0.5f, w, 1.0f));
+    }
+
+    // The cap: a shadow below it on the panel, a ridged top, and a white line at its centre that
+    // reads the level off the scale.
+    const auto cap = juce::Rectangle<float> (34.0f, 22.0f).withCentre ({ x, yForValue (gain) });
+    g.setColour (juce::Colours::black.withAlpha (0.55f));
+    g.fillRoundedRectangle (cap.translated (0.0f, 3.0f).expanded (1.0f), 3.0f);
+    g.setGradientFill (juce::ColourGradient (juce::Colour (0xff45484e), 0.0f, cap.getY(), juce::Colour (0xff1a1c1f), 0.0f, cap.getBottom(), false));
+    g.fillRoundedRectangle (cap, 3.0f);
+    g.setColour (colours::text.withAlpha (0.20f));
+    g.drawRoundedRectangle (cap.reduced (0.5f), 3.0f, 1.0f);
+    for (float dy : { -6.0f, -3.5f, 3.5f, 6.0f })
+    {
+        g.setColour (juce::Colours::black.withAlpha (0.35f));
+        g.fillRect (juce::Rectangle<float> (cap.getWidth() - 8.0f, 1.0f).withCentre (cap.getCentre().translated (0.0f, dy)));
+    }
+    g.setColour (colours::text.withAlpha (0.8f));
+    g.fillRect (juce::Rectangle<float> (cap.getWidth() - 6.0f, 1.5f).withCentre (cap.getCentre()));
 }
 
 void ShapeView::paintPlayhead (juce::Graphics& g)

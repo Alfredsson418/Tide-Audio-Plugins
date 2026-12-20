@@ -104,6 +104,8 @@ void AlignView::paint (juce::Graphics& g)
     juce::Graphics::ScopedSaveState s (g);
     g.reduceClipRegion (clear.getSmallestIntegerContainer());
     paintScope (g);
+    if constexpr (! tide::kLiteBuild)
+        paintTape (g); // a character touch: the lite build leaves it out
     paintStrip (g);
 }
 
@@ -259,6 +261,53 @@ void AlignView::paintScope (juce::Graphics& g)
     g.strokePath (trace (scopeKey, false), juce::PathStrokeType (1.4f, juce::PathStrokeType::curved));
     g.setColour (colours::accent);
     g.strokePath (trace (scopeTrack, false), juce::PathStrokeType (2.0f, juce::PathStrokeType::curved));
+}
+
+void AlignView::paintTape (juce::Graphics& g)
+{
+    // Character: a tape measure along the foot of the offset strip, the distance between the two
+    // mics. Its case sits at 0 ms and its blade runs out to the delay, marked every 10 cm of sound
+    // (`kSpeedOfSound`) on the strip's own scale, with the hook on the delay line. Neutral, under
+    // the curve and the delay line, so magenta and violet keep their meaning.
+    const float x0 = xForDelay (0.0f), x1 = xForDelay (params.delayMs);
+    const float bladeH = 9.0f, bladeY = stripPlot.getBottom() - bladeH - 2.0f;
+    const float left = std::min (x0, x1), right = std::max (x0, x1);
+    const float dir = x1 >= x0 ? 1.0f : -1.0f;
+
+    if (right - left > 1.0f)
+    {
+        const auto blade = juce::Rectangle<float> (left, bladeY, right - left, bladeH);
+        g.setColour (juce::Colour (0xffd8d2c4).withAlpha (0.16f));
+        g.fillRect (blade);
+        g.setColour (juce::Colour (0xffd8d2c4).withAlpha (0.22f));
+        g.fillRect (blade.withHeight (1.0f));
+        g.fillRect (blade.withTop (blade.getBottom() - 1.0f));
+
+        // Marks every 10 cm from the case, longer every 50 cm and at each metre.
+        const float pxPerCm = std::abs (xForDelay (10.0f) - x0) / (float) (10.0 * 0.001 * dsp::kSpeedOfSound * 100.0);
+        const float cm = std::abs (params.delayMs) * 0.001f * (float) dsp::kSpeedOfSound * 100.0f;
+        for (int k = 10; (float) k < cm; k += 10)
+        {
+            const float x = std::round (x0 + dir * (float) k * pxPerCm);
+            const bool metre = k % 100 == 0, half = k % 50 == 0;
+            g.setColour (juce::Colour (0xffd8d2c4).withAlpha (metre ? 0.6f : half ? 0.45f : 0.3f));
+            g.fillRect (juce::Rectangle<float> (x - 0.5f, bladeY + 1.0f, 1.0f, metre ? bladeH - 2.0f : half ? 5.0f : 3.0f));
+        }
+
+        // The hook, bent down over the end of the blade.
+        g.setColour (juce::Colour (0xffd8d2c4).withAlpha (0.5f));
+        g.fillRect (juce::Rectangle<float> (x1 - (dir > 0.0f ? 2.0f : 0.0f), bladeY - 3.0f, 2.0f, bladeH + 5.0f));
+    }
+
+    // The case: a rounded box with its winding hub, sitting on the strip's floor at 0 ms.
+    const auto box = juce::Rectangle<float> (26.0f, 22.0f).withCentre ({ x0 - dir * 13.0f, stripPlot.getBottom() - 12.0f });
+    g.setColour (juce::Colour (0xff1b1d20).withAlpha (0.95f));
+    g.fillRoundedRectangle (box, 5.0f);
+    g.setColour (colours::text.withAlpha (0.18f));
+    g.drawRoundedRectangle (box.reduced (0.5f), 5.0f, 1.0f);
+    g.setColour (colours::text.withAlpha (0.12f));
+    g.drawEllipse (juce::Rectangle<float> (12.0f, 12.0f).withCentre (box.getCentre()), 1.0f);
+    g.fillEllipse (juce::Rectangle<float> (3.0f, 3.0f).withCentre (box.getCentre()));
 }
 
 void AlignView::paintStrip (juce::Graphics& g)

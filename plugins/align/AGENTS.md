@@ -18,6 +18,7 @@ Tide Align lines up a track with a key track (the side chain), two mics on one s
 - **The capture keeps only blocks where both tracks are over −50 dBFS,** so Analyse still finds the last hits after the transport stops. Without a key nothing is captured or measured.
 - **Whitening matters.** Plain cross-correlation follows a booming mic's low end and gets it wrong (`testAnalysis`, the booming mic case, fails without it); keep the weighting when changing the analysis.
 - **Lighting follows the alignment.** Violet behind Analyse glows with the key; magenta behind Time and Match glows with how well the track going out matches the key, brightest in phase, dark when they work against each other (`updateLights` in `Source/PluginEditor.cpp`).
+- **Character: the tape measure.** Along the foot of the offset strip, the distance between the two mics: the case at 0 ms, the blade out to the delay with its hook on the delay line, marked every 10 cm of sound (`kSpeedOfSound`) on the strip's scale (`paintTape` in `Source/ui/AlignView.cpp`). Neutral, under the curve and the delay line; inside the plot, and left out of the lite build.
 - **Colours in the view:** violet is the key, magenta the track as it goes out and the delay line; the offset curve and the analysed mark stay neutral white; red only for a match below 0 and for problems.
 - **No clicks.** Delay changes under 1 ms glide, bigger ones crossfade between two read heads; polarity, the allpass and its frequency fade. `testNoClicks` checks each kind of change; extend it when you add one.
 

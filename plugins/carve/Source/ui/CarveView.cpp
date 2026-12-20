@@ -5,6 +5,7 @@ namespace tide::carve
 {
 namespace
 {
+    constexpr float kMeterStrip = 160.0f; // right of the plot: the Carved meter's glass
     constexpr float kTopDb = 0.0f; // the level scale, dB RMS per band
     constexpr float kBottomDb = -72.0f;
     constexpr float kGrab = 7.0f;
@@ -111,11 +112,17 @@ void CarveView::setClearArea (juce::Rectangle<float> area)
     repaint();
 }
 
+juce::Rectangle<float> CarveView::meterArea() const noexcept
+{
+    const float x = plot.getRight() + 24.0f;
+    return { x, clear.getY(), clear.getRight() - x, clear.getHeight() };
+}
+
 void CarveView::resized()
 {
     if (clear.isEmpty())
         clear = getLocalBounds().toFloat();
-    plot = clear.withTrimmedLeft (44.0f).withTrimmedRight (24.0f).withTrimmedTop (14.0f).withTrimmedBottom (24.0f);
+    plot = clear.withTrimmedLeft (44.0f).withTrimmedRight (24.0f + kMeterStrip).withTrimmedTop (14.0f).withTrimmedBottom (24.0f);
     curveX.resize (kCurvePoints);
     curveFreqs.resize (kCurvePoints);
     for (int i = 0; i < kCurvePoints; ++i)

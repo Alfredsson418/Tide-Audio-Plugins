@@ -89,6 +89,7 @@ private:
     void paintTabs (juce::Graphics&);
     void paintLane (juce::Graphics&, LaneId, bool active);
     void paintPlayhead (juce::Graphics&);
+    void paintFader (juce::Graphics&);
     void paintSpectrogram (juce::Graphics&, const juce::Path& line);
     void writeSpectrogramColumn (int column);
 

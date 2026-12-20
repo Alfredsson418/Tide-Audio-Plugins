@@ -14,3 +14,4 @@
 #include "style/TideGlass.cpp"
 #include "style/TideLookAndFeel.cpp"
 #include "style/TideControls.cpp"
+#include "style/TideMeter.cpp"
