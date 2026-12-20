@@ -98,6 +98,10 @@ public:
         note.setVisible (params.sync);
         stereo.setAlpha (params.mode == dsp::Mode::pan ? 0.4f : 1.0f); // pan moves the channels in opposite directions on its own
         split.setAlpha (params.mode == dsp::Mode::harmonic ? 1.0f : 0.4f);
+        // Controls that do nothing now step back, but stay reachable to set up a change.
+        smooth.setAlpha (params.shape == dsp::Shape::sine ? 0.4f : 1.0f); // a sine has no edges to round
+        lowFreq.setAlpha (params.lowEdgeOn ? 1.0f : 0.4f);
+        highFreq.setAlpha (params.highEdgeOn ? 1.0f : 0.4f);
 
         // What the two curves show: left and right, or the lows and highs (of the left channel).
         const bool harmonic = params.mode == dsp::Mode::harmonic;
