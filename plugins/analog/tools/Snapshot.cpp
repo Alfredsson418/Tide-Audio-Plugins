@@ -1,6 +1,6 @@
-// Renders the Tide Haze editor to a PNG while it processes simulated audio, and times UI frames.
+// Renders the Tide Analog editor to a PNG while it processes simulated audio, and times UI frames.
 // Lets you (and coding agents) review UI changes without a DAW:
-//   scripts/snapshot.sh haze [out.png] [scale] [seconds to time]
+//   scripts/snapshot.sh analog [out.png] [scale] [seconds to time]
 // The input is a slow, wide loop: kick, bright hats and a pad chord. TIDE_SNAPSHOT_PRESET=<index>
 // renders another factory preset (default 6, "Lost Tape"); TIDE_REDUCE_TRANSPARENCY=1 the solid
 // fallback.
@@ -68,18 +68,18 @@ int main (int argc, char* argv[])
 
     if (const char* reduce = std::getenv ("TIDE_REDUCE_TRANSPARENCY"))
         tide::glass::overrideReducedTransparency (std::string (reduce) == "1");
-    const juce::File out = juce::File::getCurrentWorkingDirectory().getChildFile (argc > 1 ? argv[1] : "tide-haze-snapshot.png");
+    const juce::File out = juce::File::getCurrentWorkingDirectory().getChildFile (argc > 1 ? argv[1] : "tide-analog-snapshot.png");
     const float scale = argc > 2 ? (float) std::atof (argv[2]) : 2.0f; // 2 = Retina
     const double timedSeconds = argc > 3 ? std::atof (argv[3]) : 1.0;
 
-    tide::haze::TideHazeProcessor processor;
+    tide::analog::TideAnalogProcessor processor;
     processor.setRateAndBufferSizeDetails (kSampleRate, kBlock);
     processor.prepareToPlay (kSampleRate, kBlock);
     const char* preset = std::getenv ("TIDE_SNAPSHOT_PRESET");
     processor.setCurrentProgram (preset != nullptr ? std::atoi (preset) : 6);
 
     std::unique_ptr<juce::AudioProcessorEditor> editorBase (processor.createEditor());
-    auto& editor = dynamic_cast<tide::haze::TideHazeEditor&> (*editorBase);
+    auto& editor = dynamic_cast<tide::analog::TideAnalogEditor&> (*editorBase);
 
     juce::AudioBuffer<float> buffer (processor.getTotalNumInputChannels(), kBlock);
     juce::MidiBuffer midi;

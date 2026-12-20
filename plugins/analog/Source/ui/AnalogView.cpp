@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "HazeView.h"
+#include "AnalogView.h"
 
 #include <complex>
 
-namespace tide::haze
+namespace tide::analog
 {
 namespace
 {
@@ -25,19 +25,19 @@ namespace
     float centsToPercent (float cents) { return 100.0f * (std::pow (2.0f, cents / 1200.0f) - 1.0f); }
 } // namespace
 
-HazeView::HazeView (juce::AudioProcessorValueTreeState& s)
+AnalogView::AnalogView (juce::AudioProcessorValueTreeState& s)
     : wear (param (s, ids::wear)),
       wearAttachment (wear, [] (float) {}),
       history ((size_t) kHistory)
 {
     setOpaque (true);
-    setTitle ("Haze");
+    setTitle ("Analog");
     setTooltip ("Left: the tape's speed, in cents off pitch, scrolling past the head; dimmed where a dropout thinned the oxide. "
                 "Right: the high end Wear leaves, over the hiss. Drag the knee of the curve to set Wear (Option-click resets). "
                 "Both show the controls as Memory has aged them.");
 }
 
-void HazeView::pushChunks (const Chunk* chunks, int count)
+void AnalogView::pushChunks (const Chunk* chunks, int count)
 {
     float deepest = 0.0f, cents = 0.0f;
     int pops = 0;
@@ -60,7 +60,7 @@ void HazeView::pushChunks (const Chunk* chunks, int count)
     }
 }
 
-void HazeView::setFrame (const dsp::EngineParams& p, float dt, bool audio)
+void AnalogView::setFrame (const dsp::EngineParams& p, float dt, bool audio)
 {
     params = p;
     effective = dsp::Effective::of (p);
@@ -84,7 +84,7 @@ void HazeView::setFrame (const dsp::EngineParams& p, float dt, bool audio)
     repaint (clear.getSmallestIntegerContainer());
 }
 
-void HazeView::setLabel (const juce::String& name)
+void AnalogView::setLabel (const juce::String& name)
 {
     if (name != label)
     {
@@ -93,19 +93,19 @@ void HazeView::setLabel (const juce::String& name)
     }
 }
 
-void HazeView::setClearArea (juce::Rectangle<float> area)
+void AnalogView::setClearArea (juce::Rectangle<float> area)
 {
     clear = area;
     resized();
     repaint();
 }
 
-juce::String HazeView::staticKey() const
+juce::String AnalogView::staticKey() const
 {
     return juce::String (getWidth()) + "x" + juce::String (getHeight()) + "/" + clear.toString();
 }
 
-void HazeView::resized()
+void AnalogView::resized()
 {
     if (clear.isEmpty())
         clear = getLocalBounds().toFloat();
@@ -114,31 +114,31 @@ void HazeView::resized()
     tonePlot = juce::Rectangle<float>::leftTopRightBottom (clear.getX() + 690.0f, top, clear.getRight() - 30.0f, bottom);
 }
 
-float HazeView::centsToY (float cents) const noexcept
+float AnalogView::centsToY (float cents) const noexcept
 {
     const float t = juce::jlimit (-1.0f, 1.0f, cents / kCentsRange);
     return speedPlot.getCentreY() - 0.5f * speedPlot.getHeight() * t;
 }
 
-float HazeView::hzToX (float hz) const noexcept
+float AnalogView::hzToX (float hz) const noexcept
 {
     const float t = std::log (juce::jmax (hz, 1.0f) / kLowHz) / std::log (kHighHz / kLowHz);
     return tonePlot.getX() + tonePlot.getWidth() * juce::jlimit (0.0f, 1.0f, t);
 }
 
-float HazeView::xToHz (float x) const noexcept
+float AnalogView::xToHz (float x) const noexcept
 {
     const float t = juce::jlimit (0.0f, 1.0f, (x - tonePlot.getX()) / tonePlot.getWidth());
     return kLowHz * std::pow (kHighHz / kLowHz, t);
 }
 
-float HazeView::dbToY (float db) const noexcept
+float AnalogView::dbToY (float db) const noexcept
 {
     const float t = juce::jlimit (0.0f, 1.0f, (kTopDb - db) / (kTopDb - kFloorDb));
     return tonePlot.getY() + tonePlot.getHeight() * t;
 }
 
-float HazeView::wearDb (float hz, float w) noexcept
+float AnalogView::wearDb (float hz, float w) noexcept
 {
     const float r = hz / dsp::wearCutoffHz (w);
     const std::complex<float> lowpass = 1.0f / std::complex<float> (1.0f - r * r, r / 0.6f);
@@ -146,19 +146,19 @@ float HazeView::wearDb (float hz, float w) noexcept
     return 20.0f * std::log10 (std::abs (1.0f + (lowpass - 1.0f) * blend) + 1.0e-9f);
 }
 
-juce::Point<float> HazeView::knee() const noexcept
+juce::Point<float> AnalogView::knee() const noexcept
 {
     const float hz = dsp::wearCutoffHz (effective.wear);
     return { hzToX (hz), dbToY (wearDb (hz, effective.wear)) };
 }
 
-bool HazeView::overKnee (juce::Point<float> p) const noexcept
+bool AnalogView::overKnee (juce::Point<float> p) const noexcept
 {
     return p.getDistanceFrom (knee()) <= kGrab || (std::abs (p.x - knee().x) <= kGrab * 0.6f && tonePlot.contains (p));
 }
 
 //==============================================================================
-void HazeView::mouseMove (const juce::MouseEvent& e)
+void AnalogView::mouseMove (const juce::MouseEvent& e)
 {
     const bool over = overKnee (e.position);
     if (over != hover)
@@ -169,7 +169,7 @@ void HazeView::mouseMove (const juce::MouseEvent& e)
     }
 }
 
-void HazeView::mouseExit (const juce::MouseEvent&)
+void AnalogView::mouseExit (const juce::MouseEvent&)
 {
     if (hover && ! dragging)
     {
@@ -178,7 +178,7 @@ void HazeView::mouseExit (const juce::MouseEvent&)
     }
 }
 
-void HazeView::mouseDown (const juce::MouseEvent& e)
+void AnalogView::mouseDown (const juce::MouseEvent& e)
 {
     if (! overKnee (e.position))
         return;
@@ -192,7 +192,7 @@ void HazeView::mouseDown (const juce::MouseEvent& e)
     mouseDrag (e);
 }
 
-void HazeView::mouseDrag (const juce::MouseEvent& e)
+void AnalogView::mouseDrag (const juce::MouseEvent& e)
 {
     if (! dragging)
         return;
@@ -204,7 +204,7 @@ void HazeView::mouseDrag (const juce::MouseEvent& e)
     wearAttachment.setValueAsPartOfGesture (wear.convertFrom0to1 (wear.convertTo0to1 (100.0f * own)));
 }
 
-void HazeView::mouseUp (const juce::MouseEvent&)
+void AnalogView::mouseUp (const juce::MouseEvent&)
 {
     if (dragging)
         wearAttachment.endGesture();
@@ -212,7 +212,7 @@ void HazeView::mouseUp (const juce::MouseEvent&)
 }
 
 //==============================================================================
-void HazeView::paint (juce::Graphics& g)
+void AnalogView::paint (juce::Graphics& g)
 {
     drawStaticLayer (g);
     juce::Graphics::ScopedSaveState s (g);
@@ -227,7 +227,7 @@ void HazeView::paint (juce::Graphics& g)
     paintReadouts (g);
 }
 
-void HazeView::drawStaticLayer (juce::Graphics& g)
+void AnalogView::drawStaticLayer (juce::Graphics& g)
 {
     // The background and grid change only with the size, but the gradients are the most
     // expensive things on screen. Cache them once per render scale: the screen and the
@@ -260,7 +260,7 @@ void HazeView::drawStaticLayer (juce::Graphics& g)
     g.drawImage (layer->image, getLocalBounds().toFloat());
 }
 
-void HazeView::paintBackground (juce::Graphics& g)
+void AnalogView::paintBackground (juce::Graphics& g)
 {
     const auto b = getLocalBounds().toFloat();
     g.setGradientFill (juce::ColourGradient (juce::Colour (0xff0a0a09), 0.0f, 0.0f, juce::Colours::black, 0.0f, b.getBottom(), false));
@@ -276,7 +276,7 @@ void HazeView::paintBackground (juce::Graphics& g)
     glow ({ b.getWidth() * 0.9f, 0.0f }, b.getWidth() * 0.3f, colours::accent.withAlpha (0.03f));
 }
 
-void HazeView::paintGrid (juce::Graphics& g)
+void AnalogView::paintGrid (juce::Graphics& g)
 {
     g.setFont (Fonts::get (10.5f));
 
@@ -332,7 +332,7 @@ void HazeView::paintGrid (juce::Graphics& g)
     g.drawText ("TONE", juce::Rectangle<float> (tonePlot.getX() - 40.0f, clear.getY() + 12.0f, 200.0f, 14.0f), juce::Justification::centredLeft, false);
 }
 
-void HazeView::paintLabel (juce::Graphics& g)
+void AnalogView::paintLabel (juce::Graphics& g)
 {
     // A cassette's paper label, reduced to its ruled line: side A, and the preset written on it.
     const float lineY = std::round (clear.getY() + 27.0f);
@@ -354,15 +354,15 @@ void HazeView::paintLabel (juce::Graphics& g)
                 juce::Justification::centredLeft, true);
 }
 
-float HazeView::reelPack (int reel) noexcept { return reel == 0 ? 0.62f : 0.84f; } // left takes up, right still full
+float AnalogView::reelPack (int reel) noexcept { return reel == 0 ? 0.62f : 0.84f; } // left takes up, right still full
 
-juce::Point<float> HazeView::reelCentre (int reel) const noexcept
+juce::Point<float> AnalogView::reelCentre (int reel) const noexcept
 {
     const float r = reelRadius();
     return { reel == 0 ? speedPlot.getX() + r + 4.0f : speedPlot.getRight() - r - 4.0f, speedPlot.getCentreY() };
 }
 
-void HazeView::paintReelBodies (juce::Graphics& g)
+void AnalogView::paintReelBodies (juce::Graphics& g)
 {
     // What does not turn: the flange, the wound tape (dark oxide) and its rim. In the cached
     // layer, since these are the largest soft shapes on screen.
@@ -387,7 +387,7 @@ void HazeView::paintReelBodies (juce::Graphics& g)
     }
 }
 
-void HazeView::paintReels (juce::Graphics& g)
+void AnalogView::paintReels (juce::Graphics& g)
 {
     // What turns: three spokes and the hub's six teeth, as plain lines and quads so a frame stays cheap.
     const float r = reelRadius();
@@ -416,7 +416,7 @@ void HazeView::paintReels (juce::Graphics& g)
     }
 }
 
-void HazeView::paintTrace (juce::Graphics& g)
+void AnalogView::paintTrace (juce::Graphics& g)
 {
     const float step = speedPlot.getWidth() / (float) (kHistory - 1);
 
@@ -492,7 +492,7 @@ void HazeView::paintTrace (juce::Graphics& g)
     g.setOpacity (1.0f);
 }
 
-void HazeView::paintDust (juce::Graphics& g)
+void AnalogView::paintDust (juce::Graphics& g)
 {
     // Crackle as dust on the tape: a speck for each pop, scattered across the strip where it
     // passed the head, and scrolling with the trace. Placed by a hash of its place on the tape,
@@ -516,7 +516,7 @@ void HazeView::paintDust (juce::Graphics& g)
     }
 }
 
-void HazeView::paintTone (juce::Graphics& g)
+void AnalogView::paintTone (juce::Graphics& g)
 {
     constexpr int points = 120;
     auto x = [&] (int i) { return tonePlot.getX() + tonePlot.getWidth() * (float) i / (float) (points - 1); };
@@ -570,7 +570,7 @@ void HazeView::paintTone (juce::Graphics& g)
     g.drawEllipse (juce::Rectangle<float> (11.0f, 11.0f).withCentre (k), lit ? 2.0f : 1.5f);
 }
 
-void HazeView::paintReadouts (juce::Graphics& g)
+void AnalogView::paintReadouts (juce::Graphics& g)
 {
     // The deepest swing on the trace, and the tone in words.
     // The wow and flutter's swing: a crinkle's chirp runs off the scale and is not the tape's speed.
@@ -590,4 +590,4 @@ void HazeView::paintReadouts (juce::Graphics& g)
                       + (effective.hiss > 0.0f ? juce::String (juce::CharPointer_UTF8 ("  \xc2\xb7  hiss ")) + hissText : juce::String());
     g.drawText (tone, juce::Rectangle<float> (tonePlot.getRight() - 240.0f, clear.getY() + 9.0f, 240.0f, 20.0f), juce::Justification::centredRight, false);
 }
-} // namespace tide::haze
+} // namespace tide::analog

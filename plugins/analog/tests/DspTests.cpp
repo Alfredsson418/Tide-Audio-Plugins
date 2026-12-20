@@ -1,4 +1,4 @@
-// Tide Haze — DSP tests and benchmark. Needs no JUCE:
+// Tide Analog — DSP tests and benchmark. Needs no JUCE:
 //   c++ -std=c++20 -O2 -I Source -I ../../shared tests/DspTests.cpp -o dsp_tests && ./dsp_tests
 // SPDX-License-Identifier: GPL-3.0-or-later
 

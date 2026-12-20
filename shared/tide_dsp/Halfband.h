@@ -1,6 +1,6 @@
 // Tide suite — half-band 2x oversampling: a Kaiser-windowed half-band design and one polyphase
 // stage that interpolates up and decimates down with it. Cascade stages for 4x and more. Used by
-// Clip's clipper and Haze's tape saturation.
+// Clip's clipper and Analog's tape saturation.
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 

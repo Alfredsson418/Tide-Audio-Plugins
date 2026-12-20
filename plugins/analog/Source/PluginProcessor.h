@@ -9,13 +9,13 @@
 #include <array>
 #include <cstdint>
 
-namespace tide::haze
+namespace tide::analog
 {
-class TideHazeProcessor final : public juce::AudioProcessor,
+class TideAnalogProcessor final : public juce::AudioProcessor,
                                  private dsp::ChunkSink
 {
 public:
-    TideHazeProcessor();
+    TideAnalogProcessor();
 
     void prepareToPlay (double sampleRate, int maximumExpectedSamplesPerBlock) override;
     void releaseResources() override {}
@@ -76,6 +76,6 @@ private:
     dsp::Engine engine;
     std::atomic<int> currentProgram { 0 };
 
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (TideHazeProcessor)
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (TideAnalogProcessor)
 };
-} // namespace tide::haze
+} // namespace tide::analog

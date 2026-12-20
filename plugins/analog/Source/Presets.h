@@ -1,4 +1,4 @@
-// Tide Haze — factory presets, exposed to Logic as AU factory presets.
+// Tide Analog — factory presets, exposed to Logic as AU factory presets.
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
@@ -7,7 +7,7 @@
 #include <utility>
 #include <vector>
 
-namespace tide::haze
+namespace tide::analog
 {
 struct FactoryPreset
 {
@@ -21,4 +21,4 @@ const std::vector<FactoryPreset>& getFactoryPresets();
     host's preset thread (normally the main thread), never the audio thread. */
 void applyFactoryPreset (juce::AudioProcessorValueTreeState& state, int index);
 
-} // namespace tide::haze
+} // namespace tide::analog

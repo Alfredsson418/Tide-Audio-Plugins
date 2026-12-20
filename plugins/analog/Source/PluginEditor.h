@@ -5,17 +5,17 @@
 
 #include <tide_style/tide_style.h>
 
-namespace tide::haze
+namespace tide::analog
 {
 /** The editor lays out one fixed-size design (kBaseWidth x kBaseHeight) and scales it with an
     affine transform. Everything is vector-drawn, so it is sharp at any size and on Retina screens. */
-class TideHazeEditor final : public juce::AudioProcessorEditor
+class TideAnalogEditor final : public juce::AudioProcessorEditor
 {
 public:
     static constexpr int kBaseWidth = 1000, kBaseHeight = 640;
 
-    explicit TideHazeEditor (TideHazeProcessor&);
-    ~TideHazeEditor() override;
+    explicit TideAnalogEditor (TideAnalogProcessor&);
+    ~TideAnalogEditor() override;
 
     void paint (juce::Graphics&) override;
     void resized() override;
@@ -27,7 +27,7 @@ public:
 private:
     class Content;
 
-    TideHazeProcessor& hazeProcessor;
+    TideAnalogProcessor& hazeProcessor;
     tide::LookAndFeel lookAndFeel; // must outlive every child component
     std::unique_ptr<Content> content;
     juce::TooltipWindow tooltips { this, 700 };
@@ -39,6 +39,6 @@ private:
     float heldOutPeak = 0.0f;
     juce::VBlankAttachment vblank;
 
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (TideHazeEditor)
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (TideAnalogEditor)
 };
-} // namespace tide::haze
+} // namespace tide::analog

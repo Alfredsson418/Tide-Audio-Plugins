@@ -1,4 +1,4 @@
-// Tide Haze — parameter definitions.
+// Tide Analog — parameter definitions.
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
@@ -6,7 +6,7 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
-namespace tide::haze
+namespace tide::analog
 {
 /** Parameter IDs. They are saved in sessions and presets: never rename one. */
 namespace ids
@@ -53,4 +53,4 @@ juce::String formatPercent (float percent);
 juce::String formatDb (float db);
 juce::String formatHz (float hz);
 
-} // namespace tide::haze
+} // namespace tide::analog

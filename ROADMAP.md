@@ -12,7 +12,7 @@ Candidates for the next Tide plug-ins. Each one must do something Logic's built-
 
 ## Accents
 
-Pick each accent when work starts, and add it to the identity table in [AGENTS.md](AGENTS.md). Reserved for the whole suite (see the Colour rule in AGENTS.md): amber (gain reduction), violet (key) and red (warning). Taken: northern-lights green (Press), coral pink (Tone), ice blue (Echo), lime yellow (Waver), deep blue (Duck), cyan (Width), moonlight white (Swell), acid green (Clip), magenta (Align), rust (Erode), champagne (Haze). Rust is kept dark and brown, between the reserved amber and red; champagne pale and greyed, clear of amber. Crimson is not free: it sits between Tone's coral pink and the warning red. Few clearly separate hues are left; check a new accent against every reserved and taken colour.
+Pick each accent when work starts, and add it to the identity table in [AGENTS.md](AGENTS.md). Reserved for the whole suite (see the Colour rule in AGENTS.md): amber (gain reduction), violet (key) and red (warning). Taken: northern-lights green (Press), coral pink (Tone), ice blue (Echo), lime yellow (Waver), deep blue (Duck), cyan (Width), moonlight white (Swell), acid green (Clip), magenta (Align), rust (Erode), champagne (Analog). Rust is kept dark and brown, between the reserved amber and red; champagne pale and greyed, clear of amber. Crimson is not free: it sits between Tone's coral pink and the warning red. Few clearly separate hues are left; check a new accent against every reserved and taken colour.
 
 No clearly separate hue is left, so the planned accents stand apart by lightness and saturation as much as by hue. Each becomes fixed only when its plug-in is added:
 
@@ -28,11 +28,11 @@ Ruled out: gold and bronze (too near amber), periwinkle (too near violet, and Ga
 
 ## Character
 
-A plug-in whose display feels empty, as Haze's did, gets one touch of character: a piece of studio gear that does the plug-in's job, as Haze has cassette reels and Press a gain-reduction meter. It moves with what the plug-in does, so it is never only decoration; a fine object that is not studio gear does not count. It lives in the display, never under the glass, keeps to the reserved colours, stays cheap enough for the frame budget (anything large goes in a cached layer), and is left out of the lite build.
+A plug-in whose display feels empty, as Analog's did, gets one touch of character: a piece of studio gear that does the plug-in's job, as Analog has cassette reels and Press a gain-reduction meter. It moves with what the plug-in does, so it is never only decoration; a fine object that is not studio gear does not count. It lives in the display, never under the glass, keeps to the reserved colours, stays cheap enough for the frame budget (anything large goes in a cached layer), and is left out of the lite build.
 
 | Plug-in | Studio object | What moves it | Status |
 |---|---|---|---|
-| Haze | Two cassette reels behind the trace, the preset on the tape's label | The tape's speed, with its wow; they stop with the transport | Done |
+| Analog | Two cassette reels behind the trace, the preset on the tape's label | The tape's speed, with its wow; they stop with the transport | Done |
 | Press | A moving-coil gain-reduction meter on its side beside the spectrum, level with the curve, the peak in Nixie tubes | The gain reduction | Done |
 | Tone | Not found yet: a ribbon of light, a prism, graphic-EQ faders and tuning forks were tried and turned down | | Open |
 | Echo | A tape echo's loop running past a row of playback heads, one at each repeat | Each head lights as its repeat sounds and dims with the feedback | Done |
@@ -46,5 +46,5 @@ A plug-in whose display feels empty, as Haze's did, gets one touch of character:
 
 ## Suite work
 
-- **Shared DSP:** Press's crossover is in `shared/tide_dsp/`, used by Press, Waver and Width, and ready for Gate; so are its gain computer and smoothing, used by Press, Tone's dynamic bands and Duck, and ready for Gate. Tone's EQ design is there too, used by Tone and Duck, Tone's FFT, used by Tone and Erode, and Clip's half-band oversampling and Echo's fractional delay, both used by Haze too; the delay is ready for Stage and Chop. Move more there as other plug-ins need it: Width's band matrix and stereo analysis (Stage), or Align's windowed-sinc delay where Stage or Chop need a cleaner one.
+- **Shared DSP:** Press's crossover is in `shared/tide_dsp/`, used by Press, Waver and Width, and ready for Gate; so are its gain computer and smoothing, used by Press, Tone's dynamic bands and Duck, and ready for Gate. Tone's EQ design is there too, used by Tone and Duck, Tone's FFT, used by Tone and Erode, and Clip's half-band oversampling and Echo's fractional delay, both used by Analog too; the delay is ready for Stage and Chop. Move more there as other plug-ins need it: Width's band matrix and stereo analysis (Stage), or Align's windowed-sinc delay where Stage or Chop need a cleaner one.
 - **Releases:** a workflow that builds the plug-ins when a version tag is pushed to `main` and attaches them to a GitHub Release, in place of the two-week downloads from the check. Then a signed and notarised installer per plug-in, or one for the suite, which needs an Apple Developer ID kept in the repository's secrets.

@@ -1,4 +1,4 @@
-// What Haze does, over the whole window. On the left, the tape's speed: a trace of its pitch in
+// What Analog does, over the whole window. On the left, the tape's speed: a trace of its pitch in
 // cents scrolling past the head, dimmed where a dropout thinned the oxide and specked with crackle. On the right, the tone:
 // the high end Wear leaves, over the hiss floor. Drag the knee of the curve to set Wear;
 // Option-click it to reset. Both show the controls as Memory has aged them. Behind the trace, two
@@ -14,17 +14,17 @@
 #include <functional>
 #include <vector>
 
-namespace tide::haze
+namespace tide::analog
 {
-class HazeView : public juce::Component,
+class AnalogView : public juce::Component,
                  public juce::SettableTooltipClient
 {
 public:
-    using Chunk = TideHazeProcessor::UiFeed::Chunk;
+    using Chunk = TideAnalogProcessor::UiFeed::Chunk;
     static constexpr int kHistory = 400; // chunks of 10 ms: 4 s across the trace
     static constexpr float kCentsRange = 25.0f;
 
-    explicit HazeView (juce::AudioProcessorValueTreeState&);
+    explicit AnalogView (juce::AudioProcessorValueTreeState&);
 
     /** Chunks the engine made since the last display frame, oldest first. */
     void pushChunks (const Chunk* chunks, int count);
@@ -110,4 +110,4 @@ private:
     StaticLayer staticLayers[2]; // screen scale and backdrop-capture scale
     int nextStaticLayer = 0;
 };
-} // namespace tide::haze
+} // namespace tide::analog

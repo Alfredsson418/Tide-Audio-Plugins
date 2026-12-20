@@ -2,7 +2,7 @@
 #include "Presets.h"
 #include "Parameters.h"
 
-namespace tide::haze
+namespace tide::analog
 {
 const std::vector<FactoryPreset>& getFactoryPresets()
 {
@@ -52,4 +52,4 @@ void applyFactoryPreset (juce::AudioProcessorValueTreeState& state, int index)
     }
 }
 
-} // namespace tide::haze
+} // namespace tide::analog

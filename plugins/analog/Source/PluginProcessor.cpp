@@ -3,18 +3,20 @@
 #include "PluginEditor.h"
 #include "Presets.h"
 
-namespace tide::haze
+namespace tide::analog
 {
-TideHazeProcessor::TideHazeProcessor()
+TideAnalogProcessor::TideAnalogProcessor()
     : juce::AudioProcessor (BusesProperties()
                                 .withInput ("Input", juce::AudioChannelSet::stereo(), true)
                                 .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
+      // The state keeps its tag from when the plug-in was called Haze: sessions store it, and
+      // setStateInformation only takes a state with this tag.
       state (*this, nullptr, "TideHaze", createParameterLayout()),
       params (state)
 {
 }
 
-bool TideHazeProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
+bool TideAnalogProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
 {
     const auto mainOut = layouts.getMainOutputChannelSet();
     if (mainOut != juce::AudioChannelSet::mono() && mainOut != juce::AudioChannelSet::stereo())
@@ -22,7 +24,7 @@ bool TideHazeProcessor::isBusesLayoutSupported (const BusesLayout& layouts) cons
     return layouts.getMainInputChannelSet() == mainOut;
 }
 
-void TideHazeProcessor::prepareToPlay (double sampleRate, int)
+void TideAnalogProcessor::prepareToPlay (double sampleRate, int)
 {
     engine.setParams (params.read());
     engine.prepare (sampleRate); // the only place the engine allocates
@@ -31,7 +33,7 @@ void TideHazeProcessor::prepareToPlay (double sampleRate, int)
     ui.sampleRate.store (sampleRate);
 }
 
-void TideHazeProcessor::storeMax (std::atomic<float>& target, float value) noexcept
+void TideAnalogProcessor::storeMax (std::atomic<float>& target, float value) noexcept
 {
     float prev = target.load (std::memory_order_relaxed);
     while (value > prev && ! target.compare_exchange_weak (prev, value, std::memory_order_relaxed))
@@ -39,7 +41,7 @@ void TideHazeProcessor::storeMax (std::atomic<float>& target, float value) noexc
     }
 }
 
-void TideHazeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
+void TideAnalogProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
 {
     juce::ScopedNoDenormals noDenormals;
 
@@ -59,7 +61,7 @@ void TideHazeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
     ui.blocksProcessed.fetch_add (1, std::memory_order_release);
 }
 
-void TideHazeProcessor::pushChunk (float pitchCents, float dropoutDb, float peak, int pops) noexcept
+void TideAnalogProcessor::pushChunk (float pitchCents, float dropoutDb, float peak, int pops) noexcept
 {
     if (ui.chunkFifo.getFreeSpace() < 1)
         return; // the editor is closed or behind: it only needs recent chunks
@@ -67,7 +69,7 @@ void TideHazeProcessor::pushChunk (float pitchCents, float dropoutDb, float peak
     ui.chunks[(size_t) scope.startIndex1] = { pitchCents, dropoutDb, peak, pops };
 }
 
-int TideHazeProcessor::UiFeed::pullChunks (Chunk* into, int max) noexcept
+int TideAnalogProcessor::UiFeed::pullChunks (Chunk* into, int max) noexcept
 {
     const auto scope = chunkFifo.read (juce::jmin (max, chunkFifo.getNumReady()));
     int n = 0;
@@ -79,9 +81,9 @@ int TideHazeProcessor::UiFeed::pullChunks (Chunk* into, int max) noexcept
 }
 
 //==============================================================================
-int TideHazeProcessor::getNumPrograms() { return (int) getFactoryPresets().size(); }
+int TideAnalogProcessor::getNumPrograms() { return (int) getFactoryPresets().size(); }
 
-void TideHazeProcessor::setCurrentProgram (int index)
+void TideAnalogProcessor::setCurrentProgram (int index)
 {
     if (! juce::isPositiveAndBelow (index, getNumPrograms()))
         return;
@@ -90,12 +92,12 @@ void TideHazeProcessor::setCurrentProgram (int index)
     updateHostDisplay (juce::AudioProcessorListener::ChangeDetails().withProgramChanged (true));
 }
 
-const juce::String TideHazeProcessor::getProgramName (int index)
+const juce::String TideAnalogProcessor::getProgramName (int index)
 {
     return juce::isPositiveAndBelow (index, getNumPrograms()) ? juce::String (getFactoryPresets()[(size_t) index].name) : juce::String();
 }
 
-void TideHazeProcessor::getStateInformation (juce::MemoryBlock& dest)
+void TideAnalogProcessor::getStateInformation (juce::MemoryBlock& dest)
 {
     auto tree = state.copyState();
     tree.setProperty ("program", currentProgram.load(), nullptr);
@@ -104,7 +106,7 @@ void TideHazeProcessor::getStateInformation (juce::MemoryBlock& dest)
         copyXmlToBinary (*xml, dest);
 }
 
-void TideHazeProcessor::setStateInformation (const void* data, int sizeInBytes)
+void TideAnalogProcessor::setStateInformation (const void* data, int sizeInBytes)
 {
     if (auto xml = getXmlFromBinary (data, sizeInBytes); xml != nullptr && xml->hasTagName (state.state.getType()))
     {
@@ -114,9 +116,9 @@ void TideHazeProcessor::setStateInformation (const void* data, int sizeInBytes)
     }
 }
 
-juce::AudioProcessorEditor* TideHazeProcessor::createEditor() { return new TideHazeEditor (*this); }
+juce::AudioProcessorEditor* TideAnalogProcessor::createEditor() { return new TideAnalogEditor (*this); }
 
-} // namespace tide::haze
+} // namespace tide::analog
 
 // JUCE's plug-in wrappers call this to create the processor.
-juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new tide::haze::TideHazeProcessor(); }
+juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new tide::analog::TideAnalogProcessor(); }

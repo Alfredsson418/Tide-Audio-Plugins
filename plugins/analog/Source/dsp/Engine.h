@@ -1,4 +1,4 @@
-// Tide Haze — the engine: tape and cassette wear. Saturation (at twice the rate), wow and flutter
+// Tide Analog — the engine: tape and cassette wear. Saturation (at twice the rate), wow and flutter
 // (a delay line read around a fixed centre), hiss, a high end that dulls with wear, dropouts, and
 // artefacts: crinkles, azimuth drift and crackle. Memory ages all of them together; each stays its
 // own parameter.

@@ -1,8 +1,8 @@
-# Tide Haze
+# Tide Analog
 
 Tape and cassette wear (Audio Unit, AUv2 + AUv3, for macOS), part of the **Tide** plug-in suite. The wobble, warmth, hiss and fading top of an old tape, with one *Memory* knob that ages them all together. All code is original.
 
-![Tide Haze: the tape-speed trace scrolling past the head with dimmed dropouts, the tone plot with the hiss floor, and the Age, Motion, Tone and Output panels](docs/screenshot.png)
+![Tide Analog: the tape-speed trace scrolling past the head with dimmed dropouts, the tone plot with the hiss floor, and the Age, Motion, Tone and Output panels](docs/screenshot.png)
 
 ## Features
 
@@ -24,19 +24,19 @@ Tape and cassette wear (Audio Unit, AUv2 + AUv3, for macOS), part of the **Tide*
 Part of the [Tide suite](../../README.md); run the scripts from the repository root.
 
 ```sh
-scripts/build.sh haze                 # Xcode: AUv2, AUv3 (inside the Standalone app), tests
-scripts/check.sh haze                 # Command Line Tools only: tests + AUv2 and Standalone build
-scripts/snapshot.sh haze out.png      # render the editor to a PNG and time a UI frame
-scripts/validate.sh haze              # install the AU and run auval
+scripts/build.sh analog                 # Xcode: AUv2, AUv3 (inside the Standalone app), tests
+scripts/check.sh analog                 # Command Line Tools only: tests + AUv2 and Standalone build
+scripts/snapshot.sh analog out.png      # render the editor to a PNG and time a UI frame
+scripts/validate.sh analog              # install the AU and run auval
 ```
 
-Outputs are in `build/plugins/haze/TideHaze_artefacts/Release/`. Never change the AU codes (`Tide` / `TdHz`): hosts store them in sessions.
+Outputs are in `build/plugins/analog/TideAnalog_artefacts/Release/`. Never change the AU codes (`Tide` / `TdHz`): hosts store them in sessions.
 
 ## Code
 
 - `Source/dsp/`: the audio engine, plain C++ with no JUCE, tested by `tests/DspTests.cpp`; the delay line, oversampling and filters come from [`shared/tide_dsp`](../../shared/tide_dsp).
 - `Source/`: JUCE processor, parameters, presets; `Source/ui/`: the editor.
-- Shared look: [`shared/tide_style`](../../shared/tide_style), with Haze's accent, champagne.
+- Shared look: [`shared/tide_style`](../../shared/tide_style), with Analog's accent, champagne.
 
 ## Licence
 

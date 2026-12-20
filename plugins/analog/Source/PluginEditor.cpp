@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "PluginEditor.h"
 #include "Presets.h"
-#include "ui/HazeView.h"
+#include "ui/AnalogView.h"
 
-namespace tide::haze
+namespace tide::analog
 {
 namespace
 {
@@ -25,10 +25,10 @@ namespace
 } // namespace
 
 //==============================================================================
-class TideHazeEditor::Content final : public juce::Component
+class TideAnalogEditor::Content final : public juce::Component
 {
 public:
-    explicit Content (TideHazeProcessor& p)
+    explicit Content (TideAnalogProcessor& p)
         : processor (p),
           state (p.state),
           reader (p.state),
@@ -106,8 +106,8 @@ public:
     {
         const auto params = reader.read();
 
-        TideHazeProcessor::UiFeed::Chunk chunks[TideHazeProcessor::UiFeed::kChunks];
-        const int n = processor.ui.pullChunks (chunks, TideHazeProcessor::UiFeed::kChunks);
+        TideAnalogProcessor::UiFeed::Chunk chunks[TideAnalogProcessor::UiFeed::kChunks];
+        const int n = processor.ui.pullChunks (chunks, TideAnalogProcessor::UiFeed::kChunks);
         view.pushChunks (chunks, n);
         view.setLabel (processor.getProgramName (processor.getCurrentProgram()));
         view.setFrame (params, dt, audio);
@@ -136,7 +136,7 @@ public:
     void paintOverChildren (juce::Graphics& g) override
     {
         const auto headerArea = headerGlass.getGlassBoundsInParent().toFloat();
-        paint::wordmark (g, headerArea.withTrimmedLeft (22.0f).withWidth (200.0f).reduced (0.0f, 9.0f), "Haze");
+        paint::wordmark (g, headerArea.withTrimmedLeft (22.0f).withWidth (200.0f).reduced (0.0f, 9.0f), "Analog");
 
         // The dropout lamp, beside the switch on the Motion panel's caption row: lit while the tape is in one.
         const auto lamp = lampBounds().toFloat();
@@ -215,7 +215,7 @@ private:
     }
 
     //==============================================================================
-    // Light follows what Haze does: champagne behind each panel with the level going out,
+    // Light follows what Analog does: champagne behind each panel with the level going out,
     // wavering behind Motion with how far the tape is off speed, warmer behind Tone with the
     // saturation, glowing behind Age with Memory; all of it dims at each dropout. Drawn into the
     // small blurred backdrop, so it costs a few gradients on a quarter-size image, not a recapture.
@@ -269,13 +269,13 @@ private:
             glass->repaint();
     }
 
-    TideHazeProcessor& processor;
+    TideAnalogProcessor& processor;
     juce::AudioProcessorValueTreeState& state;
     ParameterReader reader;
 
     glass::Backdrop backdrop; // before the panels, which hold a reference to it
     juce::String backdropKey;
-    HazeView view;
+    AnalogView view;
     tide::GlassPanel headerGlass, ageGlass, motionGlass, toneGlass, outputGlass;
 
     juce::ComboBox presets;
@@ -288,7 +288,7 @@ private:
 };
 
 //==============================================================================
-TideHazeEditor::TideHazeEditor (TideHazeProcessor& p)
+TideAnalogEditor::TideAnalogEditor (TideAnalogProcessor& p)
     : juce::AudioProcessorEditor (p),
       hazeProcessor (p),
       vblank (this, [this] { advanceFrame (juce::Time::getMillisecondCounterHiRes() * 0.001); })
@@ -312,11 +312,11 @@ TideHazeEditor::TideHazeEditor (TideHazeProcessor& p)
     lastFrameTime = juce::Time::getMillisecondCounterHiRes() * 0.001;
 }
 
-TideHazeEditor::~TideHazeEditor() { setLookAndFeel (nullptr); }
+TideAnalogEditor::~TideAnalogEditor() { setLookAndFeel (nullptr); }
 
-void TideHazeEditor::paint (juce::Graphics& g) { g.fillAll (juce::Colours::black); }
+void TideAnalogEditor::paint (juce::Graphics& g) { g.fillAll (juce::Colours::black); }
 
-void TideHazeEditor::resized()
+void TideAnalogEditor::resized()
 {
     const float scale = (float) getWidth() / (float) kBaseWidth;
     content->setBounds (0, 0, kBaseWidth, kBaseHeight);
@@ -324,7 +324,7 @@ void TideHazeEditor::resized()
     hazeProcessor.state.state.setProperty (uiWidthProperty, getWidth(), nullptr);
 }
 
-void TideHazeEditor::advanceFrame (double now)
+void TideAnalogEditor::advanceFrame (double now)
 {
     if (content == nullptr)
         return;
@@ -351,4 +351,4 @@ void TideHazeEditor::advanceFrame (double now)
 
     content->frameUpdate (heldOutPeak, dt, secondsWithoutAudio <= 0.25f);
 }
-} // namespace tide::haze
+} // namespace tide::analog
