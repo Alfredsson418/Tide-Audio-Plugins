@@ -13,7 +13,7 @@ Tide Press is a band-limited sidechain compressor. The suite's [AGENTS.md](../..
 
 - **Identity:** `Tide` / `TdPr`, bundle ID `com.tide.press`, accent northern-lights green.
 - **Lighting follows the compression.** Amber behind the dynamics panel and meter glows with the gain reduction, violet behind the side-chain panel with the key level, and green under the band with the level inside it (`updateLights` in `Source/PluginEditor.cpp`).
-- **Character: the needle.** A faint moving-coil meter fills the spectrum's background: its scale is in the cached static layer, and a muted amber needle, sprung like a VU (`NeedleBallistics` in `Source/ui/Meters.cpp`), swings with the gain reduction under the curves (`paintNeedle` in `Source/ui/SpectrumView.cpp`). It stays inside the plot, so nothing live moves under the glass.
+- **Character: the needle.** The gain-reduction meter is a moving-coil meter on its own panel: an amber needle sprung like a VU (`NeedleBallistics`), an amber mark holding the peak, and the exact peak under it (`GainReductionMeter` in `Source/ui/Meters.cpp`). Its face is cached; only the needle and the mark are drawn each frame. It is the plug-in's only gain-reduction meter, so it shows what the audio does and stays in the lite build.
 - **Constant latency.** Latency equals the maximum lookahead (10 ms) and must not change with parameter values.
 - **Inspiration:** the LSP Sidechain Compressor's feature set; no LSP code.
 

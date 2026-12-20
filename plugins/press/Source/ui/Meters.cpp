@@ -10,9 +10,24 @@ GainReductionMeter::GainReductionMeter()
     setTooltip ("Gain reduction. Click to reset the peak hold.");
 }
 
+namespace
+{
+    constexpr float kSwing = 38.0f; // degrees either side of upright
+
+    // Spread like a VU's scale: the first few dB, where most compression lives, get the most room.
+    float angleFor (float db) noexcept
+    {
+        const float t = std::sqrt (juce::jlimit (0.0f, 1.12f, db / NeedleBallistics::kRangeDb));
+        return juce::degreesToRadians (-kSwing + 2.0f * kSwing * t);
+    }
+
+    juce::Point<float> direction (float angle) noexcept { return { std::sin (angle), -std::cos (angle) }; }
+}
+
 void GainReductionMeter::update (float gr, float dt)
 {
-    // Instant attack, 30 dB/s fall: readable without hiding fast transients.
+    needle.update (gr, dt);
+    // The peak hold reads the reduction itself, not the needle, so the readout stays exact.
     level = gr > level ? gr : juce::jmax (gr, level - 30.0f * dt);
     if (gr >= peak)
     {
@@ -33,53 +48,102 @@ void GainReductionMeter::mouseDown (const juce::MouseEvent&)
     repaint();
 }
 
-float GainReductionMeter::yFor (float db, juce::Rectangle<float> bar) const noexcept
+void GainReductionMeter::resized()
 {
-    return bar.getY() + bar.getHeight() * juce::jlimit (0.0f, 1.0f, db / kRangeDb);
+    auto r = getLocalBounds().toFloat();
+    r.removeFromTop (18.0f); // the caption
+    readout = r.removeFromBottom (24.0f);
+    face = r.reduced (0.0f, 4.0f);
+    pivot = { face.getCentreX(), face.getBottom() - 12.0f };
+    // The end labels sit 14 px past the arc and are up to 24 px wide: keep them inside the window.
+    radius = juce::jmin ((face.getWidth() * 0.5f - 26.0f) / std::sin (juce::degreesToRadians (kSwing)) - 14.0f,
+                         face.getHeight() - 36.0f);
+    faceImage = {};
+}
+
+void GainReductionMeter::paintFace (juce::Graphics& g) const
+{
+    g.setFont (Fonts::caption (9.5f));
+    g.setColour (colours::textDim);
+    g.drawText ("GAIN REDUCTION", getLocalBounds().toFloat().withHeight (14.0f), juce::Justification::centred, false);
+
+    // The meter's window, dark on the glass.
+    g.setColour (juce::Colours::black.withAlpha (0.38f));
+    g.fillRoundedRectangle (face, 8.0f);
+    g.setColour (colours::text.withAlpha (0.08f));
+    g.drawRoundedRectangle (face.reduced (0.5f), 8.0f, 1.0f);
+
+    juce::Path arc;
+    arc.addCentredArc (pivot.x, pivot.y, radius, radius, 0.0f, angleFor (0.0f), angleFor (NeedleBallistics::kRangeDb), true);
+    g.setColour (colours::text.withAlpha (0.28f));
+    g.strokePath (arc, juce::PathStrokeType (1.0f));
+
+    g.setFont (Fonts::get (9.5f));
+    for (float db : { 0.0f, 1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f, 8.0f, 10.0f, 15.0f, 20.0f })
+    {
+        const bool major = db == 0.0f || db == 3.0f || db == 6.0f || db == 10.0f || db == 20.0f;
+        const auto dir = direction (angleFor (db));
+        g.setColour (colours::text.withAlpha (major ? 0.55f : 0.30f));
+        g.drawLine (juce::Line<float> (pivot + dir * radius, pivot + dir * (radius + (major ? 6.0f : 3.5f))), 1.0f);
+        if (major)
+        {
+            g.setColour (colours::textDim);
+            g.drawText (juce::String ((int) db), juce::Rectangle<float> (24.0f, 12.0f).withCentre (pivot + dir * (radius + 14.0f)),
+                        juce::Justification::centred, false);
+        }
+    }
+    g.setColour (colours::textFaint);
+    g.setFont (Fonts::get (9.0f));
+    g.drawText ("dB", juce::Rectangle<float> (40.0f, 12.0f).withCentre (pivot.translated (-radius * 0.55f, -10.0f)),
+                juce::Justification::centred, false);
 }
 
 void GainReductionMeter::paint (juce::Graphics& g)
 {
-    // Drawn on a glass panel: no background of its own.
-    auto r = getLocalBounds().toFloat();
-    auto inner = r.reduced (2.0f, 4.0f);
-    auto readout = inner.removeFromBottom (18.0f);
-    inner.removeFromTop (16.0f);
-    g.setFont (Fonts::caption (9.5f));
-    g.setColour (colours::textDim);
-    g.drawText ("GR", r.withHeight (22.0f), juce::Justification::centred, false);
-
-    auto bar = inner.removeFromLeft (inner.getWidth() * 0.42f).withTrimmedLeft (4.0f);
-    auto scale = inner.withTrimmedLeft (5.0f);
-
-    glass::paintCapsule (g, bar, 3.0f, false);
-
-    if (level > 0.01f)
+    // Drawn on a glass panel: no background of its own. The face is cached at the screen's scale.
+    const float scale = juce::jmax (0.1f, g.getInternalContext().getPhysicalPixelScaleFactor());
+    if (! faceImage.isValid() || ! juce::approximatelyEqual (faceScale, scale))
     {
-        const auto fill = bar.withBottom (yFor (level, bar));
-        g.setGradientFill (juce::ColourGradient (colours::reduction.brighter (0.15f), 0.0f, bar.getY(),
-                                                 colours::reduction.darker (0.35f), 0.0f, bar.getBottom(), false));
-        g.fillRoundedRectangle (fill, 2.5f);
+        faceImage = juce::Image (juce::Image::ARGB, juce::jmax (1, juce::roundToInt ((float) getWidth() * scale)),
+                                 juce::jmax (1, juce::roundToInt ((float) getHeight() * scale)), true);
+        juce::Graphics fg (faceImage);
+        fg.addTransform (juce::AffineTransform::scale (scale));
+        paintFace (fg);
+        faceScale = scale;
     }
+    g.drawImage (faceImage, getLocalBounds().toFloat());
+
+    // The peak: an amber mark just outside the scale.
     if (peak > 0.05f)
     {
-        g.setColour (colours::reduction.brighter (0.4f));
-        g.fillRect (bar.withY (yFor (peak, bar) - 1.0f).withHeight (2.0f));
+        const auto dir = direction (angleFor (peak));
+        g.setColour (colours::reduction);
+        g.drawLine (juce::Line<float> (pivot + dir * (radius - 7.0f), pivot + dir * (radius - 1.0f)), 2.0f);
     }
 
-    g.setFont (Fonts::get (9.5f));
-    for (float db : { 0.0f, 3.0f, 6.0f, 10.0f, 15.0f, 20.0f })
+    // The needle, amber as gain reduction always is, with a soft shadow on the face.
     {
-        const float y = yFor (db, bar);
-        g.setColour (colours::textFaint);
-        g.fillRect (juce::Rectangle<float> (scale.getX() - 4.0f, y - 0.5f, 3.0f, 1.0f));
-        g.drawText (juce::String ((int) db), juce::Rectangle<float> (scale.getX(), y - 6.0f, scale.getWidth(), 12.0f),
-                    juce::Justification::centredLeft, false);
+        juce::Graphics::ScopedSaveState s (g);
+        g.reduceClipRegion (face.getSmallestIntegerContainer());
+        const auto dir = direction (angleFor (juce::jmax (0.0f, needle.position())));
+        const juce::Line<float> line (pivot + dir * 8.0f, pivot + dir * (radius + 2.0f));
+        g.setColour (juce::Colours::black.withAlpha (0.45f));
+        g.drawLine ({ line.getStart().translated (0.0f, 1.5f), line.getEnd().translated (0.0f, 1.5f) }, 2.0f);
+        g.setColour (colours::reduction.withAlpha (0.18f));
+        g.drawLine (line, 4.0f);
+        g.setColour (colours::reduction);
+        g.drawLine (line, 1.5f);
     }
+    // The pivot's cover.
+    const auto hub = juce::Rectangle<float> (16.0f, 16.0f).withCentre (pivot);
+    g.setColour (juce::Colour (0xff17181b));
+    g.fillEllipse (hub);
+    g.setColour (colours::text.withAlpha (0.16f));
+    g.drawEllipse (hub.reduced (0.5f), 1.0f);
 
     g.setColour (peak > 0.05f ? colours::reduction : colours::textFaint);
-    g.setFont (Fonts::get (11.5f, Fonts::Weight::semibold));
-    g.drawText (peak > 0.05f ? "-" + juce::String (peak, 1) : "0.0", readout, juce::Justification::centred, false);
+    g.setFont (Fonts::get (12.5f, Fonts::Weight::semibold));
+    g.drawText (peak > 0.05f ? "-" + juce::String (peak, 1) + " dB" : "0.0 dB", readout, juce::Justification::centred, false);
 }
 
 //==============================================================================

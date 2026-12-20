@@ -102,7 +102,6 @@ public:
     {
         const bool external = param (state, ids::scSource).getValue() >= 0.5f;
         const bool listening = param (state, ids::listen).getValue() >= 0.5f;
-        spectrum.setNeedle (needle.update (grDb, dt));
         spectrum.setFrame (out, sc, scUnfiltered, curveGrDb, external || listening || hpfOn.getToggleState() || lpfOn.getToggleState());
         // Nothing live moves under the glass, so the blurred backdrop only needs taking again
         // when the background behind it changes.
@@ -174,14 +173,14 @@ public:
         // What is left between the header and the lower glass is the clear view of the spectrum.
         spectrum.setClearArea ({ 0.0f, 56.0f, 1000.0f, 290.0f });
 
-        historyGlass.setGlassBounds ({ 10, 352, 912, 64 });
+        historyGlass.setGlassBounds ({ 10, 352, 980, 64 });
         history.setBounds (historyGlass.getGlassBoundsInParent().reduced (14, 8));
-        meterGlass.setGlassBounds ({ 930, 352, 60, 278 });
-        meter.setBounds (meterGlass.getGlassBoundsInParent().reduced (6, 10));
 
-        bandGlass.setGlassBounds ({ 10, 424, 270, 206 });
-        dynamicsGlass.setGlassBounds ({ 288, 424, 356, 206 });
-        sidechainGlass.setGlassBounds ({ 652, 424, 270, 206 });
+        bandGlass.setGlassBounds ({ 10, 424, 232, 206 });
+        dynamicsGlass.setGlassBounds ({ 250, 424, 334, 206 });
+        sidechainGlass.setGlassBounds ({ 592, 424, 250, 206 });
+        meterGlass.setGlassBounds ({ 850, 424, 140, 206 });
+        meter.setBounds (meterGlass.getGlassBoundsInParent().reduced (8, 10));
         layoutBand (bandGlass.getContentBounds());
         layoutDynamics (dynamicsGlass.getContentBounds());
         layoutSidechain (sidechainGlass.getContentBounds());
@@ -327,7 +326,6 @@ private:
 
     HistoryView history;
     GainReductionMeter meter;
-    NeedleBallistics needle;
     juce::ComboBox presets;
 
     tide::Knob threshold, ratio, knee, makeup, attack, release, lookahead, mix;

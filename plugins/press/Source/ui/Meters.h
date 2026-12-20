@@ -7,28 +7,9 @@
 
 namespace tide::press
 {
-/** Vertical gain-reduction meter, 0 dB at the top, with peak hold and a numeric readout. Click to reset the hold. */
-class GainReductionMeter : public juce::Component,
-                           public juce::SettableTooltipClient
-{
-public:
-    static constexpr float kRangeDb = 24.0f;
-
-    GainReductionMeter();
-    void update (float gainReductionDb, float dt);
-    void paint (juce::Graphics&) override;
-    void mouseDown (const juce::MouseEvent&) override;
-
-private:
-    float yFor (float db, juce::Rectangle<float> bar) const noexcept;
-
-    float level = 0.0f, peak = 0.0f, peakAge = 0.0f;
-};
-
-/** An analogue gain-reduction needle, inset in the display's corner. It swings like a VU meter:
-    weighted, about 300 ms to settle, with a little overshoot, so it reads the compressor's push
-    rather than every peak. Its scale is cached; only the needle is drawn each frame. */
-/** A moving-coil needle's motion, in dB of gain reduction: the spectrum view draws it. */
+/** A moving-coil needle's motion, in dB of gain reduction. It swings like a VU meter: weighted,
+    about 300 ms to settle, with a little overshoot, so it reads the compressor's push rather than
+    every peak. */
 class NeedleBallistics
 {
 public:
@@ -40,6 +21,33 @@ public:
 
 private:
     float pos = 0.0f, velocity = 0.0f;
+};
+
+/** The gain-reduction meter: a moving-coil meter, as on a studio compressor. The needle swings with
+    the reduction (`NeedleBallistics`); an amber mark on the scale holds the peak, which the readout
+    under it gives exactly. Its face is cached; only the needle and the peak are drawn each frame.
+    Click to reset the hold. */
+class GainReductionMeter : public juce::Component,
+                           public juce::SettableTooltipClient
+{
+public:
+    GainReductionMeter();
+    void update (float gainReductionDb, float dt);
+    void paint (juce::Graphics&) override;
+    void resized() override;
+    void mouseDown (const juce::MouseEvent&) override;
+
+private:
+    void paintFace (juce::Graphics&) const;
+
+    NeedleBallistics needle;
+    float level = 0.0f, peak = 0.0f, peakAge = 0.0f;
+
+    juce::Rectangle<float> face, readout;
+    juce::Point<float> pivot;
+    float radius = 0.0f;
+    juce::Image faceImage;
+    float faceScale = 0.0f;
 };
 
 /** Scrolling history: gain reduction hanging from the top, sidechain level and threshold underneath. */
