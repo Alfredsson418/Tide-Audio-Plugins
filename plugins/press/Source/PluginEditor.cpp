@@ -164,7 +164,7 @@ public:
         headerGlass.setGlassBounds ({ 10, 10, 980, 44 });
         {
             auto h = headerGlass.getGlassBoundsInParent().reduced (14, 8);
-            presets.setBounds (h.withSizeKeepingCentre (250, 28));
+            presets.setBounds (h.withTrimmedLeft (170).withWidth (250).withSizeKeepingCentre (250, 28));
             source.setBounds (h.removeFromRight (176).withSizeKeepingCentre (176, 26));
             sourceCaption = h.removeFromRight (82).toFloat().withTrimmedRight (10.0f);
             statusArea = juce::Rectangle<float> ((float) presets.getRight() + 24.0f, (float) h.getY(), sourceCaption.getX() - (float) presets.getRight() - 24.0f, (float) h.getHeight());
