@@ -98,7 +98,10 @@ public:
         float in[TideClipProcessor::UiFeed::kChunks], out[TideClipProcessor::UiFeed::kChunks];
         const int n = processor.ui.pullChunks (in, out, TideClipProcessor::UiFeed::kChunks);
         view.pushChunks (in, out, n);
-        updateLightLevels (clipDb, outPeak, dt);
+        float drivenPeak = 0.0f;
+        for (int i = 0; i < n; ++i)
+            drivenPeak = juce::jmax (drivenPeak, in[i]);
+        updateLightLevels (drivenPeak, clipDb, outPeak, dt);
         view.setFrame (params, clipDb, clipLight.value, outLight.value);
 
         // Nothing live moves under the glass, so the blurred backdrop only needs taking again
@@ -161,8 +164,9 @@ public:
 
 private:
     //==============================================================================
-    // Light follows what Clip does: amber behind Drive and Clip with how much is clipped off,
-    // Clip's green behind Output with what comes out. The view lights the display the same way
+    // Light follows what Clip does: Clip's green behind Drive with how hard the track is pushed
+    // into the clipper, amber behind Clip with how much is clipped off, and green behind Output
+    // with what comes out. The view lights the display the same way
     // (ClipView::paintGlow). Drawn into the small blurred
     // backdrop, so it costs a few gradients on a quarter-size image, not a recapture.
     struct Light
@@ -175,11 +179,14 @@ private:
         }
     };
 
-    void updateLightLevels (float clipDb, float outPeak, float dt)
+    static float levelLight (float peak) { return juce::jlimit (0.0f, 1.0f, (20.0f * std::log10 (peak + 1.0e-6f) + 40.0f) / 40.0f); }
+
+    void updateLightLevels (float drivenPeak, float clipDb, float outPeak, float dt)
     {
+        // No chunk this frame (closed transport, a short frame) keeps the light falling.
+        driveLight.follow (levelLight (drivenPeak), dt);
         clipLight.follow (juce::jlimit (0.0f, 1.0f, clipDb / 6.0f), dt);
-        const float outDb = 20.0f * std::log10 (outPeak + 1.0e-6f);
-        outLight.follow (juce::jlimit (0.0f, 1.0f, (outDb + 40.0f) / 40.0f), dt);
+        outLight.follow (levelLight (outPeak), dt);
     }
 
     void updateLights()
@@ -200,7 +207,7 @@ private:
                 g.setGradientFill (grad);
                 g.fillEllipse (juce::Rectangle<float> (radius * 2.0f, radius * 2.0f).withCentre (c));
             };
-            light ({ (float) driveGlass.getGlassBoundsInParent().getCentreX(), top }, 150.0f, colours::reduction, 0.4f * clipLight.value);
+            light ({ (float) driveGlass.getGlassBoundsInParent().getCentreX(), top }, 150.0f, colours::accent, 0.4f * driveLight.value);
             light ({ (float) clipGlass.getGlassBoundsInParent().getCentreX(), top }, 230.0f, colours::reduction, 0.55f * clipLight.value);
             light ({ (float) outputGlass.getGlassBoundsInParent().getCentreX(), bottom }, 200.0f, colours::accent, 0.45f * outLight.value);
         });
@@ -225,7 +232,7 @@ private:
     tide::Knob output, mix;
     tide::PowerButton match, listen;
 
-    Light clipLight, outLight;
+    Light driveLight, clipLight, outLight;
 };
 
 //==============================================================================
