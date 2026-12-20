@@ -30,20 +30,21 @@ Ruled out: gold and bronze (too near amber), periwinkle (too near violet, and Ga
 
 ## Character
 
-Haze turns two cassette reels at the tape's speed behind its trace, and writes the preset on the tape's label. Each plug-in can get one such touch: an object from its world, which moves with what the plug-in does, so it is never only decoration. It lives in the display, never under the glass, keeps to the reserved colours, and stays cheap enough for the frame budget (anything large goes in a cached layer).
+Each plug-in gets one touch of character: a piece of studio gear that does the plug-in's job, as Haze has cassette reels and Press a gain-reduction meter. It moves with what the plug-in does, so it is never only decoration; a fine object that is not studio gear does not count. It lives in the display, never under the glass, keeps to the reserved colours, stays cheap enough for the frame budget (anything large goes in a cached layer), and is left out of the lite build.
 
-| Plug-in | Touch | What moves it |
-|---|---|---|
-| Press | An analogue gain-reduction needle in the display's corner, in amber, with a VU's swing and overshoot | The gain reduction |
-| Shape | Boosts and cuts lit like a ribbon of glass: ridges catch the light, dips fall into shadow, each in its band's colour | Each band's gain and the energy it shapes |
-| Echo | Ripples: each repeat is a ring spreading out from the dry hit, fading as the loop takes it down; ping-pong rings alternate sides | The repeats and the feedback |
-| Pulse | A pendulum swinging across the top of the display, at the LFO's rate and shape | The LFO; its side follows the pan |
-| Carve | Cuts drawn as grooves chiselled into the display, dark with an amber edge, with a few chips flying off a deep cut | Each band's cut |
-| Width | A vectorscope trail like smoke drifting behind the map, fading over a second | The stereo signal itself |
-| Swell | A waterline: the volume shape as a tide rising and falling, with moonlight on its surface at the playhead | The volume shape and the playhead |
-| Clip | Sparks thrown off the ceiling lines where peaks hit them, in amber | How much is clipped off |
-| Align | A vernier scale under the two waveforms: its marks slide into register, and lock when the offset is found | The offset and the match |
-| Erode | Lost frames as blocky tiles missing from the display, like a broken video stream, in rust | Lost frames and dropped bands |
+| Plug-in | Studio object | What moves it | Status |
+|---|---|---|---|
+| Haze | Two cassette reels behind the trace, the preset on the tape's label | The tape's speed, with its wow; they stop with the transport | Done |
+| Press | A moving-coil meter behind the spectrum: a faint scale and a muted amber needle, sprung like a VU | The gain reduction | Done |
+| Shape | Not found yet: a ribbon of light, a prism, graphic-EQ faders and tuning forks were tried and turned down | | Open |
+| Echo | A tape echo's loop running past a row of playback heads, one at each repeat | Each head lights as its repeat sounds and dims with the feedback | To redo (water rings now) |
+| Pulse | The bulbs of an optical tremolo, one per channel, in white | Each channel's gain | Done |
+| Carve | A record-cutting lathe's stylus riding a lacquer, its groove deeper where Carve cuts | Each band's cut | |
+| Width | A goniometer's round screen, its phosphor trace fading over a second | The stereo signal itself | |
+| Swell | A motorised fader riding the volume shape | The volume shape at the playhead | |
+| Clip | A preamp's overload lamps along the ceiling, flashing amber where peaks are cut off | How much is clipped off | |
+| Align | A tape measure between two microphones, pulled out to the offset's distance, locking when it is found | The offset and the match | |
+| Erode | A MiniDisc, the lossy format, spinning behind the spectrum and skipping at each lost frame | Lost frames | |
 
 ## Suite work
 
