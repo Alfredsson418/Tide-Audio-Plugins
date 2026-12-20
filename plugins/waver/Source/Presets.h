@@ -1,4 +1,4 @@
-// Tide Pulse — factory presets, exposed to Logic as AU factory presets.
+// Tide Waver — factory presets, exposed to Logic as AU factory presets.
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
@@ -7,7 +7,7 @@
 #include <utility>
 #include <vector>
 
-namespace tide::pulse
+namespace tide::waver
 {
 struct FactoryPreset
 {
@@ -20,4 +20,4 @@ const std::vector<FactoryPreset>& getFactoryPresets();
 /** Applies a preset through the host-notifying path, so automation and undo see it. Called from the host's preset thread (normally the main thread), never the audio thread. */
 void applyFactoryPreset (juce::AudioProcessorValueTreeState& state, int index);
 
-} // namespace tide::pulse
+} // namespace tide::waver

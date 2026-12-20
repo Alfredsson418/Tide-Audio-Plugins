@@ -11,15 +11,15 @@
 
 #include <array>
 
-namespace tide::pulse
+namespace tide::waver
 {
-class PulseView : public juce::Component,
+class WaverView : public juce::Component,
                   public juce::SettableTooltipClient
 {
 public:
     static constexpr int kCycles = 2;
 
-    PulseView();
+    WaverView();
 
     /** Once per frame: the settings, the host tempo, where the playhead is (0..kCycles, in
         cycles, phase offset included), whether the song is playing, and the gains the engine
@@ -67,4 +67,4 @@ private:
     StaticLayer staticLayers[2]; // screen scale and backdrop-capture scale
     int nextStaticLayer = 0;
 };
-} // namespace tide::pulse
+} // namespace tide::waver

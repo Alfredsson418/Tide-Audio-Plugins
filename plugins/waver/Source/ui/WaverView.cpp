@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "PulseView.h"
+#include "WaverView.h"
 
-namespace tide::pulse
+namespace tide::waver
 {
 namespace
 {
@@ -12,7 +12,7 @@ namespace
     juce::Colour highsColour() { return colours::text.withAlpha (0.75f); }     // between the halves, so the two floors read as one centre line
 } // namespace
 
-PulseView::PulseView()
+WaverView::WaverView()
 {
     setOpaque (true);
     setTitle ("Modulation");
@@ -21,7 +21,7 @@ PulseView::PulseView()
                 "lows and highs are the dashed lines. The line shows where it is now.");
 }
 
-void PulseView::setFrame (const dsp::EngineParams& p, float tempo, float playheadCycles, bool locked, std::array<float, 2> liveGains)
+void WaverView::setFrame (const dsp::EngineParams& p, float tempo, float playheadCycles, bool locked, std::array<float, 2> liveGains)
 {
     params = p;
     bpm = tempo;
@@ -32,32 +32,32 @@ void PulseView::setFrame (const dsp::EngineParams& p, float tempo, float playhea
     repaint (clear.getSmallestIntegerContainer());
 }
 
-void PulseView::setClearArea (juce::Rectangle<float> area)
+void WaverView::setClearArea (juce::Rectangle<float> area)
 {
     clear = area;
     resized();
     repaint();
 }
 
-void PulseView::resized()
+void WaverView::resized()
 {
     if (clear.isEmpty())
         clear = getLocalBounds().toFloat();
     plot = clear.withTrimmedTop (kReadoutRow).withTrimmedBottom (kLabelRow).reduced (40.0f, 6.0f);
 }
 
-float PulseView::xForCycles (float c) const noexcept { return plot.getX() + plot.getWidth() * c / (float) kCycles; }
+float WaverView::xForCycles (float c) const noexcept { return plot.getX() + plot.getWidth() * c / (float) kCycles; }
 
-float PulseView::gainMax() const noexcept { return params.mode == dsp::Mode::pan ? 1.41421356f : 1.0f; }
+float WaverView::gainMax() const noexcept { return params.mode == dsp::Mode::pan ? 1.41421356f : 1.0f; }
 
-float PulseView::yForGain (float g, int half) const noexcept
+float WaverView::yForGain (float g, int half) const noexcept
 {
     const float centre = plot.getCentreY();
     const float reach = (plot.getHeight() - kHalfGap) * 0.5f * juce::jlimit (0.0f, 1.0f, g / gainMax());
     return half == 0 ? centre - kHalfGap * 0.5f - reach : centre + kHalfGap * 0.5f + reach;
 }
 
-std::array<float, 2> PulseView::curveGains (double c) const noexcept
+std::array<float, 2> WaverView::curveGains (double c) const noexcept
 {
     const double hz = dsp::Engine::rateHz (params, bpm);
     const auto minEdge = (float) std::min (0.25, dsp::Engine::kMinEdgeMs * 0.001 * hz);
@@ -71,7 +71,7 @@ std::array<float, 2> PulseView::curveGains (double c) const noexcept
     return { left[0], right[0] };
 }
 
-juce::String PulseView::staticKey() const
+juce::String WaverView::staticKey() const
 {
     // The background and the curves follow the size, the clear area and every setting that shapes the wave.
     return juce::String (getWidth()) + "x" + juce::String (getHeight()) + "|" + clear.toString()
@@ -81,7 +81,7 @@ juce::String PulseView::staticKey() const
 }
 
 //==============================================================================
-void PulseView::paint (juce::Graphics& g)
+void WaverView::paint (juce::Graphics& g)
 {
     drawStaticLayer (g);
     if constexpr (! tide::kLiteBuild)
@@ -89,7 +89,7 @@ void PulseView::paint (juce::Graphics& g)
     paintLive (g);
 }
 
-void PulseView::drawStaticLayer (juce::Graphics& g)
+void WaverView::drawStaticLayer (juce::Graphics& g)
 {
     // The background, grid and curves only change with the size and the settings, but the
     // gradients are the most expensive things on screen. Cache them, once per render scale: the
@@ -121,7 +121,7 @@ void PulseView::drawStaticLayer (juce::Graphics& g)
     g.drawImage (layer->image, getLocalBounds().toFloat());
 }
 
-void PulseView::paintBackground (juce::Graphics& g)
+void WaverView::paintBackground (juce::Graphics& g)
 {
     const auto b = getLocalBounds().toFloat();
     g.setGradientFill (juce::ColourGradient (juce::Colour (0xff08090a), 0.0f, 0.0f, juce::Colours::black, 0.0f, b.getBottom(), false));
@@ -136,7 +136,7 @@ void PulseView::paintBackground (juce::Graphics& g)
     glow ({ b.getWidth() * 0.5f, plot.getBottom() }, b.getWidth() * 0.5f, colours::accent.withAlpha (0.08f));
 }
 
-void PulseView::paintGrid (juce::Graphics& g)
+void WaverView::paintGrid (juce::Graphics& g)
 {
     // Quarter cycles, labelled in ms (fractions of a beat read badly); when synced, the beats
     // themselves are brighter lines in the accent.
@@ -185,7 +185,7 @@ void PulseView::paintGrid (juce::Graphics& g)
     }
 }
 
-void PulseView::paintCurves (juce::Graphics& g)
+void WaverView::paintCurves (juce::Graphics& g)
 {
     const int steps = juce::jmax (200, (int) plot.getWidth());
     std::array<juce::Path, 2> curves;
@@ -257,7 +257,7 @@ void PulseView::paintCurves (juce::Graphics& g)
     g.fillRect (juce::Rectangle<float> (plot.getX(), cy - 0.75f, plot.getWidth(), 1.5f));
 }
 
-void PulseView::paintLamps (juce::Graphics& g)
+void WaverView::paintLamps (juce::Graphics& g)
 {
     // Character: the lamps of an optical tremolo, where a bulb's flicker on a light cell turns the
     // level up and down. One per channel, where its curve is: the left's (or the lows') hangs from
@@ -346,7 +346,7 @@ void PulseView::paintLamps (juce::Graphics& g)
     lamp (juce::AffineTransform::translation (cx, plot.getBottom()), live[1]);
 }
 
-void PulseView::paintLive (juce::Graphics& g)
+void WaverView::paintLive (juce::Graphics& g)
 {
     // Playhead, and a dot on each curve at the gain the engine applies right now.
     // The engine reports the cycle's phase, Phase included; the curves are drawn against the beat,
@@ -382,4 +382,4 @@ void PulseView::paintLive (juce::Graphics& g)
                               : tempo + (lockedToSong ? "   ·   locked to the song   ·   beats in colour" : "   ·   beats in colour"),
                 row, juce::Justification::centredRight, false);
 }
-} // namespace tide::pulse
+} // namespace tide::waver

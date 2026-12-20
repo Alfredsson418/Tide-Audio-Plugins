@@ -3,18 +3,20 @@
 #include "PluginEditor.h"
 #include "Presets.h"
 
-namespace tide::pulse
+namespace tide::waver
 {
-TidePulseProcessor::TidePulseProcessor()
+TideWaverProcessor::TideWaverProcessor()
     : juce::AudioProcessor (BusesProperties()
                                 .withInput ("Input", juce::AudioChannelSet::stereo(), true)
                                 .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
+      // The state keeps its tag from when the plug-in was called Pulse: sessions store it, and
+      // setStateInformation only takes a state with this tag.
       state (*this, nullptr, "TidePulse", createParameterLayout()),
       params (state)
 {
 }
 
-bool TidePulseProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
+bool TideWaverProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
 {
     const auto mainOut = layouts.getMainOutputChannelSet();
     if (mainOut != juce::AudioChannelSet::mono() && mainOut != juce::AudioChannelSet::stereo())
@@ -22,13 +24,13 @@ bool TidePulseProcessor::isBusesLayoutSupported (const BusesLayout& layouts) con
     return layouts.getMainInputChannelSet() == mainOut;
 }
 
-void TidePulseProcessor::prepareToPlay (double sampleRate, int)
+void TideWaverProcessor::prepareToPlay (double sampleRate, int)
 {
     engine.prepare (sampleRate); // the only place the engine allocates
     setLatencySamples (engine.getLatencySamples());
 }
 
-void TidePulseProcessor::storeMax (std::atomic<float>& target, float value) noexcept
+void TideWaverProcessor::storeMax (std::atomic<float>& target, float value) noexcept
 {
     float prev = target.load (std::memory_order_relaxed);
     while (value > prev && ! target.compare_exchange_weak (prev, value, std::memory_order_relaxed))
@@ -36,7 +38,7 @@ void TidePulseProcessor::storeMax (std::atomic<float>& target, float value) noex
     }
 }
 
-void TidePulseProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
+void TideWaverProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
 {
     juce::ScopedNoDenormals noDenormals;
 
@@ -79,9 +81,9 @@ void TidePulseProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
 }
 
 //==============================================================================
-int TidePulseProcessor::getNumPrograms() { return (int) getFactoryPresets().size(); }
+int TideWaverProcessor::getNumPrograms() { return (int) getFactoryPresets().size(); }
 
-void TidePulseProcessor::setCurrentProgram (int index)
+void TideWaverProcessor::setCurrentProgram (int index)
 {
     if (! juce::isPositiveAndBelow (index, getNumPrograms()))
         return;
@@ -90,12 +92,12 @@ void TidePulseProcessor::setCurrentProgram (int index)
     updateHostDisplay (juce::AudioProcessorListener::ChangeDetails().withProgramChanged (true));
 }
 
-const juce::String TidePulseProcessor::getProgramName (int index)
+const juce::String TideWaverProcessor::getProgramName (int index)
 {
     return juce::isPositiveAndBelow (index, getNumPrograms()) ? juce::String (getFactoryPresets()[(size_t) index].name) : juce::String();
 }
 
-void TidePulseProcessor::getStateInformation (juce::MemoryBlock& dest)
+void TideWaverProcessor::getStateInformation (juce::MemoryBlock& dest)
 {
     auto tree = state.copyState();
     tree.setProperty ("program", currentProgram.load(), nullptr);
@@ -104,7 +106,7 @@ void TidePulseProcessor::getStateInformation (juce::MemoryBlock& dest)
         copyXmlToBinary (*xml, dest);
 }
 
-void TidePulseProcessor::setStateInformation (const void* data, int sizeInBytes)
+void TideWaverProcessor::setStateInformation (const void* data, int sizeInBytes)
 {
     if (auto xml = getXmlFromBinary (data, sizeInBytes); xml != nullptr && xml->hasTagName (state.state.getType()))
     {
@@ -114,9 +116,9 @@ void TidePulseProcessor::setStateInformation (const void* data, int sizeInBytes)
     }
 }
 
-juce::AudioProcessorEditor* TidePulseProcessor::createEditor() { return new TidePulseEditor (*this); }
+juce::AudioProcessorEditor* TideWaverProcessor::createEditor() { return new TideWaverEditor (*this); }
 
-} // namespace tide::pulse
+} // namespace tide::waver
 
 // JUCE's plug-in wrappers call this to create the processor.
-juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new tide::pulse::TidePulseProcessor(); }
+juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new tide::waver::TideWaverProcessor(); }

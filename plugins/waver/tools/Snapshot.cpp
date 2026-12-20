@@ -1,6 +1,6 @@
-// Renders the Tide Pulse editor to a PNG while it processes simulated audio, and times UI frames.
+// Renders the Tide Waver editor to a PNG while it processes simulated audio, and times UI frames.
 // Lets you (and coding agents) review UI changes without a DAW:
-//   scripts/snapshot.sh pulse [out.png] [scale] [seconds to time]
+//   scripts/snapshot.sh waver [out.png] [scale] [seconds to time]
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "PluginEditor.h"
@@ -63,11 +63,11 @@ int main (int argc, char* argv[])
     // TIDE_REDUCE_TRANSPARENCY=1 renders the solid fallback used when macOS's Reduce Transparency is on.
     if (const char* reduce = std::getenv ("TIDE_REDUCE_TRANSPARENCY"))
         tide::glass::overrideReducedTransparency (std::string (reduce) == "1");
-    const juce::File out = juce::File::getCurrentWorkingDirectory().getChildFile (argc > 1 ? argv[1] : "tide-pulse-snapshot.png");
+    const juce::File out = juce::File::getCurrentWorkingDirectory().getChildFile (argc > 1 ? argv[1] : "tide-waver-snapshot.png");
     const float scale = argc > 2 ? (float) std::atof (argv[2]) : 2.0f; // 2 = Retina
     const double timedSeconds = argc > 3 ? std::atof (argv[3]) : 1.0;  // longer runs are handy under a profiler
 
-    tide::pulse::TidePulseProcessor processor;
+    tide::waver::TideWaverProcessor processor;
     PlayingHost host;
     processor.setPlayHead (&host);
     processor.setRateAndBufferSizeDetails (kSampleRate, kBlock);
@@ -77,13 +77,13 @@ int main (int argc, char* argv[])
     const char* preset = std::getenv ("TIDE_SNAPSHOT_PRESET");
     processor.setCurrentProgram (preset != nullptr ? std::atoi (preset) : 8); // 8, "Stereo Flutter": two curves, locked
     // TIDE_SNAPSHOT_PHASE / TIDE_SNAPSHOT_STEREO=<degrees> set Phase and Stereo on top of the preset.
-    for (auto [env, id] : { std::pair { "TIDE_SNAPSHOT_PHASE", tide::pulse::ids::phase }, std::pair { "TIDE_SNAPSHOT_STEREO", tide::pulse::ids::stereo } })
+    for (auto [env, id] : { std::pair { "TIDE_SNAPSHOT_PHASE", tide::waver::ids::phase }, std::pair { "TIDE_SNAPSHOT_STEREO", tide::waver::ids::stereo } })
         if (const char* value = std::getenv (env))
             if (auto* param = processor.state.getParameter (id))
                 param->setValueNotifyingHost (param->convertTo0to1 ((float) std::atof (value)));
 
     std::unique_ptr<juce::AudioProcessorEditor> editorBase (processor.createEditor());
-    auto& editor = dynamic_cast<tide::pulse::TidePulseEditor&> (*editorBase);
+    auto& editor = dynamic_cast<tide::waver::TideWaverEditor&> (*editorBase);
 
     juce::AudioBuffer<float> buffer (2, kBlock);
     juce::MidiBuffer midi;

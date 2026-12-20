@@ -1,4 +1,4 @@
-// Tide Pulse — parameter definitions.
+// Tide Waver — parameter definitions.
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
@@ -6,7 +6,7 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
-namespace tide::pulse
+namespace tide::waver
 {
 /** Parameter IDs. They are saved in sessions and presets: never rename one. */
 namespace ids
@@ -57,4 +57,4 @@ private:
 /** Text formatting shared by parameters and the UI. */
 juce::String formatFrequency (float hz);
 
-} // namespace tide::pulse
+} // namespace tide::waver

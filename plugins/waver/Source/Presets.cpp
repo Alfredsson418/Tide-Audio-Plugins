@@ -2,7 +2,7 @@
 #include "Presets.h"
 #include "Parameters.h"
 
-namespace tide::pulse
+namespace tide::waver
 {
 const std::vector<FactoryPreset>& getFactoryPresets()
 {
@@ -52,4 +52,4 @@ void applyFactoryPreset (juce::AudioProcessorValueTreeState& state, int index)
     }
 }
 
-} // namespace tide::pulse
+} // namespace tide::waver

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "BandDisplay.h"
 
-namespace tide::pulse
+namespace tide::waver
 {
 void BandDisplay::setParams (const dsp::EngineParams& p)
 {
@@ -95,4 +95,4 @@ void BandDisplay::paint (juce::Graphics& g)
         g.drawText ("full range", plot.reduced (8.0f, 2.0f), juce::Justification::bottomRight, false);
     }
 }
-} // namespace tide::pulse
+} // namespace tide::waver

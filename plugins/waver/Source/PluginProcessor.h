@@ -8,12 +8,12 @@
 
 #include <cstdint>
 
-namespace tide::pulse
+namespace tide::waver
 {
-class TidePulseProcessor final : public juce::AudioProcessor
+class TideWaverProcessor final : public juce::AudioProcessor
 {
 public:
-    TidePulseProcessor();
+    TideWaverProcessor();
 
     void prepareToPlay (double sampleRate, int maximumExpectedSamplesPerBlock) override;
     void releaseResources() override {}
@@ -66,6 +66,6 @@ private:
     float bpm = 120.0f; // last tempo the host gave; kept when it gives none
     std::atomic<int> currentProgram { 0 };
 
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (TidePulseProcessor)
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (TideWaverProcessor)
 };
-} // namespace tide::pulse
+} // namespace tide::waver

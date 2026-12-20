@@ -1,8 +1,8 @@
-# Tide Pulse
+# Tide Waver
 
 A tremolo, auto-pan and harmonic tremolo (Audio Unit, AUv2 + AUv3, for macOS), part of the **Tide** plug-in suite. The cycle locks to the song, and it can move just one band of the spectrum. All code is original.
 
-![Tide Pulse: two cycles of the left and right gain against the beat, left above and right below, with a tremolo lamp for each, and the Rate, Shape and Band panels](docs/screenshot.png)
+![Tide Waver: two cycles of the left and right gain against the beat, left above and right below, with a tremolo lamp for each, and the Rate, Shape and Band panels](docs/screenshot.png)
 
 ## Features
 
@@ -20,19 +20,19 @@ A tremolo, auto-pan and harmonic tremolo (Audio Unit, AUv2 + AUv3, for macOS), p
 Part of the [Tide suite](../../README.md); run the scripts from the repository root.
 
 ```sh
-scripts/build.sh pulse                  # Xcode: AUv2, AUv3 (inside the Standalone app), tests
-scripts/check.sh pulse                  # Command Line Tools only: tests + AUv2 and Standalone build
-scripts/snapshot.sh pulse out.png       # render the editor to a PNG and time a UI frame
-scripts/validate.sh pulse               # install the AU and run auval
+scripts/build.sh waver                  # Xcode: AUv2, AUv3 (inside the Standalone app), tests
+scripts/check.sh waver                  # Command Line Tools only: tests + AUv2 and Standalone build
+scripts/snapshot.sh waver out.png       # render the editor to a PNG and time a UI frame
+scripts/validate.sh waver               # install the AU and run auval
 ```
 
-Outputs are in `build/plugins/pulse/TidePulse_artefacts/Release/`. Never change the AU codes (`Tide` / `TdPu`): hosts store them in sessions.
+Outputs are in `build/plugins/waver/TideWaver_artefacts/Release/`. Never change the AU codes (`Tide` / `TdPu`): hosts store them in sessions.
 
 ## Code
 
 - `Source/dsp/`: the audio engine, plain C++ with no JUCE, tested by `tests/DspTests.cpp`; the crossover is shared, from [`shared/tide_dsp`](../../shared/tide_dsp).
 - `Source/`: JUCE processor, parameters, presets; `Source/ui/`: the editor.
-- Shared look: [`shared/tide_style`](../../shared/tide_style), with Pulse's accent, lime yellow; amber and violet mean the same everywhere.
+- Shared look: [`shared/tide_style`](../../shared/tide_style), with Waver's accent, lime yellow; amber and violet mean the same everywhere.
 
 ## Licence
 

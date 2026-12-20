@@ -2,9 +2,9 @@
 #include "PluginEditor.h"
 #include "Presets.h"
 #include "ui/BandDisplay.h"
-#include "ui/PulseView.h"
+#include "ui/WaverView.h"
 
-namespace tide::pulse
+namespace tide::waver
 {
 namespace
 {
@@ -19,10 +19,10 @@ namespace
 } // namespace
 
 //==============================================================================
-class TidePulseEditor::Content final : public juce::Component
+class TideWaverEditor::Content final : public juce::Component
 {
 public:
-    explicit Content (TidePulseProcessor& p)
+    explicit Content (TideWaverProcessor& p)
         : processor (p),
           state (p.state),
           reader (p.state),
@@ -90,7 +90,7 @@ public:
 
     void syncPresetMenu() { presets.setSelectedId (processor.getCurrentProgram() + 1, juce::dontSendNotification); }
 
-    /** playheadCycles: 0..PulseView::kCycles; gains[channel][A, B]. */
+    /** playheadCycles: 0..WaverView::kCycles; gains[channel][A, B]. */
     void frame (float playheadCycles, const std::array<std::array<float, 2>, 2>& gains, float inputDb, float dt)
     {
         const auto params = reader.read();
@@ -134,7 +134,7 @@ public:
     {
         // Header text sits directly on the header glass.
         const auto headerArea = headerGlass.getGlassBoundsInParent().toFloat();
-        paint::wordmark (g, headerArea.withTrimmedLeft (22.0f).withWidth (200.0f).reduced (0.0f, 9.0f), "Pulse");
+        paint::wordmark (g, headerArea.withTrimmedLeft (22.0f).withWidth (200.0f).reduced (0.0f, 9.0f), "Waver");
 
         g.setFont (Fonts::caption (9.5f));
         g.setColour (colours::textDim);
@@ -278,13 +278,13 @@ private:
             glass->repaint();
     }
 
-    TidePulseProcessor& processor;
+    TideWaverProcessor& processor;
     juce::AudioProcessorValueTreeState& state;
     ParameterReader reader;
 
     glass::Backdrop backdrop; // before the panels, which hold a reference to it
     juce::String backdropKey;
-    PulseView view;
+    WaverView view;
     tide::GlassPanel headerGlass, rateGlass, shapeGlass, bandGlass;
 
     juce::ComboBox presets;
@@ -306,7 +306,7 @@ private:
 };
 
 //==============================================================================
-TidePulseEditor::TidePulseEditor (TidePulseProcessor& p)
+TideWaverEditor::TideWaverEditor (TideWaverProcessor& p)
     : juce::AudioProcessorEditor (p),
       pulseProcessor (p),
       vblank (this, [this] { advanceFrame (juce::Time::getMillisecondCounterHiRes() * 0.001); })
@@ -330,11 +330,11 @@ TidePulseEditor::TidePulseEditor (TidePulseProcessor& p)
     lastFrameTime = juce::Time::getMillisecondCounterHiRes() * 0.001;
 }
 
-TidePulseEditor::~TidePulseEditor() { setLookAndFeel (nullptr); }
+TideWaverEditor::~TideWaverEditor() { setLookAndFeel (nullptr); }
 
-void TidePulseEditor::paint (juce::Graphics& g) { g.fillAll (juce::Colours::black); }
+void TideWaverEditor::paint (juce::Graphics& g) { g.fillAll (juce::Colours::black); }
 
-void TidePulseEditor::resized()
+void TideWaverEditor::resized()
 {
     const float scale = (float) getWidth() / (float) kBaseWidth;
     content->setBounds (0, 0, kBaseWidth, kBaseHeight);
@@ -342,7 +342,7 @@ void TidePulseEditor::resized()
     pulseProcessor.state.state.setProperty (uiWidthProperty, getWidth(), nullptr);
 }
 
-void TidePulseEditor::advanceFrame (double now)
+void TideWaverEditor::advanceFrame (double now)
 {
     if (content == nullptr)
         return;
@@ -372,9 +372,9 @@ void TidePulseEditor::advanceFrame (double now)
     else if (phase > lastPhase + 0.5f)
         --cycleCount; // the playhead moved back
     lastPhase = phase;
-    const int shownCycle = ((cycleCount % PulseView::kCycles) + PulseView::kCycles) % PulseView::kCycles;
+    const int shownCycle = ((cycleCount % WaverView::kCycles) + WaverView::kCycles) % WaverView::kCycles;
 
     const std::array<std::array<float, 2>, 2> gains { { { ui.gainLA.load(), ui.gainLB.load() }, { ui.gainRA.load(), ui.gainRB.load() } } };
     content->frame ((float) shownCycle + phase, gains, heldInput, dt);
 }
-} // namespace tide::pulse
+} // namespace tide::waver

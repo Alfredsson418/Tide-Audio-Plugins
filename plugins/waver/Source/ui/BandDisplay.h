@@ -8,7 +8,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <tide_style/tide_style.h>
 
-namespace tide::pulse
+namespace tide::waver
 {
 class BandDisplay : public juce::Component
 {
@@ -26,4 +26,4 @@ private:
     dsp::EngineParams params;
     juce::String key;
 };
-} // namespace tide::pulse
+} // namespace tide::waver

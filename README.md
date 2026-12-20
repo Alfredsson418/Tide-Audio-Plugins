@@ -53,8 +53,8 @@ A suite of Audio Unit plug-ins (AUv2 + AUv3) for macOS. They share one look: con
       Stereo and ping-pong delay whose repeats duck under the dry signal or a side chain.
     </td>
     <td width="50%" valign="top">
-      <a href="plugins/pulse/README.md"><img src="plugins/pulse/docs/screenshot.png" alt="Tide Pulse" width="100%"></a>
-      <h4><a href="plugins/pulse/README.md">Tide Pulse</a></h4>
+      <a href="plugins/waver/README.md"><img src="plugins/waver/docs/screenshot.png" alt="Tide Waver" width="100%"></a>
+      <h4><a href="plugins/waver/README.md">Tide Waver</a></h4>
       Tremolo, auto-pan and harmonic tremolo, locked to the song, on one band or all of it.
     </td>
   </tr>

@@ -1,4 +1,4 @@
-// Tide Pulse — the complete audio engine, independent of JUCE.
+// Tide Waver — the complete audio engine, independent of JUCE.
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
 // Signal flow, per channel:
