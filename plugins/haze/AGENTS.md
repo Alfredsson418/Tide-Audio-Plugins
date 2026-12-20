@@ -19,7 +19,7 @@ Tide Haze is tape and cassette wear: saturation, wow and flutter, hiss, a high e
 - **Randomness is seeded:** the drift, the hiss, the dropouts and the artefacts come from `dsp::Random`, reseeded by `reset()`, so a session renders the same each time. Don't reseed it anywhere else (the processor sets the parameters every block).
 - **Lighting follows the wear.** Behind Motion, the accent wavers with how far the tape is off speed; behind Tone, it warms with the saturation; behind Age, it glows with Memory; behind Output, the level going out. All of it dims at each dropout (`updateLightLevels` and `updateLights` in `Source/PluginEditor.cpp`).
 - **Show what Memory does.** Each control it ages shows a faint reach arc on its knob out to where Memory takes it (`tide::Knob::setReach`), and the dropout lamp lights at every dropout, Memory's included: a knob at 0 % can still be working.
-- **The reels turn with the tape,** at its speed (exaggerated so wow shows), and stop with the transport. Their bodies are in the cached static layer; only the spokes and hub teeth are drawn per frame.
+- **The reels turn with the tape,** at its speed (exaggerated so wow shows), and stop with the transport. Their bodies are in the cached static layer; only the spokes and hub teeth are drawn per frame. The reels and the cassette's label are character touches, left out of the lite build; the dust shows the crackle, so it stays.
 - **No clicks.** Every control glides over 30 ms. `testNoClicks` checks each kind of change; extend it when you add one.
 
 ## Checks

@@ -217,10 +217,12 @@ void HazeView::paint (juce::Graphics& g)
     drawStaticLayer (g);
     juce::Graphics::ScopedSaveState s (g);
     g.reduceClipRegion (clear.getSmallestIntegerContainer());
-    paintReels (g);
+    if constexpr (! tide::kLiteBuild)
+        paintReels (g); // a character touch: the lite build leaves it out
     paintTrace (g);
     paintDust (g);
-    paintLabel (g);
+    if constexpr (! tide::kLiteBuild)
+        paintLabel (g); // the cassette's label: a character touch too
     paintTone (g);
     paintReadouts (g);
 }
@@ -249,7 +251,8 @@ void HazeView::drawStaticLayer (juce::Graphics& g)
         juce::Graphics lg (layer->image);
         lg.addTransform (juce::AffineTransform::scale (scale));
         paintBackground (lg);
-        paintReelBodies (lg);
+        if constexpr (! tide::kLiteBuild)
+            paintReelBodies (lg);
         paintGrid (lg);
         layer->key = staticId;
         layer->scale = scale;
