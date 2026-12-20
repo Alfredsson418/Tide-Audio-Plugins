@@ -5,6 +5,8 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <tide_style/tide_style.h>
 
+#include <array>
+
 namespace tide::press
 {
 /** A moving-coil needle's motion, in dB of gain reduction. It swings like a VU meter: weighted,
@@ -13,7 +15,7 @@ namespace tide::press
 class NeedleBallistics
 {
 public:
-    static constexpr float kRangeDb = 20.0f;
+    static constexpr float kRangeDb = 24.0f; // as the spectrum's response curve
 
     /** Moves toward the gain reduction; returns where the needle now is. */
     float update (float gainReductionDb, float dt) noexcept;
@@ -23,30 +25,37 @@ private:
     float pos = 0.0f, velocity = 0.0f;
 };
 
-/** The gain-reduction meter: a moving-coil meter, as on a studio compressor. The needle swings with
-    the reduction (`NeedleBallistics`); an amber mark on the scale holds the peak, which the readout
-    under it gives exactly. Its face is cached; only the needle and the peak are drawn each frame.
-    Click to reset the hold. */
+/** The gain-reduction meter: a moving-coil meter, as on a studio compressor, on its side beside the
+    spectrum. Its pivot is on the right and the needle swings up and down, its tip level with the
+    same cut on the band's response curve. The needle swings with the reduction (`NeedleBallistics`);
+    an amber mark holds the peak, which the readout inside the arc gives exactly, in Nixie tubes. Drawn on a glass panel. Its face is cached; only the
+    needle and the peak are drawn each frame. Click to reset the hold. */
 class GainReductionMeter : public juce::Component,
                            public juce::SettableTooltipClient
 {
 public:
     GainReductionMeter();
     void update (float gainReductionDb, float dt);
+    /** The response curve's scale in local coordinates: the y of no cut, and pixels per dB. */
+    void setScale (float zeroY, float pixelsPerDb);
     void paint (juce::Graphics&) override;
     void resized() override;
     void mouseDown (const juce::MouseEvent&) override;
 
 private:
     void paintFace (juce::Graphics&) const;
+    juce::Point<float> direction (float db) const noexcept;
+    void paintReadout (juce::Graphics&);
+    void layout();
 
     NeedleBallistics needle;
     float level = 0.0f, peak = 0.0f, peakAge = 0.0f;
 
     juce::Rectangle<float> face, readout;
     juce::Point<float> pivot;
-    float radius = 0.0f;
+    float radius = 0.0f, zeroY = 0.0f, pxPerDb = 1.0f;
     juce::Image faceImage;
+    std::array<juce::Path, 10> digits; // the tubes' numerals, built once from the suite's font
     float faceScale = 0.0f;
 };
 

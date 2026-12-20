@@ -25,6 +25,12 @@ public:
     /** Changes whenever what lies under the glass changes (size, clear area, band settings). */
     juce::String staticKey() const;
 
+    /** The strip right of the plot, inside the clear area, where the gain-reduction meter's glass stands.
+        Nothing live is drawn there, so the glass may cover it. */
+    juce::Rectangle<float> meterArea() const noexcept;
+    /** The y (local) of a cut of `db` on the band's response curve. The meter reads on this scale. */
+    float yForReduction (float db) const noexcept;
+
     /** The x position (local) of a frequency on the spectrum's axis. */
     float xForFreq (float hz) const noexcept;
 

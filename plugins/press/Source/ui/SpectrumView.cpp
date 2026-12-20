@@ -15,6 +15,7 @@ namespace
     constexpr float kHandleGrab = 7.0f;
     constexpr float kPillRow = 30.0f;                  // room above the plot for the edge labels
     constexpr float kLabelRow = 20.0f;                 // room below the plot for the frequency labels
+    constexpr float kMeterStrip = 170.0f;              // right of the plot: the gain-reduction meter's glass
     constexpr float kFilterLane = 64.0f;               // the side-chain filters' response: the bottom of the plot
 
     juce::RangedAudioParameter& param (juce::AudioProcessorValueTreeState& s, const char* id)
@@ -77,8 +78,19 @@ void SpectrumView::resized()
         clear = getLocalBounds().toFloat();
 
     // The whole level range fits in the clear area, so nothing live moves behind the glass.
-    plot = getLocalBounds().toFloat().withTop (clear.getY() + kPillRow).withBottom (clear.getBottom() - kLabelRow);
+    plot = getLocalBounds().toFloat().withTop (clear.getY() + kPillRow).withBottom (clear.getBottom() - kLabelRow).withTrimmedRight (kMeterStrip);
     levelBottom = plot.getBottom();
+}
+
+juce::Rectangle<float> SpectrumView::meterArea() const noexcept
+{
+    return { plot.getRight(), clear.getY(), clear.getRight() - plot.getRight(), clear.getHeight() };
+}
+
+float SpectrumView::yForReduction (float db) const noexcept
+{
+    const float zeroY = plot.getY() + plot.getHeight() * 0.14f;
+    return zeroY + db * (plot.getBottom() - 6.0f - zeroY) / kResponseRangeDb;
 }
 
 float SpectrumView::xForFreq (float hz) const noexcept
@@ -279,8 +291,8 @@ void SpectrumView::paintBand (juce::Graphics& g)
     const float mixAmount = mix.convertFrom0to1 (mix.getValue()) * 0.01f;
     const float makeupGain = juce::Decibels::decibelsToGain (makeup.convertFrom0to1 (makeup.getValue()));
     const float bandGain = 1.0f + mixAmount * (juce::Decibels::decibelsToGain (-gainReduction) * makeupGain - 1.0f);
-    const float zeroY = plot.getY() + plot.getHeight() * 0.14f;
-    const float pxPerDb = (plot.getBottom() - 6.0f - zeroY) / kResponseRangeDb;
+    const float zeroY = yForReduction (0.0f);
+    const float pxPerDb = yForReduction (1.0f) - zeroY;
 
     juce::Path response;
     const int steps = juce::jmax (64, (int) plot.getWidth() / 3);

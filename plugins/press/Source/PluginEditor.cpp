@@ -26,7 +26,7 @@ public:
           spectrum (state),
           headerGlass (backdrop, {}, style (18.0f)),
           historyGlass (backdrop, {}, style (16.0f)),
-          meterGlass (backdrop, {}, style (18.0f)),
+          meterGlass (backdrop, "Gain Reduction", style (18.0f)),
           bandGlass (backdrop, "Band", style (18.0f)),
           dynamicsGlass (backdrop, "Dynamics", style (18.0f)),
           sidechainGlass (backdrop, "Side Chain Filter", style (18.0f)),
@@ -172,15 +172,22 @@ public:
 
         // What is left between the header and the lower glass is the clear view of the spectrum.
         spectrum.setClearArea ({ 0.0f, 56.0f, 1000.0f, 290.0f });
+        {
+            // The meter's glass stands beside the spectrum, and the meter reads on the response curve's scale.
+            const auto strip = spectrum.meterArea().getSmallestIntegerContainer();
+            meterGlass.setGlassBounds (juce::Rectangle<int>::leftTopRightBottom (strip.getX() + 10, 62, 990, 344));
+            const auto area = meterGlass.getGlassBoundsInParent();
+            meter.setBounds (area);
+            const float zeroY = spectrum.yForReduction (0.0f);
+            meter.setScale (zeroY - (float) area.getY(), spectrum.yForReduction (1.0f) - zeroY);
+        }
 
         historyGlass.setGlassBounds ({ 10, 352, 980, 64 });
         history.setBounds (historyGlass.getGlassBoundsInParent().reduced (14, 8));
 
-        bandGlass.setGlassBounds ({ 10, 424, 232, 206 });
-        dynamicsGlass.setGlassBounds ({ 250, 424, 334, 206 });
-        sidechainGlass.setGlassBounds ({ 592, 424, 250, 206 });
-        meterGlass.setGlassBounds ({ 850, 424, 140, 206 });
-        meter.setBounds (meterGlass.getGlassBoundsInParent().reduced (8, 10));
+        bandGlass.setGlassBounds ({ 10, 424, 296, 206 });
+        dynamicsGlass.setGlassBounds ({ 314, 424, 372, 206 });
+        sidechainGlass.setGlassBounds ({ 694, 424, 296, 206 });
         layoutBand (bandGlass.getContentBounds());
         layoutDynamics (dynamicsGlass.getContentBounds());
         layoutSidechain (sidechainGlass.getContentBounds());
@@ -277,8 +284,8 @@ private:
 
         const auto dyn = dynamicsGlass.getGlassBoundsInParent().toFloat();
         const auto sc = sidechainGlass.getGlassBoundsInParent().toFloat();
-        const auto mtr = meterGlass.getGlassBoundsInParent().toFloat();
         const auto hist = historyGlass.getGlassBoundsInParent().toFloat();
+        const auto mtr = meterGlass.getGlassBoundsInParent().toFloat();
 
         backdrop.relight ([&] (juce::Graphics& g)
         {
@@ -294,7 +301,7 @@ private:
             light ({ juce::jlimit (60.0f, 940.0f, bandX), hist.getBottom() + 40.0f }, 230.0f, colours::accent, 0.25f * bandLight.value);
             light ({ sc.getCentreX(), sc.getCentreY() + 30.0f }, 220.0f, colours::sidechain, 0.55f * keyLight.value);
             light ({ dyn.getCentreX(), dyn.getCentreY() + 20.0f }, 250.0f, colours::reduction, 0.60f * reductionLight.value);
-            light ({ mtr.getCentreX(), mtr.getCentreY() + 40.0f }, 150.0f, colours::reduction, 0.50f * reductionLight.value);
+            light ({ mtr.getCentreX() + 20.0f, mtr.getCentreY() }, 170.0f, colours::reduction, 0.45f * reductionLight.value);
         });
 
         for (auto* glass : { &historyGlass, &meterGlass, &bandGlass, &dynamicsGlass, &sidechainGlass })
