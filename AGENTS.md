@@ -96,6 +96,7 @@ JUCE_DIR=/path/to/JUCE scripts/check.sh
   | Tide Align | `plugins/align` | `TdAl` | magenta |
   | Tide Digital | `plugins/digital` | `TdEr` | rust |
   | Tide Analog | `plugins/analog` | `TdHz` | champagne |
+| Tide Stage | `plugins/stage` | `TdSt` | steel |
 
 - **Shared DSP:** when a second plug-in needs engine code another one has, move it to `shared/tide_dsp/` with tests instead of copying it. Run `scripts/check.sh` with no names after changing it.
 - **Shared style:** use `shared/tide_style` as it is; don't fork it or copy it into a plug-in. Changes to it must stay generic and keep every plug-in building and looking right.
