@@ -63,7 +63,8 @@ std::array<float, 2> PulseView::curveGains (double c) const noexcept
     const auto left = dsp::Engine::gains (params.mode, params.shape, c, params.smooth, minEdge, params.depth, 0);
     if (params.mode == dsp::Mode::harmonic)
         return left; // lows, highs
-    const auto right = dsp::Engine::gains (params.mode, params.shape, c + params.stereo, params.smooth, minEdge, params.depth, 1);
+    const double offset = params.mode == dsp::Mode::pan ? 0.0 : params.stereo; // pan ignores it, as the engine does
+    const auto right = dsp::Engine::gains (params.mode, params.shape, c + offset, params.smooth, minEdge, params.depth, 1);
     return { left[0], right[0] };
 }
 

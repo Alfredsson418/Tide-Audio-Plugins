@@ -203,6 +203,17 @@ static void testStereoAndPan()
     const auto centre = Engine::gains (Mode::pan, Shape::sine, 0.3, 0.0f, 0.01f, 0.0f, 0);
     CHECK (worst < 1.0e-5f, "pan should keep left² + right² at 2 (off by %g)", worst);
     CHECK (std::abs (centre[0] - 1.0f) < 1.0e-6f, "pan at depth 0 should leave the gain at 1");
+
+    // Pan ignores the stereo offset: the editor greys the knob out, so it must not change the sound.
+    auto pan = freeSine (4.0f, 1.0f);
+    pan.mode = Mode::pan;
+    const auto plain = run (pan, tone (1000.0, (int) sr / 2, sr), sr);
+    pan.stereo = 0.5f;
+    const auto offset = run (pan, tone (1000.0, (int) sr / 2, sr), sr);
+    float diff = 0.0f;
+    for (size_t i = 0; i < plain.l.size(); ++i)
+        diff = std::max ({ diff, std::abs (plain.l[i] - offset.l[i]), std::abs (plain.r[i] - offset.r[i]) });
+    CHECK (diff < 1.0e-6f, "pan should ignore the stereo offset (output differs by %g)", diff);
 }
 
 static void testHarmonicAndBand()

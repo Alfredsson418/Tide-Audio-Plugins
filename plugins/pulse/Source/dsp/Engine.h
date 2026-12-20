@@ -10,7 +10,7 @@
 //
 //   LFO (free, or locked to the song position) ─► shape ─► gA, gB per channel:
 //     tremolo:  gA = gB = 1 - depth * (1 - u)           u = (1 + lfo) / 2, 1 = full level
-//     pan:      equal power, left and right in opposite directions (stereo offset unused)
+//     pan:      equal power, left and right in opposite directions (the stereo offset is ignored)
 //     harmonic: gA from the LFO, gB from the LFO half a cycle later: lows and highs alternate
 //
 // Only the band between the edges is modulated. With every gain at 1 the parts sum to an
@@ -47,7 +47,7 @@ struct EngineParams
     float smooth = 0.0f; // 0..1: rounds the square's and ramps' edges, bends the triangle toward a sine
     float depth = 0.5f;  // 0..1
     float phase = 0.0f;  // 0..1 of a cycle: where in the beat the cycle starts
-    float stereo = 0.0f; // 0..0.5 of a cycle: the right channel runs this far ahead
+    float stereo = 0.0f; // 0..0.5 of a cycle: the right channel runs this far ahead (not in pan)
     Mode mode = Mode::tremolo;
 
     bool lowEdgeOn = false, highEdgeOn = false;
@@ -222,11 +222,13 @@ public:
                 std::array<std::array<float, 2>, 2> g;
                 for (int c = 0; c < numMain; ++c)
                 {
-                    const double off = phaseOffset.value + (c == 1 ? stereoOffset.value : 0.0f);
-                    g[(size_t) c] = gains (now.mode, now.shape, now.phase + off, params.smooth, minEdge, depth.value, c);
+                    // Pan mirrors the channels on its own, so the stereo offset leaves it alone: offset,
+                    // the two sides would no longer add up to the same power.
+                    auto off = [&] (Mode m) { return phaseOffset.value + (c == 1 && m != Mode::pan ? stereoOffset.value : 0.0f); };
+                    g[(size_t) c] = gains (now.mode, now.shape, now.phase + off (now.mode), params.smooth, minEdge, depth.value, c);
                     if (fade < 1.0f)
                     {
-                        const auto o = gains (old.mode, old.shape, old.phase + off, params.smooth, minEdge, depth.value, c);
+                        const auto o = gains (old.mode, old.shape, old.phase + off (old.mode), params.smooth, minEdge, depth.value, c);
                         for (int k = 0; k < 2; ++k)
                             g[(size_t) c][(size_t) k] = o[(size_t) k] + fade * (g[(size_t) c][(size_t) k] - o[(size_t) k]);
                     }
