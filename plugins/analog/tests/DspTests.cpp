@@ -48,6 +48,7 @@ static EngineParams clean()
 {
     EngineParams p;
     p.wow = p.flutter = p.saturation = p.hiss = p.wear = p.dropouts = 0.0f;
+    p.warp = p.rumble = p.surface = 0.0f;
     return p;
 }
 
@@ -143,18 +144,22 @@ static void testCleanAndLatency()
                 peak = i;
         CHECK ((int) peak - 10 == lat, "%g Hz: the impulse comes out %d samples late, not %d", sr, (int) peak - 10, lat);
 
-        auto e2 = make (sr, clean());
-        const auto x = sine (1000.0, sr, 0.5, 0.5f);
-        const auto z = run (*e2, x);
-        double err = 0.0, sig = 0.0;
-        for (size_t i = (size_t) lat + 1000; i < z.size(); ++i)
+        // Every medium is a clean wire with every control at 0: its colour comes in with Wear.
+        for (int m = 0; m < kMediumCount; ++m)
         {
-            const double ref = x[i - (size_t) lat];
-            sig += ref * ref;
-            err += (z[i] - ref) * (z[i] - ref);
+            auto e2 = make (sr, with ([m] (EngineParams& p) { p.medium = (Medium) m; }));
+            const auto x = sine (1000.0, sr, 0.5, 0.5f);
+            const auto z = run (*e2, x);
+            double err = 0.0, sig = 0.0;
+            for (size_t i = (size_t) lat + 1000; i < z.size(); ++i)
+            {
+                const double ref = x[i - (size_t) lat];
+                sig += ref * ref;
+                err += (z[i] - ref) * (z[i] - ref);
+            }
+            const double snr = 10.0 * std::log10 (sig / err);
+            CHECK (snr > 50.0, "%g Hz, medium %d: everything off is only %.1f dB clean", sr, m, snr);
         }
-        const double snr = 10.0 * std::log10 (sig / err);
-        CHECK (snr > 50.0, "%g Hz: everything off is only %.1f dB clean", sr, snr);
     }
 }
 
@@ -483,6 +488,99 @@ static double roughness (const std::vector<float>& x, size_t from, size_t to)
     return worst;
 }
 
+static void testMedia()
+{
+    std::printf ("the media: discs' controls, warp, scratch, noises, band, mono, hum and bump\n");
+    const double sr = 48000.0;
+
+    {
+        // The disc's controls do nothing to tape, to the sample.
+        const auto x = sine (440.0, sr, 1.0, 0.4f);
+        auto tape = with ([] (EngineParams& p) { p.wow = 0.4f; p.hiss = 0.3f; p.wear = 0.3f; });
+        auto withDisc = tape;
+        withDisc.warp = withDisc.rumble = withDisc.surface = 1.0f;
+        withDisc.scratch = true;
+        withDisc.artefacts = 0.0f;
+        auto a = make (sr, tape), b = make (sr, withDisc);
+        const auto ya = run (*a, x), yb = run (*b, x);
+        bool same = true;
+        for (size_t i = 0; i < ya.size(); ++i)
+            same = same && ya[i] == yb[i];
+        CHECK (same, "the disc's controls change a tape");
+    }
+    {
+        // The warp swings the pitch by up to kMaxWarpPercent, once a turn.
+        auto p = with ([] (EngineParams& q) { q.medium = Medium::vinyl; q.warp = 1.0f; });
+        auto e = make (sr, p);
+        const auto y = run (*e, sine (1000.0, sr, 4.0, 0.5f));
+        const double dev = maxFrequencyDeviation (y, 1000.0, sr, (size_t) (0.5 * sr)) * 100.0;
+        CHECK (dev > 0.8 * kMaxWarpPercent && dev < 1.3 * kMaxWarpPercent, "vinyl warp at 100 %%: %.2f %% off pitch", dev);
+    }
+    {
+        // A scratch clicks once a turn: about 3 in 5.4 s at 33 1/3.
+        struct Count : ChunkSink { int pops = 0; void pushChunk (float, float, float, int n) noexcept override { pops += n; } } count;
+        auto p = with ([] (EngineParams& q) { q.medium = Medium::vinyl; q.artefacts = 0.5f; q.crackle = q.crinkles = q.azimuth = false; q.scratch = true; });
+        auto e = make (sr, p);
+        const std::vector<float> silence ((size_t) (5.4 * sr), 0.0f);
+        const auto y = run (*e, silence, 256, &count);
+        CHECK (count.pops >= 2 && count.pops <= 4, "vinyl scratch: %d clicks in 5.4 s", count.pops);
+        CHECK (rms (y, 0) > 1.0e-5, "vinyl scratch: no sound");
+        p.scratch = false;
+        Count none;
+        auto f = make (sr, p);
+        run (*f, silence, 256, &none);
+        CHECK (none.pops == 0, "vinyl scratch switched off: %d clicks", none.pops);
+    }
+    {
+        // Surface noise and rumble: silent at 0, there when turned up; rumble is low.
+        const std::vector<float> silence ((size_t) (2.0 * sr), 0.0f);
+        auto quiet = make (sr, with ([] (EngineParams& q) { q.medium = Medium::vinyl; }));
+        CHECK (rms (run (*quiet, silence), 0) == 0.0, "vinyl at 0: not silent");
+        auto surface = make (sr, with ([] (EngineParams& q) { q.medium = Medium::vinyl; q.surface = 1.0f; }));
+        const double s = db (rms (run (*surface, silence), (size_t) sr / 2));
+        CHECK (s > -50.0 && s < -20.0, "vinyl surface at 100 %%: %.1f dB", s);
+        auto rumble = make (sr, with ([] (EngineParams& q) { q.medium = Medium::vinyl; q.rumble = 1.0f; }));
+        const auto y = run (*rumble, silence);
+        const double level = db (rms (y, (size_t) sr / 2));
+        CHECK (level > -50.0 && level < -20.0, "vinyl rumble at 100 %%: %.1f dB", level);
+        double diff = 0.0;
+        for (size_t i = (size_t) sr / 2 + 1; i < y.size(); ++i)
+            diff += (double) (y[i] - y[i - 1]) * (y[i] - y[i - 1]);
+        const double changeDb = db (std::sqrt (diff / (double) (y.size() - (size_t) sr / 2)));
+        CHECK (changeDb < level - 40.0, "vinyl rumble is not low: it changes by %.1f dB a sample at %.1f dB", changeDb, level);
+    }
+    {
+        // Shellac: one channel, and its band shuts out the lows.
+        auto p = with ([] (EngineParams& q) { q.medium = Medium::shellac; q.wear = 0.5f; });
+        auto e = make (sr, p);
+        const auto l = sine (50.0, sr, 1.0, 0.4f);
+        auto r = sine (700.0, sr, 1.0, 0.4f);
+        std::vector<float> a = l, b = r;
+        for (size_t done = 0; done < a.size(); done += 256)
+        {
+            const int len = (int) std::min<size_t> (256, a.size() - done);
+            float* ch[] = { a.data() + done, b.data() + done };
+            e->process (ch, 2, len);
+        }
+        double side = 0.0;
+        for (size_t i = (size_t) sr / 2; i < a.size(); ++i)
+            side = std::max (side, (double) std::abs (a[i] - b[i]));
+        CHECK (side < 1.0e-4, "shellac is not mono: %.5f between the channels", side);
+        CHECK (db (toneAmp (a, 50.0, sr, (size_t) sr / 2) / 0.2) < -10.0, "shellac lets 50 Hz through: %.1f dB",
+               db (toneAmp (a, 50.0, sr, (size_t) sr / 2) / 0.2));
+    }
+    {
+        // VHS hums with its hiss; reel tape bumps its lows.
+        const std::vector<float> silence ((size_t) (1.0 * sr), 0.0f);
+        auto vhs = make (sr, with ([] (EngineParams& q) { q.medium = Medium::vhs; q.hiss = 0.5f; }));
+        CHECK (db (toneAmp (run (*vhs, silence), 60.0, sr, (size_t) sr / 2)) > -70.0, "VHS: no hum");
+        auto tape = make (sr, with ([] (EngineParams& q) { q.medium = Medium::reel; q.wear = 0.5f; }));
+        const auto y = run (*tape, sine (70.0, sr, 1.0, 0.2f));
+        const double bump = db (toneAmp (y, 70.0, sr, (size_t) sr / 2) / 0.2);
+        CHECK (bump > 0.8 && bump < 3.5, "reel tape's head bump at 70 Hz: %+.1f dB", bump);
+    }
+}
+
 static void testNoClicks()
 {
     std::printf ("no clicks on any change\n");
@@ -500,6 +598,12 @@ static void testNoClicks()
           with ([] (EngineParams& p) { p.artefacts = 1.0f; p.crinkles = p.crackle = false; }) },
         { "azimuth off", with ([] (EngineParams& p) { p.artefacts = 1.0f; p.crinkles = p.crackle = false; }),
           with ([] (EngineParams& p) { p.artefacts = 1.0f; p.crinkles = p.crackle = p.azimuth = false; }) },
+        { "warp", with ([] (EngineParams& p) { p.medium = Medium::vinyl; }), with ([] (EngineParams& p) { p.medium = Medium::vinyl; p.warp = 1.0f; }) },
+        { "cassette to vinyl", with ([] (EngineParams& p) { p.wow = 0.5f; p.wear = 0.4f; }),
+          with ([] (EngineParams& p) { p.medium = Medium::vinyl; p.warp = 0.5f; p.wear = 0.4f; }) },
+        { "cassette to shellac", with ([] (EngineParams& p) { p.wear = 0.5f; }), with ([] (EngineParams& p) { p.medium = Medium::shellac; p.wear = 0.5f; }) },
+        { "cassette to reel", with ([] (EngineParams& p) { p.wear = 0.5f; p.wow = 0.5f; }),
+          with ([] (EngineParams& p) { p.medium = Medium::reel; p.wear = 0.5f; p.wow = 0.5f; }) },
     };
     for (const auto& c : changes)
     {
@@ -547,6 +651,11 @@ static void testRealtimeAndStability()
             p.crinkles = u (rng) < 0.7f;
             p.azimuth = u (rng) < 0.7f;
             p.crackle = u (rng) < 0.7f;
+            p.medium = (Medium) (int) (u (rng) * (float) kMediumCount * 0.999f);
+            p.warp = u (rng);
+            p.rumble = u (rng);
+            p.surface = u (rng);
+            p.scratch = u (rng) < 0.7f;
             p.outputDb = 24.0f * u (rng) - 18.0f;
             p.mix = u (rng);
             e->setParams (p);
@@ -596,6 +705,7 @@ int main()
     testDropoutsAndMemory();
     testMixAndOutput();
     testArtefactsAndSwitches();
+    testMedia();
     testNoClicks();
     testRealtimeAndStability();
     benchmark();
