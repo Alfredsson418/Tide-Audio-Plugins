@@ -433,6 +433,193 @@ static double roughness (const std::vector<float>& x, size_t from, size_t to)
     return worst;
 }
 
+/** Something like a voice: a glottal pulse train with a gliding pitch, through three formants,
+    in syllables, with an "s" (noise) now and then. Mono. */
+static std::vector<float> voiceLike (double sr, double seconds)
+{
+    std::vector<float> x ((size_t) (sr * seconds));
+    std::mt19937 rng (11);
+    std::uniform_real_distribution<float> u (-1.0f, 1.0f);
+    struct Resonator { double b1 = 0, b2 = 0, y1 = 0, y2 = 0; };
+    Resonator formants[3];
+    const double hz[] = { 700.0, 1200.0, 2600.0 }, bw[] = { 90.0, 110.0, 160.0 };
+    for (int i = 0; i < 3; ++i)
+    {
+        const double r = std::exp (-kPi * bw[i] / sr);
+        formants[i].b1 = 2.0 * r * std::cos (2.0 * kPi * hz[i] / sr);
+        formants[i].b2 = -r * r;
+    }
+    double phase = 0.0, peak = 0.0;
+    for (size_t i = 0; i < x.size(); ++i)
+    {
+        const double t = (double) i / sr;
+        phase += (120.0 + 25.0 * std::sin (2.0 * kPi * 0.7 * t)) / sr;
+        double v = 0.01 * u (rng);
+        if (phase >= 1.0)
+        {
+            phase -= 1.0;
+            v += 1.0;
+        }
+        for (auto& f : formants)
+        {
+            const double y = v + f.b1 * f.y1 + f.b2 * f.y2;
+            f.y2 = f.y1;
+            f.y1 = y;
+            v = y;
+        }
+        v *= 0.55 + 0.45 * std::sin (2.0 * kPi * 3.0 * t);
+        x[i] = (float) v;
+        peak = std::max (peak, std::abs (v));
+    }
+    for (size_t i = 0; i < x.size(); ++i)
+    {
+        x[i] = (float) (0.3 * x[i] / peak);
+        if (std::fmod ((double) i / sr, 0.4) < 0.08)
+            x[i] += 0.05f * u (rng);
+    }
+    return x;
+}
+
+static EngineParams voiceAt (float kbps)
+{
+    EngineParams p = at (kbps);
+    p.codec = CodecType::voice;
+    return p;
+}
+
+/** The delay, near the latency, at which y best matches x, and the match there. */
+static std::pair<int, double> bestAlignment (const std::vector<float>& x, const std::vector<float>& y, int around, size_t from)
+{
+    int best = around;
+    double bestSnr = -1e9;
+    for (int d = around - 48; d <= around + 48; ++d)
+        if (const double v = snrDb (x, y, d, from); v > bestSnr)
+        {
+            bestSnr = v;
+            best = d;
+        }
+    return { best, bestSnr };
+}
+
+static double highEnergy (const std::vector<float>& x, double hz, double sr, size_t from)
+{
+    // Steep, so the formants just below don't leak in: 72 dB an octave.
+    std::array<Butterworth4<FilterMode::highpass>, 3> hp;
+    for (auto& f : hp)
+        f.setCutoff (prewarp (hz, sr));
+    double e = 0.0;
+    for (size_t i = 0; i < x.size(); ++i)
+    {
+        const float v = hp[2].process (hp[1].process (hp[0].process (x[i])));
+        if (i >= from)
+            e += (double) v * v;
+    }
+    return e;
+}
+
+static void testVoice()
+{
+    std::printf ("voice: a speech codec\n");
+    for (double sr : { 44100.0, 48000.0, 96000.0 })
+    {
+        const auto x = voiceLike (sr, 2.0);
+        const size_t from = (size_t) (0.5 * sr);
+        auto render = [&] (float kbps)
+        {
+            auto e = make (sr, voiceAt (kbps));
+            return run (*e, mono (x));
+        };
+        const int latency = make (sr, voiceAt (64.0f))->latencySamples();
+
+        // Lined up with everything else, so Mix and Lost work.
+        const auto wide = render (64.0f);
+        const auto [delay, match] = bestAlignment (x, wide.l, latency, from);
+        std::printf ("  %.0f Hz: lined up %+d samples from the latency, %.1f dB at 64 kbps\n", sr, delay - latency, match);
+        CHECK (std::abs (delay - latency) <= 3, "voice at %.0f Hz is %+d samples off the latency", sr, delay - latency);
+
+        // One channel, as calls are.
+        bool same = true;
+        for (size_t i = 0; i < wide.l.size(); ++i)
+            same = same && wide.l[i] == wide.r[i];
+        CHECK (same, "voice is not mono");
+
+        if (sr != 48000.0)
+            continue;
+        // Fewer bits, worse: the match falls with the bitrate.
+        double last = 1e9;
+        for (float kbps : { 320.0f, 64.0f, 24.0f, 12.0f, 6.0f })
+        {
+            const double m = bestAlignment (x, render (kbps).l, latency, from).second;
+            std::printf ("  %3.0f kbps: %.1f dB\n", kbps, m);
+            CHECK (m < last + 0.5, "voice at %.0f kbps (%.1f dB) is better than at more bits (%.1f dB)", kbps, m, last);
+            last = m;
+        }
+        // A phone line below 14 kbps, wideband above.
+        // The share of each sound's energy above 5 kHz: next to nothing on a phone line, and far
+        // more on a wideband one, which reaches 7 kHz.
+        auto share = [&] (const std::vector<float>& y) { return 10.0 * std::log10 (highEnergy (y, 5000.0, sr, from) / energy (y, from, y.size()) + 1e-30); };
+        const double inShare = share (x), narrow = share (render (8.0f).l), wideShare = share (render (24.0f).l);
+        std::printf ("  above 5 kHz: %.1f dB of the input, %.1f dB at 8 kbps, %.1f dB at 24 kbps\n", inShare, narrow, wideShare);
+        CHECK (narrow < -45.0 && wideShare > narrow + 30.0, "voice bandwidth: %.1f dB narrow, %.1f dB wide, input %.1f dB", narrow, wideShare, inShare);
+    }
+
+    // The bit budget is kept, by the same count the coder uses.
+    for (float kbps : { 6.0f, 8.0f, 12.0f, 24.0f, 64.0f, 320.0f })
+    {
+        VoiceCodec v;
+        v.prepare (48000.0);
+        const auto x = voiceLike (48000.0, 0.3);
+        EngineParams p = voiceAt (kbps);
+        for (float s : x)
+            v.process (s, p);
+        CHECK (v.lastBits() <= v.budgetBits (kbps), "voice at %.0f kbps spends %.0f bits of %.0f", kbps, v.lastBits(), v.budgetBits (kbps));
+    }
+
+    // Lost frames are concealed, and the same each run.
+    auto lossy = voiceAt (12.0f);
+    lossy.loss = 0.3f;
+    const auto x = voiceLike (48000.0, 1.0);
+    auto a = make (48000.0, lossy), b = make (48000.0, lossy);
+    const auto ya = run (*a, mono (x)), yb = run (*b, mono (x));
+    CHECK (ya.l == yb.l, "voice loss differs between runs");
+    const auto clean = run (*make (48000.0, voiceAt (12.0f)), mono (x));
+    CHECK (ya.l != clean.l, "voice loss changes nothing");
+}
+
+static void testSpeaker()
+{
+    std::printf ("played on a speaker\n");
+    const double sr = 48000.0;
+    auto gain = [&] (Device d, double hz)
+    {
+        EngineParams p = at (320.0f);
+        p.speaker = d;
+        auto e = make (sr, p);
+        const auto y = run (*e, mono (sine (hz, sr, 0.6, 0.05f)));
+        return db (toneAmp (y.l, hz, sr, (size_t) (0.3 * sr)) / 0.05);
+    };
+    const double phoneLow = gain (Device::phone, 100.0), phoneMid = gain (Device::phone, 2500.0);
+    const double laptopLow = gain (Device::laptop, 100.0), laptopMid = gain (Device::laptop, 2200.0);
+    const double carLow = gain (Device::car, 70.0), carMid = gain (Device::car, 1000.0);
+    std::printf ("  phone %.1f / %.1f dB, laptop %.1f / %.1f dB, car %.1f / %.1f dB (low / mid)\n", phoneLow, phoneMid, laptopLow, laptopMid, carLow, carMid);
+    CHECK (phoneLow < phoneMid - 30.0, "a phone keeps too much low end");
+    CHECK (laptopLow < laptopMid - 15.0 && laptopLow > phoneLow, "a laptop's low end");
+    CHECK (carLow > carMid + 5.0, "a car has no boom");
+    CHECK (std::abs (gain (Device::off, 1000.0)) < 0.2, "off changes the sound");
+
+    // What is lost stays the codec's: listening to it ignores the speaker.
+    EngineParams p = at (48.0f);
+    p.listenLost = true;
+    const auto x = music (sr, 0.5);
+    const auto plain = run (*make (sr, p), x);
+    p.speaker = Device::phone;
+    const auto played = run (*make (sr, p), x);
+    double most = 0.0;
+    for (size_t i = 0; i < plain.l.size(); ++i)
+        most = std::max (most, (double) std::abs (plain.l[i] - played.l[i]));
+    CHECK (most < 1.0e-6, "the speaker changes what is lost, by up to %.2g", most);
+}
+
 static void testNoClicks()
 {
     std::printf ("no clicks on any change\n");
@@ -452,6 +639,11 @@ static void testNoClicks()
         // between silence and the whole signal, where a missing glide would show.
         { "mix", with ([] (EngineParams& p) { p.collapse = 1.0f; }), with ([] (EngineParams& p) { p.collapse = 1.0f; p.mix = 0.0f; }) },
         { "listen", with ([] (EngineParams& p) { p.collapse = 1.0f; }), with ([] (EngineParams& p) { p.collapse = 1.0f; p.listenLost = true; }) },
+        { "music to voice", base, with ([] (EngineParams& p) { p.codec = CodecType::voice; }) },
+        { "voice to music", with ([] (EngineParams& p) { p.codec = CodecType::voice; }), base },
+        { "voice narrow to wide", with ([] (EngineParams& p) { p.codec = CodecType::voice; p.bitrate = 8.0f; }), with ([] (EngineParams& p) { p.codec = CodecType::voice; p.bitrate = 24.0f; }) },
+        { "speaker on", base, with ([] (EngineParams& p) { p.speaker = Device::phone; }) },
+        { "speaker changed", with ([] (EngineParams& p) { p.speaker = Device::phone; }), with ([] (EngineParams& p) { p.speaker = Device::car; }) },
     };
     for (const auto& c : changes)
     {
@@ -501,6 +693,8 @@ static void testRealtimeAndStability()
             p.mix = u (rng);
             p.listenLost = u (rng) > 0.8f;
             p.lowCutHz = u (rng) > 0.5f ? kMaxLowCutHz * u (rng) : 0.0f;
+            p.codec = (CodecType) ((int) (u (rng) * kNumCodecs) % kNumCodecs);
+            p.speaker = (Device) ((int) (u (rng) * kNumDevices) % kNumDevices);
             e->setParams (p);
         }
         for (int i = 0; i < 512; ++i)
@@ -524,9 +718,17 @@ static void benchmark()
 {
     const double sr = 48000.0;
     const auto x = music (sr, 1.0);
-    for (int f : { 0, 3 })
+    for (int f : { 0, 3, -1 })
     {
-        auto e = make (sr, at (64.0f, f));
+        // -1: Voice, played on a phone.
+        EngineParams p = at (64.0f, std::max (f, 0));
+        if (f < 0)
+        {
+            p.codec = CodecType::voice;
+            p.bitrate = 24.0f;
+            p.speaker = Device::phone;
+        }
+        auto e = make (sr, p);
         std::vector<float> l (512), r (512);
         const int blocks = (int) (10.0 * sr / 512);
         const auto t0 = std::chrono::steady_clock::now();
@@ -542,7 +744,10 @@ static void benchmark()
             e->process (ch, 2, 512);
         }
         const double seconds = std::chrono::duration<double> (std::chrono::steady_clock::now() - t0).count();
-        std::printf ("benchmark: 10 s of stereo at 48 kHz, %d-sample frames, in %.1f ms (%.2f %% of one core)\n", e->hopSamples (f), seconds * 1000.0, seconds / 10.0 * 100.0);
+        if (f < 0)
+            std::printf ("benchmark: 10 s of stereo at 48 kHz, Voice on a phone, in %.1f ms (%.2f %% of one core)\n", seconds * 1000.0, seconds / 10.0 * 100.0);
+        else
+            std::printf ("benchmark: 10 s of stereo at 48 kHz, %d-sample frames, in %.1f ms (%.2f %% of one core)\n", e->hopSamples (f), seconds * 1000.0, seconds / 10.0 * 100.0);
     }
 }
 
@@ -556,6 +761,8 @@ int main()
     testCollapse();
     testLossAndSwirl();
     testMixAndListen();
+    testVoice();
+    testSpeaker();
     testNoClicks();
     testRealtimeAndStability();
     benchmark();
