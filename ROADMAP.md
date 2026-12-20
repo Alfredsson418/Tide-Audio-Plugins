@@ -41,10 +41,10 @@ A plug-in whose display feels empty, as Haze's did, gets one touch of character:
 | Pulse | The bulbs of an optical tremolo, one per channel, in white | Each channel's gain | Done |
 | Carve | A record-cutting lathe behind the spectrum; its head rides to where Carve cuts, and the groove keeps the last revolution | Where and how deep Carve cuts | Done |
 | Width | None: the stereo map already fills the display | | Not needed |
-| Swell | A motorised fader riding the volume shape | The volume shape at the playhead | |
+| Swell | A motorised fader near the shape's right edge, on its scale | The volume being played | Done |
 | Clip | None: the waveform and the curve already fill the display | | Not needed |
-| Align | A tape measure between two microphones, pulled out to the offset's distance, locking when it is found | The offset and the match | |
-| Erode | A MiniDisc, the lossy format, spinning behind the spectrum and skipping at each lost frame | Lost frames | |
+| Align | A tape measure along the offset strip, pulled out from 0 to the delay, marked every 10 cm | The delay | Done |
+| Erode | Half a MiniDisc, the lossy format, hanging from the top right behind the spectrum | Frames arriving spin it; each lost one makes it skip | Done |
 
 ## Suite work
 
