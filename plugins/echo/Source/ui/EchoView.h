@@ -26,7 +26,7 @@ public:
     /** Once per frame: the settings (with the host tempo), how lit each tap is (0..1, by index
         into getTaps(); may be shorter), how sharply the engine's repeats got louder since the last
         frame (dB, EngineMeters::maxWetRiseDb) and the seconds since then. A tap whose light jumps
-        up flashes its ring on the water, but only if the output really rose, and as strongly as
+        up flashes its playback head, but only if the output really rose, and as strongly as
         it did. Repaints only the clear area. */
     void setFrame (const dsp::EngineParams& params, const std::vector<float>& tapLights, float wetRiseDb, float dt);
 
@@ -63,7 +63,7 @@ private:
     void paintGrid (juce::Graphics&);
     void paintTaps (juce::Graphics&);
     void paintReadout (juce::Graphics&);
-    void paintPond (juce::Graphics&);
+    void paintTape (juce::Graphics&);
 
     juce::RangedAudioParameter &time, &note, &offset;
     juce::ParameterAttachment timeAttachment, noteAttachment, offsetAttachment;
@@ -72,11 +72,12 @@ private:
     std::vector<dsp::Engine::Tap> taps;
     std::vector<float> lights;
 
-    // Each tap's ring flashes as the repeat starts and fades back to its resting glow.
+    // Each tap's head flashes as the repeat starts and fades back to its resting glow.
     std::array<float, kMaxTaps> flashes {};
     std::array<float, kMaxTaps> previousLights {};
     float recentRiseDb = 0.0f; // the output's rise over the last few frames
     float spanSeconds = 1.0f;
+    float tapeSeconds = 0.0f; // how far the tape has run, wrapped, for its streaks
 
     juce::Rectangle<float> clear, plot;
     float centreY = 0.0f;

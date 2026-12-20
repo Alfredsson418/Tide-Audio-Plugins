@@ -9,8 +9,8 @@ namespace
     constexpr float kLabelRow = 20.0f;   // room below the plot for the time labels
     constexpr float kFloorDb = -60.0f;   // a tap this quiet has no height
     constexpr float kGrab = 8.0f;
-    constexpr float kFlashSeconds = 0.6f;    // how long a ring's flash takes to fade
-    constexpr float kFlashJump = 0.12f;      // how far a tap's light must jump in a frame to flash its ring
+    constexpr float kFlashSeconds = 0.6f;    // how long a head's flash takes to fade
+    constexpr float kFlashJump = 0.12f;      // how far a tap's light must jump in a frame to flash its head
     constexpr float kFlashFullRiseDb = 12.0f;   // an output rise this sharp gives a full flash
     constexpr float kFlashMinStrength = 0.15f;  // weaker than this, none
     constexpr float kRiseFallDbPerSecond = 200.0f; // the prediction and the output may be a frame or two apart
@@ -48,6 +48,7 @@ void EchoView::setFrame (const dsp::EngineParams& p, const std::vector<float>& t
 
     for (auto& f : flashes)
         f = juce::jmax (0.0f, f - dt / kFlashSeconds);
+    tapeSeconds = std::fmod (tapeSeconds + dt, 3600.0f);
     // The prediction says which repeat starts; the output says whether it did, and how sharply.
     recentRiseDb = std::max (wetRiseDb, recentRiseDb - kRiseFallDbPerSecond * dt);
     const float strength = juce::jlimit (0.0f, 1.0f, recentRiseDb / kFlashFullRiseDb);
@@ -127,7 +128,7 @@ void EchoView::paint (juce::Graphics& g)
 {
     drawStaticLayer (g);
     if constexpr (! tide::kLiteBuild)
-        paintPond (g); // a character touch: the lite build leaves it out
+        paintTape (g); // a character touch: the lite build leaves it out
     paintTaps (g);
     paintReadout (g);
 }
@@ -261,40 +262,105 @@ void EchoView::paintTaps (juce::Graphics& g)
     }
 }
 
-void EchoView::paintPond (juce::Graphics& g)
+void EchoView::paintTape (juce::Graphics& g)
 {
-    // Character: the repeats as rings on water spreading from the dry hit, one through the foot of
-    // each repeat: round near the hit, gently curved wavefronts further out. Left repeats ring the top half and right ones the
-    // bottom, so ping-pong alternates sides; each fades with the loop and brightens as it sounds.
+    // Character: a tape echo along the centre line. The tape runs from the record head at the dry
+    // hit past a playback head at each repeat, at the display's own time scale, so a point on it
+    // reaches each head exactly when that repeat sounds. Each head glows with its repeat's light,
+    // dims with the loop, and flashes as the repeat starts. Inside the plot, under the repeats.
     juce::Graphics::ScopedSaveState s (g);
     g.reduceClipRegion (plot.getSmallestIntegerContainer());
-    const float x0 = xForSeconds (0.0f);
-    const float squash = 1.0f;
-    for (int i = (int) taps.size(); --i >= 0;)
+
+    const float tapeHalf = 16.0f, headHalfWidth = 13.0f, headHalfHeight = 26.0f, rollerRadius = 20.0f;
+    // In from the left edge, over the record head at the dry hit, to a guide roller at the right end.
+    const float rightRoller = plot.getRight() - rollerRadius - 2.0f;
+    const auto tape = juce::Rectangle<float>::leftTopRightBottom (plot.getX(), centreY - tapeHalf, rightRoller, centreY + tapeHalf);
+
+    // One head per moment: in stereo the two channels repeat together and share it.
+    auto head = [&] (float x, float light, float loud, bool record)
+    {
+        const auto body = juce::Rectangle<float> (headHalfWidth * 2.0f, headHalfHeight * 2.0f).withCentre ({ x, centreY });
+        if (light > 0.01f)
+        {
+            g.setColour (colours::accent.withAlpha (0.16f * light));
+            g.fillRoundedRectangle (body.expanded (7.0f), headHalfWidth + 7.0f);
+        }
+        g.setColour (juce::Colour (0xff1a1c20).withAlpha (0.9f));
+        g.fillRoundedRectangle (body, headHalfWidth);
+        g.setColour ((record ? colours::text : colours::accent.interpolatedWith (colours::text, 0.5f))
+                         .withAlpha (0.10f + 0.10f * loud + 0.45f * light));
+        g.drawRoundedRectangle (body.reduced (0.5f), headHalfWidth, 1.2f);
+        // The head's face: the polished strip the tape runs over.
+        g.setColour (colours::text.withAlpha (0.05f + 0.10f * light));
+        g.fillRoundedRectangle (body.reduced (headHalfWidth * 0.45f, headHalfHeight * 0.25f), 2.0f);
+    };
+
+    struct Head { float seconds, light, loud; };
+    std::array<Head, kMaxTaps> heads {};
+    int count = 0;
+    for (int i = 0; i < (int) taps.size() && i < kMaxTaps; ++i)
     {
         const auto& tap = taps[(size_t) i];
         if (tap.seconds > spanSeconds)
             continue;
-        const float rx = xForSeconds (tap.seconds) - x0;
-        if (rx < 4.0f)
-            continue;
-        const float ry = rx * squash;
-        const float loud = tapHeight (tap.gain) / (plot.getHeight() * 0.5f - 6.0f);
         const float lit = i < (int) lights.size() ? lights[(size_t) i] : 0.0f;
-        const bool top = tap.channel == 0;
-        const float from = top ? -juce::MathConstants<float>::halfPi : juce::MathConstants<float>::halfPi;
-        auto ring = [&] (float inset, float alpha, float width)
+        const float flash = flashes[(size_t) i] * flashes[(size_t) i]; // lights at once, settles slowly
+        const float light = juce::jmin (1.0f, lit + 0.6f * flash);
+        const float loud = tapHeight (tap.gain) / (plot.getHeight() * 0.5f - 6.0f);
+        auto* same = std::find_if (heads.begin(), heads.begin() + count,
+                                   [&] (const Head& h) { return std::abs (h.seconds - tap.seconds) < 1.0e-4f; });
+        if (same != heads.begin() + count)
         {
-            juce::Path arc;
-            arc.addCentredArc (x0, centreY, rx - inset, ry - inset * squash, 0.0f, from, from + juce::MathConstants<float>::pi, true);
-            g.setColour (colours::accent.withAlpha (alpha));
-            g.strokePath (arc, juce::PathStrokeType (width));
-        };
-        // A crest and, just inside it, the fainter trough that makes it read as water.
-        // The flash eases out, so a ring lights at once and settles slowly.
-        const float flash = i < kMaxTaps ? flashes[(size_t) i] * flashes[(size_t) i] : 0.0f;
-        ring (0.0f, (0.05f + 0.10f * loud) + 0.30f * lit + 0.35f * flash, 1.2f + 0.6f * flash);
-        ring (5.0f, (0.02f + 0.04f * loud) + 0.10f * lit + 0.12f * flash, 1.0f);
+            same->light = juce::jmax (same->light, light);
+            same->loud = juce::jmax (same->loud, loud);
+        }
+        else
+            heads[(size_t) count++] = { tap.seconds, light, loud };
+    }
+
+    head (xForSeconds (0.0f), 0.0f, 0.5f, true); // record: the time to each playback head is its repeat's
+    for (int i = 0; i < count; ++i)
+        head (xForSeconds (heads[(size_t) i].seconds), heads[(size_t) i].light, heads[(size_t) i].loud, false);
+
+    // The tape over the heads: faint, with its edges and oxide streaks running to the right.
+    g.setColour (juce::Colour (0xff2a2622).withAlpha (0.55f));
+    g.fillRect (tape);
+    g.setColour (colours::text.withAlpha (0.09f));
+    g.fillRect (tape.withHeight (1.0f));
+    g.fillRect (tape.withY (tape.getBottom() - 1.0f).withHeight (1.0f));
+    const float pxPerSecond = plot.getWidth() / spanSeconds;
+    const float shift = std::fmod (tapeSeconds * pxPerSecond, 97.0f);
+    {
+        juce::Graphics::ScopedSaveState onTape (g);
+        g.reduceClipRegion (tape.getSmallestIntegerContainer());
+        for (float x = tape.getX() - 97.0f + shift; x < tape.getRight(); x += 97.0f)
+            for (int k = 0; k < 6; ++k)
+            {
+                // A fixed scatter inside each 97 px stretch, so the streaks read as texture, not a grid.
+                const float dx = (float) ((k * 37) % 97), dy = -11.0f + (float) ((k * 9) % 22);
+                g.setColour (colours::text.withAlpha (0.035f + 0.01f * (float) (k % 3)));
+                g.fillRect (juce::Rectangle<float> (x + dx, centreY + dy, 10.0f + (float) ((k * 7) % 12), 1.0f));
+            }
+    }
+
+    // Each head's gap shows through the tape: a thin line, lit like the head.
+    auto gap = [&] (float x, float light)
+    {
+        g.setColour (colours::accent.withAlpha (0.12f + 0.6f * light));
+        g.fillRect (juce::Rectangle<float> (x - 0.5f, centreY - tapeHalf + 2.0f, 1.0f, tapeHalf * 2.0f - 4.0f));
+    };
+    for (int i = 0; i < count; ++i)
+        gap (xForSeconds (heads[(size_t) i].seconds), heads[(size_t) i].light);
+
+    // The guide roller at the end of the loop.
+    for (float x : { rightRoller })
+    {
+        const auto roller = juce::Rectangle<float> (rollerRadius * 2.0f, rollerRadius * 2.0f).withCentre ({ x, centreY });
+        g.setColour (juce::Colour (0xff1a1c20).withAlpha (0.9f));
+        g.fillEllipse (roller);
+        g.setColour (colours::text.withAlpha (0.14f));
+        g.drawEllipse (roller.reduced (0.5f), 1.0f);
+        g.fillEllipse (juce::Rectangle<float> (5.0f, 5.0f).withCentre ({ x, centreY }));
     }
 }
 
