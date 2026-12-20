@@ -17,7 +17,8 @@ PulseView::PulseView()
     setOpaque (true);
     setTitle ("Modulation");
     setTooltip ("Two cycles of the gain the plug-in applies, against the beat: the left (or the lows) above the centre line, "
-                "the right (or the highs) below it. The line shows where it is now.");
+                "the right (or the highs) below it. Phase slides them along the beat. In Harmonic, the right channel's "
+                "lows and highs are the dashed lines. The line shows where it is now.");
 }
 
 void PulseView::setFrame (const dsp::EngineParams& p, float tempo, float playheadCycles, bool locked, std::array<float, 2> liveGains)
@@ -60,11 +61,13 @@ std::array<float, 2> PulseView::curveGains (double c) const noexcept
 {
     const double hz = dsp::Engine::rateHz (params, bpm);
     const auto minEdge = (float) std::min (0.25, dsp::Engine::kMinEdgeMs * 0.001 * hz);
-    const auto left = dsp::Engine::gains (params.mode, params.shape, c, params.smooth, minEdge, params.depth, 0);
+    // c is time against the beat; the cycle there has reached c + phase, so Phase slides the curves.
+    const double at = c + params.phase;
+    const auto left = dsp::Engine::gains (params.mode, params.shape, at, params.smooth, minEdge, params.depth, 0);
     if (params.mode == dsp::Mode::harmonic)
         return left; // lows, highs
     const double offset = params.mode == dsp::Mode::pan ? 0.0 : params.stereo; // pan ignores it, as the engine does
-    const auto right = dsp::Engine::gains (params.mode, params.shape, c + offset, params.smooth, minEdge, params.depth, 1);
+    const auto right = dsp::Engine::gains (params.mode, params.shape, at + offset, params.smooth, minEdge, params.depth, 1);
     return { left[0], right[0] };
 }
 
@@ -73,7 +76,7 @@ juce::String PulseView::staticKey() const
     // The background and the curves follow the size, the clear area and every setting that shapes the wave.
     return juce::String (getWidth()) + "x" + juce::String (getHeight()) + "|" + clear.toString()
          + "|" + juce::String ((int) params.mode) + juce::String ((int) params.shape) + "|" + juce::String (params.smooth, 3)
-         + "|" + juce::String (params.depth, 3) + "|" + juce::String (params.stereo, 3)
+         + "|" + juce::String (params.depth, 3) + "|" + juce::String (params.stereo, 3) + "|" + juce::String (params.phase, 3)
          + "|" + (params.sync ? juce::String (params.note) + "@" + juce::String (bpm, 1) : juce::String (params.rateHz, 3));
 }
 
@@ -215,6 +218,34 @@ void PulseView::paintCurves (juce::Graphics& g)
         g.strokePath (curve, juce::PathStrokeType (1.8f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
     }
 
+    if (params.mode == dsp::Mode::harmonic && params.stereo > 0.001f)
+    {
+        // The right channel's lows and highs, running the stereo offset ahead: fainter lines over
+        // the left's, so the offset shows even though each half is one band.
+        const double hz = dsp::Engine::rateHz (params, bpm);
+        const auto minEdge = (float) std::min (0.25, dsp::Engine::kMinEdgeMs * 0.001 * hz);
+        std::array<juce::Path, 2> right;
+        for (int i = 0; i <= steps; ++i)
+        {
+            const float c = (float) kCycles * (float) i / (float) steps;
+            const auto gains = dsp::Engine::gains (params.mode, params.shape, c + params.phase + params.stereo, params.smooth, minEdge, params.depth, 1);
+            const float x = xForCycles (c);
+            for (int half = 0; half < 2; ++half)
+            {
+                if (i == 0) right[(size_t) half].startNewSubPath (x, yForGain (gains[(size_t) half], half));
+                else        right[(size_t) half].lineTo (x, yForGain (gains[(size_t) half], half));
+            }
+        }
+        const float dashes[] = { 5.0f, 4.0f };
+        for (int half = 0; half < 2; ++half)
+        {
+            juce::Path dashed;
+            juce::PathStrokeType (1.2f).createDashedStroke (dashed, right[(size_t) half], dashes, 2);
+            g.setColour ((half == 1 ? highsColour() : colours::accent).withAlpha (0.55f));
+            g.fillPath (dashed);
+        }
+    }
+
     // The centre line both halves start from, over the bodies so it always reads: a dark gap
     // between the halves with a clear line along it.
     const float cy = plot.getCentreY();
@@ -227,7 +258,10 @@ void PulseView::paintCurves (juce::Graphics& g)
 void PulseView::paintLive (juce::Graphics& g)
 {
     // Playhead, and a dot on each curve at the gain the engine applies right now.
-    const float x = xForCycles (juce::jlimit (0.0f, (float) kCycles, playhead));
+    // The engine reports the cycle's phase, Phase included; the curves are drawn against the beat,
+    // so take it off again to put the playhead at the song's position.
+    const float atBeat = playhead - params.phase;
+    const float x = xForCycles (atBeat - (float) kCycles * std::floor (atBeat / (float) kCycles));
     g.setGradientFill (juce::ColourGradient (colours::accent.withAlpha (0.0f), x - 24.0f, 0.0f, colours::accent.withAlpha (0.10f), x, 0.0f, false));
     g.fillRect (juce::Rectangle<float> (x - 24.0f, plot.getY(), 24.0f, plot.getHeight()));
     g.setColour (colours::text.withAlpha (0.55f));

@@ -76,6 +76,11 @@ int main (int argc, char* argv[])
     // TIDE_SNAPSHOT_PRESET=<index> renders another factory preset (5, "Harmonic Shimmer", shows harmonic mode free running).
     const char* preset = std::getenv ("TIDE_SNAPSHOT_PRESET");
     processor.setCurrentProgram (preset != nullptr ? std::atoi (preset) : 8); // 8, "Stereo Flutter": two curves, locked
+    // TIDE_SNAPSHOT_PHASE / TIDE_SNAPSHOT_STEREO=<degrees> set Phase and Stereo on top of the preset.
+    for (auto [env, id] : { std::pair { "TIDE_SNAPSHOT_PHASE", tide::pulse::ids::phase }, std::pair { "TIDE_SNAPSHOT_STEREO", tide::pulse::ids::stereo } })
+        if (const char* value = std::getenv (env))
+            if (auto* param = processor.state.getParameter (id))
+                param->setValueNotifyingHost (param->convertTo0to1 ((float) std::atof (value)));
 
     std::unique_ptr<juce::AudioProcessorEditor> editorBase (processor.createEditor());
     auto& editor = dynamic_cast<tide::pulse::TidePulseEditor&> (*editorBase);
