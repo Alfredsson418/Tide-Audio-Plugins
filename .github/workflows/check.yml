@@ -27,8 +27,11 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       plugins: ${{ steps.list.outputs.plugins }}
+      build: ${{ steps.changes.outputs.build }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # to compare with the base
       - name: List the plug-ins
         id: list
         run: |
@@ -37,9 +40,30 @@ jobs:
           echo "plugins=$json" >> "$GITHUB_OUTPUT"
           echo "$json"
 
+      # A change to nothing but docs (Markdown, the screenshots, the issue forms, the licence)
+      # can't break a build, so it skips the plug-ins' jobs and All checks passes in seconds.
+      # Anything else builds, and so does everything on the way into main.
+      - name: Decide whether to build
+        id: changes
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+          TO_MAIN: ${{ github.base_ref == 'main' || github.ref == 'refs/heads/main' }}
+        run: |
+          build=true
+          if [[ "$EVENT" != workflow_dispatch && "$TO_MAIN" != true && -n "$BASE" && ! "$BASE" =~ ^0+$ ]] \
+              && files="$(git diff --name-only "$BASE...$HEAD")" && [[ -n "$files" ]]; then
+              code="$(grep -vE '\.md$|^plugins/[^/]+/docs/|^\.github/ISSUE_TEMPLATE/|^LICENSE$' <<< "$files" || true)"
+              if [[ -z "$code" ]]; then build=false; fi
+          fi
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+          echo "Build: $build"
+
   plugin:
     name: ${{ matrix.title }}
     needs: plan
+    if: needs.plan.outputs.build == 'true'
     runs-on: macos-15
     timeout-minutes: 60
     strategy:
