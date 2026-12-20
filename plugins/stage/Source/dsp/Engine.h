@@ -499,6 +499,8 @@ public:
     static constexpr double kMaxReflectionMs = 400.0;
     static constexpr double kDiffuseMs[2][2] = { { 5.3, 7.9 }, { 6.1, 8.7 } }; // per channel
     static constexpr float kRearHz = 2500.0f, kRearMix = 0.75f;     // behind: the top the ears hide
+    // ...and the outer ear's shadow, where hearing is keenest: behind sounds hollow, not just dull.
+    static constexpr float kRearDipHz = 4000.0f, kRearDipDb = -9.0f, kRearDipQ = 1.0f;
     static constexpr float kTailScale[kNumRooms] = { 0.35f, 0.6f, 0.85f, 1.0f };
     static constexpr float kTailRoomGain[kNumRooms] = { 0.8f, 1.0f, 1.1f, 1.2f };
     static constexpr float kTailCalibration = 0.2f;                 // set by testReverb's critical distance
@@ -532,6 +534,8 @@ public:
             w.prepare ((int) std::ceil ((kWobbleMs + kWobbleDepthMs) * 0.001 * sr) + 4);
         for (auto& f : rearLp)
             f.configure (1, prewarp (kRearHz, sr), 0.0f);
+        for (auto& f : rearDip)
+            f.set (prewarp (kRearDipHz, sr), kRearDipQ);
         reset();
     }
 
@@ -565,6 +569,8 @@ public:
         for (auto& w : wobble)
             w.clear();
         for (auto& f : rearLp)
+            f.reset();
+        for (auto& f : rearDip)
             f.reset();
         wobblePhase = 0.0f;
         wobbleDirty = false;
@@ -629,9 +635,11 @@ public:
             dl += (air[0].process<FilterMode::lowpass> (dl) - dl) * airMix;
             dr += (air[1].process<FilterMode::lowpass> (dr) - dr) * airMix;
             // Behind, the ears hide the top.
-            const float rear = rearMix.next();
+            const float rear = rearMix.next(), dip = rearDipGain.next();
             dl += (rearLp[0].process<FilterMode::lowpass> (dl) - dl) * rear;
             dr += (rearLp[1].process<FilterMode::lowpass> (dr) - dr) * rear;
+            dl = rearDip[0].bell (dl, dip);
+            dr = rearDip[1].bell (dr, dip);
             dl *= direct;
             dr *= direct;
 
@@ -904,7 +912,7 @@ private:
         roomFadeSent = roomFade;
 
         // Equal power from left to right, 0 dB in the middle: in stereo, ahead and behind pan alike,
-        // and the rear's darker top tells them apart.
+        // and the rear's darker, hollower top tells them apart.
         const float angle = (0.5f * dirX + 0.5f) * 0.5f * (float) kPi;
         set (panL, std::sqrt (2.0f) * std::cos (angle));
         set (panR, std::sqrt (2.0f) * std::sin (angle));
@@ -912,7 +920,9 @@ private:
         const float d = g.directM;
         set (widthNarrowing, std::clamp (std::sqrt (2.0f / d), 0.15f, 1.0f));
 
-        set (rearMix, kRearMix * std::clamp (-dirY, 0.0f, 1.0f));
+        const float behind = std::clamp (-dirY, 0.0f, 1.0f);
+        set (rearMix, kRearMix * behind);
+        set (rearDipGain, dbToGain (kRearDipDb * behind) - 1.0f);
 
         const float airHz = 20000.0f / (1.0f + smooth.air * 0.25f * (d - 1.0f));
         for (auto& f : air)
@@ -1013,10 +1023,11 @@ private:
     Section slapLp, rattleHp;
     std::array<Section, 2> rattleLow;
     float rattleEnv = 0.0f, drive = 0.0f;
-    Ramp panL, panR, directGain, levelGain, erGain, outGain, widthNarrowing, airBlend, rearMix, tapFade;
+    Ramp panL, panR, directGain, levelGain, erGain, outGain, widthNarrowing, airBlend, rearMix, rearDipGain, tapFade;
     Ramp tailSend, windGain;
     float dampingHz = 8000.0f;
     std::array<Section, 2> rearLp;
+    std::array<Svf, 2> rearDip;
 
     struct RoomTail
     {

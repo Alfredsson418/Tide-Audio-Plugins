@@ -6,7 +6,7 @@ Places a sound around you in a room (Audio Unit, AUv2 + AUv3, for macOS), part o
 
 ## Features
 
-- **Angle** (all the way round) and **Distance** (1 to 40 m): where the sound is. Drag the light in the display, or use the knobs (Option-click on the light puts it back). Behind you the sound loses some top.
+- **Angle** (all the way round) and **Distance** (1 to 40 m): where the sound is. Drag the light in the display, or use the knobs (Option-click on the light puts it back). Behind you the sound turns darker and hollower.
 - **Distance** works the way the ear hears it: the level falls (unless **Keep level** holds it), **Air** takes the highs, the image narrows (**Width** sets it up close), the room's reflections follow sooner after the sound, and more of the room's tail is heard than of the sound.
 - **Room:** Booth, Studio, Club or Hall. Their walls, floor and ceiling give the early reflections, at their **Reflections** level, and the room rings with its own tail, from a booth's quarter second to a hall's 2.6 s, at its **Reverb** level.
 - **Heard from**, with **How far in** to go from right there to fully in the place, to automate into a drop:

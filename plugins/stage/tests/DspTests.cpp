@@ -211,12 +211,19 @@ static void testAngle()
     p.angleDeg = 0.0f;
     CHECK (std::abs (gainAt (p, 440.0)) < 0.1, "the middle is not 0 dB: %.2f", gainAt (p, 440.0));
 
-    // Behind: the same in the middle, with less top, as the ears hide it.
+    // Behind: the same in the middle, with less top and a hollow where the outer ear shadows it.
     EngineParams behind = p;
     behind.angleDeg = 180.0f;
     const double lowDrop = gainAt (p, 200.0) - gainAt (behind, 200.0);
+    const double dipDrop = gainAt (p, 4000.0) - gainAt (behind, 4000.0);
     const double topDrop = gainAt (p, 8000.0) - gainAt (behind, 8000.0);
-    CHECK (std::abs (lowDrop) < 1.0 && topDrop > 6.0, "behind: %.1f dB lost at 200 Hz, %.1f at 8 kHz", lowDrop, topDrop);
+    std::printf ("  behind: %.1f dB lost at 200 Hz, %.1f at 4 kHz, %.1f at 8 kHz\n", lowDrop, dipDrop, topDrop);
+    CHECK (std::abs (lowDrop) < 1.0 && topDrop > 6.0 && dipDrop > topDrop, "behind: %.1f dB lost at 200 Hz, %.1f at 4 kHz, %.1f at 8 kHz",
+           lowDrop, dipDrop, topDrop);
+    // To the side, no colour yet.
+    EngineParams side = p;
+    side.angleDeg = -90.0f; // on the left, where gainAt listens
+    CHECK (std::abs (gainAt (side, 4000.0) - gainAt (side, 200.0)) < 0.5, "to the side is coloured");
     // Behind and to the right is still to the right.
     behind.angleDeg = 135.0f;
     auto e2 = make (sr, behind);
