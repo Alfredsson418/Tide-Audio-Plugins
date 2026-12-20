@@ -35,11 +35,11 @@ A plug-in whose display feels empty, as Haze's did, gets one touch of character:
 | Plug-in | Studio object | What moves it | Status |
 |---|---|---|---|
 | Haze | Two cassette reels behind the trace, the preset on the tape's label | The tape's speed, with its wow; they stop with the transport | Done |
-| Press | A moving-coil meter behind the spectrum: a faint scale and a muted amber needle, sprung like a VU | The gain reduction | Done |
+| Press | A moving-coil gain-reduction meter on its side beside the spectrum, level with the curve, the peak in Nixie tubes | The gain reduction | Done |
 | Shape | Not found yet: a ribbon of light, a prism, graphic-EQ faders and tuning forks were tried and turned down | | Open |
 | Echo | A tape echo's loop running past a row of playback heads, one at each repeat | Each head lights as its repeat sounds and dims with the feedback | Done |
 | Pulse | The bulbs of an optical tremolo, one per channel, in white | Each channel's gain | Done |
-| Carve | A record-cutting lathe behind the spectrum; its head rides to where Carve cuts, and the groove keeps the last revolution | Where and how deep Carve cuts | Done |
+| Carve | A moving-coil meter beside the spectrum, as Press's, of how much is carved; a lathe was tried and was too much | The share of the track's energy cut away | Done |
 | Width | None: the stereo map already fills the display | | Not needed |
 | Swell | A motorised fader near the shape's right edge, on its scale | The volume being played | Done |
 | Clip | None: the waveform and the curve already fill the display | | Not needed |
