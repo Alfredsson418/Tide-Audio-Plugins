@@ -1,6 +1,8 @@
-// Tide Digital — the sound of a lossy codec: an MDCT, a hearing model that decides what can be
-// thrown away, a bit budget, and the faults of a stream (packet loss, frame repeats). Header-only,
-// no JUCE, so tests/DspTests.cpp can run it on its own.
+// Tide Digital — what digital media and coding do to a sound, by type: a lossy codec (an MDCT, a
+// hearing model that decides what can be thrown away, a bit budget, and the faults of a stream),
+// an old sampler (few bits, a low rate, the aliasing left in), or a glitching player (a skipping
+// CD, buffer stutters, dropped packets). Header-only, no JUCE, so tests/DspTests.cpp can run it on
+// its own.
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
@@ -24,6 +26,15 @@ inline constexpr double kHopMs[kNumFrames] = { 2.667, 5.333, 10.667, 21.333 };
 inline constexpr float kMinBitrate = 6.0f, kMaxBitrate = 320.0f;
 inline constexpr float kMaxLowCutHz = 500.0f;
 inline constexpr float kLowCutOffHz = 5.0f; // "off" runs the filter here, far below anything heard
+
+/** The types, in the parameter's order. Codec is what Digital always was. */
+enum class Type { codec, sampler, glitch };
+inline constexpr int kNumTypes = 3;
+inline constexpr float kMinBits = 4.0f, kMaxBits = 16.0f;
+inline constexpr float kMinRateHz = 2000.0f, kMaxRateHz = 48000.0f;
+inline constexpr float kMaxDriveDb = 24.0f;
+inline constexpr float kMinGlitchMs = 10.0f, kMaxGlitchMs = 250.0f;
+inline constexpr int kMaxSkipSlices = 3; // a skip jumps back up to this many slices
 
 inline int hopFor (int frame, double sampleRate) noexcept
 {
@@ -68,6 +79,17 @@ struct EngineParams
     float mix = 1.0f;
     bool listenLost = false; // hear what is thrown away
     float lowCutHz = 0.0f;   // highpass before the codec, as a phone line's; below 1 Hz is off
+
+    Type type = Type::codec;
+    // Sampler
+    float bits = 12.0f;       // kMinBits..kMaxBits, fractions allowed so automation is smooth
+    float rateHz = 26000.0f;  // the sampler's own rate
+    float aliasing = 0.6f;    // 0..1: how much of the anti-alias and reconstruction filters is left out
+    float drive = 0.2f;       // 0..1: how hard the converter is hit
+    // Glitch (packet loss is `loss`)
+    float glitchMs = 60.0f;   // the length of a slice: each slice plays, skips, stutters or drops
+    float skips = 0.3f;       // 0..1: how often a slice jumps back, as a CD skips
+    float stutter = 0.2f;     // 0..1: how often a slice loops a short grain, as a starved buffer does
 };
 
 /** A frame's spectrum for the display: what went in and what came out, by display band. */
@@ -77,7 +99,7 @@ inline constexpr float kDisplayLowHz = 30.0f, kDisplayHighHz = 20000.0f;
 struct FrameView
 {
     std::array<float, kDisplayBands> inDb {}, outDb {};
-    float cutoffHz = 0.0f;
+    float cutoffHz = 0.0f;  // the codec's lowpass, or the sampler's Nyquist; 0 for none
     float keptShare = 1.0f; // share of the energy that came through
     bool lost = false;
 };
@@ -441,12 +463,246 @@ private:
 };
 
 //==============================================================================
+/** An old sampler: the converter driven into its ceiling, a sample-and-hold at its own rate, and
+    few bits, with the filters that should hide the aliasing only partly there. Per sample, both
+    channels. */
+class Sampler
+{
+public:
+    static constexpr double kGlideMs = 30.0;
+    static constexpr int kFilterUpdate = 32;
+
+    void prepare (double sampleRate)
+    {
+        sr = sampleRate;
+        glide = (float) std::exp (-1.0 / (kGlideMs * 0.001 * sr));
+        filterGlide = (float) std::exp (-(double) kFilterUpdate / (kGlideMs * 0.001 * sr));
+    }
+
+    void reset (const EngineParams& p) noexcept
+    {
+        for (auto& c : ch)
+            c = {};
+        logRate = std::log (rateTarget (p));
+        bits = p.bits;
+        aliasing = p.aliasing;
+        drive = p.drive;
+        phase = 1.0f;
+        sinceFilter = 0;
+        setFilters();
+    }
+
+    float rateHz() const noexcept { return std::exp (logRate); }
+
+    void process (float& l, float& r, bool stereo, const EngineParams& p) noexcept
+    {
+        bits = p.bits + (bits - p.bits) * glide;
+        aliasing = p.aliasing + (aliasing - p.aliasing) * glide;
+        drive = p.drive + (drive - p.drive) * glide;
+        if (sinceFilter-- <= 0)
+        {
+            const float target = std::log (rateTarget (p));
+            logRate = target + (logRate - target) * filterGlide;
+            setFilters();
+            sinceFilter = kFilterUpdate - 1;
+        }
+        const float gain = std::pow (10.0f, kMaxDriveDb * drive / 20.0f);
+        const float makeup = 1.0f / std::sqrt (gain);
+        const float steps = std::exp2 (std::clamp (bits, kMinBits, kMaxBits) - 1.0f);
+        const float filtered = 1.0f - std::clamp (aliasing, 0.0f, 1.0f);
+        phase += std::min (1.0f, std::exp (logRate) / (float) sr);
+        const bool hold = phase >= 1.0f;
+        if (hold)
+            phase -= 1.0f;
+        l = channel (ch[0], l, gain, makeup, steps, filtered, hold);
+        r = stereo ? channel (ch[1], r, gain, makeup, steps, filtered, hold) : l;
+    }
+
+private:
+    struct Channel
+    {
+        Butterworth4<FilterMode::lowpass> pre, post;
+        float held = 0.0f;
+    };
+
+    float channel (Channel& c, float x, float gain, float makeup, float steps, float filtered, bool hold) noexcept
+    {
+        // A converter clips at full scale; the makeup keeps the level roughly where it was.
+        const float driven = std::clamp (x * gain, -1.0f, 1.0f);
+        const float pre = driven + (c.pre.process (driven) - driven) * filtered;
+        if (hold)
+            c.held = std::round (pre * steps) / steps;
+        const float out = c.held + (c.post.process (c.held) - c.held) * filtered;
+        return out * makeup;
+    }
+
+    float rateTarget (const EngineParams& p) const noexcept { return std::clamp (p.rateHz, kMinRateHz, kMaxRateHz); }
+
+    void setFilters() noexcept
+    {
+        // Both filters sit just under the sampler's Nyquist, as a sampler's would.
+        const float g = prewarp (std::min (0.45 * (double) std::exp (logRate), 0.45 * sr), sr);
+        for (auto& c : ch)
+        {
+            c.pre.setCutoff (g);
+            c.post.setCutoff (g);
+        }
+    }
+
+    double sr = 48000.0;
+    std::array<Channel, 2> ch;
+    float glide = 0.0f, filterGlide = 0.0f;
+    float logRate = 0.0f, bits = 12.0f, aliasing = 0.0f, drive = 0.0f, phase = 1.0f;
+    int sinceFilter = 0;
+};
+
+//==============================================================================
+/** A player that glitches: the audio is cut into slices, and each slice plays on, jumps back (a
+    skipping CD), loops a short grain (a starved buffer) or drops out (a lost packet). Every jump
+    crossfades over a couple of milliseconds, so it stutters without clicking. With nothing
+    switched on it passes the input through, to the sample. */
+class Glitch
+{
+public:
+    static constexpr double kFadeMs = 2.0;
+
+    void prepare (double sampleRate)
+    {
+        sr = sampleRate;
+        int size = 1;
+        const double longest = (kMaxSkipSlices + 1) * kMaxGlitchMs * 0.001 * sr;
+        while (size < (int) longest + 1)
+            size <<= 1;
+        for (auto& b : buffer)
+            b.assign ((size_t) size, 0.0f);
+        mask = size - 1;
+        fadeLen = std::max (1, (int) std::lround (kFadeMs * 0.001 * sr));
+        reset();
+    }
+
+    void reset() noexcept
+    {
+        for (auto& b : buffer)
+            std::fill (b.begin(), b.end(), 0.0f);
+        random.seed (0x5bd1e995u);
+        write = read = previous = 0;
+        sliceLeft = 0;
+        fadeLeft = 0;
+        mode = Mode::play;
+        stutterSlices = 0;
+        gain = 1.0f;
+    }
+
+    /** Returns true at the start of each slice that glitches. */
+    bool process (float& l, float& r, bool stereo, const EngineParams& p) noexcept
+    {
+        buffer[0][(size_t) write] = l;
+        buffer[1][(size_t) write] = stereo ? r : l;
+        bool event = false;
+        if (sliceLeft <= 0)
+            event = startSlice (p);
+        --sliceLeft;
+
+        if (mode == Mode::stutter && ((read - loopStart) & mask) >= grain)
+            jump (loopStart);
+
+        float outL = buffer[0][(size_t) read], outR = buffer[1][(size_t) read];
+        if (fadeLeft > 0)
+        {
+            const float a = (float) fadeLeft / (float) fadeLen;
+            outL += (buffer[0][(size_t) previous] - outL) * a;
+            outR += (buffer[1][(size_t) previous] - outR) * a;
+            previous = (previous + 1) & mask;
+            --fadeLeft;
+        }
+        const float target = mode == Mode::drop ? 0.0f : 1.0f;
+        gain = gain < target ? std::min (target, gain + 1.0f / (float) fadeLen) : std::max (target, gain - 1.0f / (float) fadeLen);
+        l = outL * gain;
+        if (stereo)
+            r = outR * gain;
+        read = (read + 1) & mask;
+        write = (write + 1) & mask;
+        return event;
+    }
+
+private:
+    enum class Mode { play, skip, stutter, drop };
+
+    bool startSlice (const EngineParams& p)
+    {
+        const int len = std::max (4 * fadeLen, (int) std::lround (std::clamp (p.glitchMs, kMinGlitchMs, kMaxGlitchMs) * 0.001f * (float) sr));
+        sliceLeft = len;
+        if (stutterSlices > 0 && p.stutter > 0.0f)
+        {
+            --stutterSlices;
+            return true;
+        }
+        stutterSlices = 0;
+        const float pDrop = std::clamp (p.loss, 0.0f, 1.0f);
+        const float pSkip = 0.4f * std::clamp (p.skips, 0.0f, 1.0f);
+        const float pStutter = 0.4f * std::clamp (p.stutter, 0.0f, 1.0f);
+        // Draw only when something can happen, so a glitch with nothing on stays the input.
+        const float u = pDrop + pSkip + pStutter > 0.0f ? random.next() : 1.0f;
+        if (u < pDrop)
+        {
+            mode = Mode::drop;
+            toNow();
+            return true;
+        }
+        if (u < pDrop + pSkip)
+        {
+            mode = Mode::skip;
+            const int slices = 1 + std::min (kMaxSkipSlices - 1, (int) (random.next() * (float) kMaxSkipSlices));
+            jump ((write - slices * len) & mask);
+            return true;
+        }
+        if (u < pDrop + pSkip + pStutter)
+        {
+            mode = Mode::stutter;
+            grain = std::max (4 * fadeLen, len >> (1 + std::min (2, (int) (random.next() * 3.0f))));
+            loopStart = (write - grain) & mask;
+            stutterSlices = random.next() < 0.5f ? 1 : 0;
+            jump (loopStart);
+            return true;
+        }
+        mode = Mode::play;
+        toNow();
+        return false;
+    }
+
+    void toNow() noexcept
+    {
+        if (read != write)
+            jump (write);
+    }
+
+    void jump (int to) noexcept
+    {
+        previous = read;
+        read = to;
+        fadeLeft = fadeLen;
+    }
+
+    double sr = 48000.0;
+    std::array<std::vector<float>, 2> buffer;
+    int mask = 0, write = 0, read = 0, previous = 0, fadeLen = 1, fadeLeft = 0;
+    int sliceLeft = 0, loopStart = 0, grain = 1, stutterSlices = 0;
+    Mode mode = Mode::play;
+    float gain = 1.0f;
+    Random random;
+};
+
+//==============================================================================
 class Engine
 {
 public:
     static constexpr int kMaxChannels = 2;
     static constexpr double kSwitchFadeMs = 20.0, kMixGlideMs = 20.0, kListenFadeMs = 15.0, kLowCutGlideMs = 30.0;
     static constexpr int kLowCutUpdate = 32; // samples between cutoff updates: tan() is too dear per sample
+    // The sampler and glitch chains come after the codec's frames. Their frame is only for the
+    // display: they hand the MDCT their output, which it gives back whole.
+    static constexpr int kSamplerChain = kNumFrames, kGlitchChain = kNumFrames + 1, kNumChains = kNumFrames + 2;
+    static constexpr int kEffectFrame = 2;
 
     void prepare (double sampleRate)
     {
@@ -454,7 +710,9 @@ public:
         maxHop = hopFor (kNumFrames - 1, sr);
         latency = 2 * maxHop;
         for (int f = 0; f < kNumFrames; ++f)
-            chains[(size_t) f].prepare (hopFor (f, sr), sr, latency);
+            chains[(size_t) f].prepare (hopFor (f, sr), sr, latency, Type::codec);
+        chains[kSamplerChain].prepare (hopFor (kEffectFrame, sr), sr, latency, Type::sampler);
+        chains[kGlitchChain].prepare (hopFor (kEffectFrame, sr), sr, latency, Type::glitch);
         int size = 1;
         while (size < latency + 1)
             size <<= 1;
@@ -504,8 +762,8 @@ public:
         sinceLowCut = 0;
         lowCutOn = params.lowCutHz >= 1.0f ? 1.0f : 0.0f;
         for (auto& c : chains)
-            c.reset();
-        active = std::clamp (params.frame, 0, kNumFrames - 1);
+            c.reset (params);
+        active = targetChain();
         pending = -1;
         fade = 0.0f;
         mix = params.mix;
@@ -527,12 +785,13 @@ public:
     {
         numChannels = std::clamp (numChannels, 1, kMaxChannels);
         const bool stereo = numChannels > 1;
-        const int target = std::clamp (params.frame, 0, kNumFrames - 1);
+        const int target = targetChain();
         if (target != active && target != pending)
         {
-            // The new frame size runs unheard until its buffers hold real audio, then crossfades in.
+            // The new frame size, or type, runs unheard until its buffers hold real audio, then
+            // crossfades in.
             pending = target;
-            chains[(size_t) pending].reset();
+            chains[(size_t) pending].reset (params);
             fade = 0.0f;
         }
         else if (target == active && pending >= 0)
@@ -608,25 +867,37 @@ private:
     struct Lane
     {
         std::vector<float> in, out, coeffs, decoded, frame;
+        std::vector<float> clean, cleanCoeffs; // the sampler's and glitch's input, for the display
     };
 
     struct Chain
     {
+        Type type = Type::codec;
         Mdct mdct;
         Codec codec;
+        Sampler sampler;
+        Glitch glitch;
+        bool glitched = false; // a slice glitched during this frame
         std::array<Lane, 2> lanes;
         std::vector<int> displayBand;
         std::array<int, kDisplayBands> fillBin {};
         FrameView view;
         int pad = 0, pos = 0, filled = 0;
 
-        void prepare (int hop, double sampleRate, int totalLatency)
+        void prepare (int hop, double sampleRate, int totalLatency, Type chainType)
         {
+            type = chainType;
             mdct.prepare (hop);
             codec.prepare (hop, sampleRate);
+            if (type == Type::sampler)
+                sampler.prepare (sampleRate);
+            if (type == Type::glitch)
+                glitch.prepare (sampleRate);
             pad = totalLatency - 2 * hop;
             for (auto& l : lanes)
             {
+                l.clean.assign (type == Type::codec ? 0 : (size_t) (2 * hop), 0.0f);
+                l.cleanCoeffs.assign (type == Type::codec ? 0 : (size_t) hop, 0.0f);
                 l.in.assign ((size_t) (2 * hop), 0.0f);
                 l.out.assign ((size_t) (2 * hop), 0.0f);
                 l.frame.assign ((size_t) (2 * hop), 0.0f);
@@ -635,14 +906,20 @@ private:
             }
         }
 
-        void reset() noexcept
+        void reset (const EngineParams& p) noexcept
         {
             for (auto& l : lanes)
             {
                 std::fill (l.in.begin(), l.in.end(), 0.0f);
                 std::fill (l.out.begin(), l.out.end(), 0.0f);
+                std::fill (l.clean.begin(), l.clean.end(), 0.0f);
             }
             codec.reset();
+            if (type == Type::sampler)
+                sampler.reset (p);
+            if (type == Type::glitch)
+                glitch.reset();
+            glitched = false;
             pos = 0;
             filled = 0;
         }
@@ -655,8 +932,18 @@ private:
     {
         const int n = c.mdct.size();
         const int at = (writePos - c.pad) & historyMask;
-        const float l = coded[0][(size_t) at], r = coded[1][(size_t) at];
+        float l = coded[0][(size_t) at], r = coded[1][(size_t) at];
         const int lanes = stereo ? 2 : 1;
+        if (c.type != Type::codec)
+        {
+            c.lanes[0].clean[(size_t) (n + c.pos)] = stereo ? 0.5f * (l + r) : l;
+            if (stereo)
+                c.lanes[1].clean[(size_t) (n + c.pos)] = 0.5f * (l - r);
+            if (c.type == Type::sampler)
+                c.sampler.process (l, r, stereo, params);
+            else
+                c.glitched |= c.glitch.process (l, r, stereo, params);
+        }
         c.lanes[0].in[(size_t) (n + c.pos)] = stereo ? 0.5f * (l + r) : l;
         if (stereo)
             c.lanes[1].in[(size_t) (n + c.pos)] = 0.5f * (l - r);
@@ -673,10 +960,46 @@ private:
         std::array<float*, 2> coeffs { c.lanes[0].coeffs.data(), c.lanes[1].coeffs.data() };
         for (int i = 0; i < lanes; ++i)
             c.mdct.forward (c.lanes[(size_t) i].in.data(), coeffs[(size_t) i]);
-        if (report && sink != nullptr)
-            accumulate (c, coeffs.data(), lanes, c.view.inDb);
-        c.codec.process (coeffs.data(), lanes, params);
-        if (report && sink != nullptr)
+        if (c.type != Type::codec)
+        {
+            // The sampler and glitch have done their work already; the MDCT gives their output
+            // back whole. Their input is analysed too, so the display can show what changed.
+            if (report && sink != nullptr)
+            {
+                std::array<float*, 2> clean { c.lanes[0].cleanCoeffs.data(), c.lanes[1].cleanCoeffs.data() };
+                double in = 0.0, err = 0.0;
+                for (int i = 0; i < lanes; ++i)
+                {
+                    c.mdct.forward (c.lanes[(size_t) i].clean.data(), clean[(size_t) i]);
+                    for (int k = 0; k < n; ++k)
+                    {
+                        const double d = (double) clean[(size_t) i][k] - coeffs[(size_t) i][k];
+                        in += (double) clean[(size_t) i][k] * clean[(size_t) i][k];
+                        err += d * d;
+                    }
+                }
+                accumulate (c, clean.data(), lanes, c.view.inDb);
+                accumulate (c, coeffs.data(), lanes, c.view.outDb);
+                for (auto* bandsDb : { &c.view.inDb, &c.view.outDb })
+                    for (auto& v : *bandsDb)
+                        v = 10.0f * std::log10 (v + 1.0e-12f);
+                c.view.keptShare = in > 1.0e-12 ? (float) std::clamp (1.0 - err / in, 0.0, 1.0) : 1.0f;
+                c.view.cutoffHz = c.type == Type::sampler ? 0.5f * c.sampler.rateHz() : 0.0f;
+                c.view.lost = c.glitched;
+                sink->pushFrame (c.view);
+            }
+            c.glitched = false;
+            for (auto& lane : c.lanes)
+                if (! lane.clean.empty())
+                    std::copy (lane.clean.begin() + n, lane.clean.end(), lane.clean.begin());
+        }
+        else
+        {
+            if (report && sink != nullptr)
+                accumulate (c, coeffs.data(), lanes, c.view.inDb);
+            c.codec.process (coeffs.data(), lanes, params);
+        }
+        if (c.type == Type::codec && report && sink != nullptr)
         {
             accumulate (c, coeffs.data(), lanes, c.view.outDb);
             float in = 0.0f, out = 0.0f;
@@ -725,6 +1048,17 @@ private:
         }
     }
 
+    int targetChain() const noexcept
+    {
+        switch (params.type)
+        {
+            case Type::sampler: return kSamplerChain;
+            case Type::glitch: return kGlitchChain;
+            case Type::codec: break;
+        }
+        return std::clamp (params.frame, 0, kNumFrames - 1);
+    }
+
     float lowCutTarget() const noexcept { return std::clamp (params.lowCutHz, kLowCutOffHz, kMaxLowCutHz); }
     void setLowCut (float hz) noexcept
     {
@@ -735,7 +1069,7 @@ private:
 
     double sr = 48000.0;
     int maxHop = 1024, latency = 2048;
-    std::array<Chain, kNumFrames> chains;
+    std::array<Chain, kNumChains> chains;
     std::array<std::vector<float>, 2> history, coded; // the input as it is, and through the low cut
     std::array<Butterworth4<FilterMode::highpass>, 2> lowCut;
     float lowCutHz = kLowCutOffHz, lowCutCoeff = 0.0f, lowCutOn = 0.0f; // lowCutOn fades like the listen

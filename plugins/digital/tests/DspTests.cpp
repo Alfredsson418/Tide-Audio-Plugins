@@ -151,6 +151,7 @@ static double toneAmp (const std::vector<float>& x, double hz, double sr, size_t
 }
 
 static double db (double v) { return 20.0 * std::log10 (v + 1e-30); }
+static double roughness (const std::vector<float>& x, size_t from, size_t to);
 
 // ---------------------------------------------------------------------------
 static void testMdct()
@@ -433,6 +434,152 @@ static double roughness (const std::vector<float>& x, size_t from, size_t to)
     return worst;
 }
 
+static EngineParams typed (Type t)
+{
+    EngineParams p = at (192.0f);
+    p.type = t;
+    if (t == Type::glitch)
+        p.skips = p.stutter = 0.0f;
+    return p;
+}
+
+static void testTypes()
+{
+    std::printf ("sampler and glitch types\n");
+    const double sr = 48000.0;
+    const auto x = music (sr, 2.0);
+    const size_t from = (size_t) (0.3 * sr);
+
+    // A glitch with nothing on is the input, delayed by the same latency.
+    {
+        auto e = make (sr, typed (Type::glitch));
+        const int d = e->latencySamples();
+        const auto y = run (*e, x);
+        CHECK (snrDb (x.l, y.l, d, from) > 90.0 && snrDb (x.r, y.r, d, from) > 90.0, "glitch with nothing on: SNR %.1f / %.1f dB",
+               snrDb (x.l, y.l, d, from), snrDb (x.r, y.r, d, from));
+    }
+
+    // The sampler lines up with the dry too.
+    {
+        EngineParams p = typed (Type::sampler);
+        p.bits = kMaxBits;
+        p.rateHz = kMaxRateHz;
+        p.aliasing = 1.0f;
+        p.drive = 0.0f;
+        auto e = make (sr, p);
+        const int d = e->latencySamples();
+        const auto y = run (*e, x);
+        const double on = snrDb (x.l, y.l, d, from), off = snrDb (x.l, y.l, d + 16, from);
+        CHECK (on > 60.0 && on > off + 30.0, "16-bit sampler at the full rate: SNR %.1f dB aligned, %.1f dB off by 16", on, off);
+    }
+
+    // Fewer bits, more noise: about 6 dB a bit.
+    auto bitsSnr = [&] (float bits)
+    {
+        EngineParams p = typed (Type::sampler);
+        p.bits = bits;
+        p.rateHz = kMaxRateHz;
+        p.aliasing = 1.0f;
+        p.drive = 0.0f;
+        auto e = make (sr, p);
+        const auto in = sine (997.0, sr, 1.0, 0.5f);
+        const auto y = run (*e, mono (in));
+        return snrDb (in, y.l, e->latencySamples(), from);
+    };
+    const double s4 = bitsSnr (4.0f), s8 = bitsSnr (8.0f), s12 = bitsSnr (12.0f);
+    CHECK (s4 > 12.0 && s4 < 30.0 && s8 > s4 + 18.0 && s12 > s8 + 18.0 && s12 < 80.0, "bits: SNR %.1f / %.1f / %.1f dB at 4 / 8 / 12 bits", s4, s8, s12);
+
+    // At a low rate, a high tone folds down; the filters keep most of it out.
+    auto alias = [&] (float aliasing)
+    {
+        EngineParams p = typed (Type::sampler);
+        p.bits = kMaxBits;
+        p.rateHz = 8000.0f;
+        p.aliasing = aliasing;
+        p.drive = 0.0f;
+        auto e = make (sr, p);
+        const auto y = run (*e, mono (sine (7000.0, sr, 1.0, 0.5f)));
+        return db (toneAmp (y.l, 1000.0, sr, from));
+    };
+    const double folded = alias (1.0f), filtered = alias (0.0f);
+    CHECK (folded > -20.0 && filtered < folded - 15.0, "aliasing: the 1 kHz fold of 7 kHz at %.1f dB left in, %.1f dB filtered", folded, filtered);
+
+    // The display hears what the sampler threw away, and where its Nyquist is.
+    {
+        struct Sink : FrameSink
+        {
+            float kept = 1.0f, cutoff = 0.0f;
+            int frames = 0, lost = 0;
+            void pushFrame (const FrameView& f) noexcept override { kept = f.keptShare; cutoff = f.cutoffHz; ++frames; lost += f.lost ? 1 : 0; }
+        } sink;
+        EngineParams p = typed (Type::sampler);
+        p.bits = 4.0f;
+        p.rateHz = 11000.0f;
+        auto e = make (sr, p);
+        run (*e, x, 256, &sink);
+        CHECK (sink.frames > 0 && sink.kept < 0.99f && std::abs (sink.cutoff - 5500.0f) < 50.0f, "sampler display: kept %.3f, edge %.0f Hz", sink.kept, sink.cutoff);
+
+        Sink glitchSink;
+        EngineParams g = typed (Type::glitch);
+        g.skips = 1.0f;
+        auto ge = make (sr, g);
+        run (*ge, x, 256, &glitchSink);
+        CHECK (glitchSink.lost > 0 && glitchSink.cutoff == 0.0f, "glitch display: %d of %d frames glitched", glitchSink.lost, glitchSink.frames);
+    }
+
+    // A rate change glides: the sample-and-hold's steps are rougher at some rates than others, so
+    // the glide is judged against the roughest rate it passes through, held still.
+    {
+        const auto in = sine (440.0, sr, 1.0, 0.3f);
+        EngineParams p = typed (Type::sampler);
+        p.aliasing = 0.0f;
+        double steady = 0.0;
+        for (float hz = 6000.0f; hz <= 26001.0f; hz *= 1.05f)
+        {
+            p.rateHz = hz;
+            auto e = make (sr, p);
+            const auto y = run (*e, mono (in));
+            steady = std::max (steady, roughness (y.l, (size_t) (0.5 * sr), y.l.size()));
+        }
+        p.rateHz = 26000.0f;
+        auto e = make (sr, p);
+        Stereo y = mono (in);
+        for (size_t done = 0; done < in.size(); done += 128)
+        {
+            if (done >= (size_t) (0.5 * sr))
+                p.rateHz = 6000.0f;
+            const int len = (int) std::min<size_t> (128, in.size() - done);
+            float* ch[] = { y.l.data() + done, y.r.data() + done };
+            e->setParams (p);
+            e->process (ch, 2, len);
+        }
+        const double gliding = roughness (y.l, (size_t) (0.4 * sr), y.l.size());
+        CHECK (gliding < 1.3 * steady, "sampler rate change: second difference %.4f, %.4f at the roughest steady rate", gliding, steady);
+    }
+
+    // Glitches are seeded, change the sound, and every jump is faded.
+    {
+        EngineParams p = typed (Type::glitch);
+        p.skips = 1.0f;
+        p.stutter = 1.0f;
+        p.loss = 0.3f;
+        p.glitchMs = 40.0f;
+        auto a = make (sr, p);
+        auto b = make (sr, p);
+        const auto in = sine (440.0, sr, 2.0, 0.3f);
+        const auto ya = run (*a, mono (in)), yb = run (*b, mono (in));
+        CHECK (ya.l == yb.l, "glitch renders differ");
+        CHECK (snrDb (in, ya.l, a->latencySamples(), from) < 10.0, "glitch changes too little: SNR %.1f dB", snrDb (in, ya.l, a->latencySamples(), from));
+        const double rough = roughness (ya.l, from, ya.l.size());
+        CHECK (rough < 0.02, "a glitch jump clicks: second difference %.4f", rough);
+        int silent = 0;
+        const size_t win = (size_t) (0.005 * sr);
+        for (size_t i = from; i + win < ya.l.size(); i += win)
+            silent += energy (ya.l, i, i + win) < 1e-6 ? 1 : 0;
+        CHECK (silent > 10, "packet loss drops too little: %d silent 5 ms windows", silent);
+    }
+}
+
 static void testNoClicks()
 {
     std::printf ("no clicks on any change\n");
@@ -451,6 +598,9 @@ static void testNoClicks()
         // On the antiphase signal below, full collapse leaves silence: mix and listen then jump
         // between silence and the whole signal, where a missing glide would show.
         { "mix", with ([] (EngineParams& p) { p.collapse = 1.0f; }), with ([] (EngineParams& p) { p.collapse = 1.0f; p.mix = 0.0f; }) },
+        { "codec to sampler", base, with ([] (EngineParams& p) { p.type = Type::sampler; p.aliasing = 0.0f; }) },
+        { "sampler to glitch", with ([] (EngineParams& p) { p.type = Type::sampler; p.aliasing = 0.0f; }), with ([] (EngineParams& p) { p.type = Type::glitch; p.skips = p.stutter = 0.0f; }) },
+        { "glitch to codec", with ([] (EngineParams& p) { p.type = Type::glitch; p.skips = p.stutter = 0.0f; }), base },
         { "listen", with ([] (EngineParams& p) { p.collapse = 1.0f; }), with ([] (EngineParams& p) { p.collapse = 1.0f; p.listenLost = true; }) },
     };
     for (const auto& c : changes)
@@ -501,6 +651,14 @@ static void testRealtimeAndStability()
             p.mix = u (rng);
             p.listenLost = u (rng) > 0.8f;
             p.lowCutHz = u (rng) > 0.5f ? kMaxLowCutHz * u (rng) : 0.0f;
+            p.type = (Type) ((int) (u (rng) * kNumTypes) % kNumTypes);
+            p.bits = kMinBits + (kMaxBits - kMinBits) * u (rng);
+            p.rateHz = kMinRateHz + (kMaxRateHz - kMinRateHz) * u (rng);
+            p.aliasing = u (rng);
+            p.drive = u (rng);
+            p.glitchMs = kMinGlitchMs + (kMaxGlitchMs - kMinGlitchMs) * u (rng);
+            p.skips = u (rng);
+            p.stutter = u (rng);
             e->setParams (p);
         }
         for (int i = 0; i < 512; ++i)
@@ -556,6 +714,7 @@ int main()
     testCollapse();
     testLossAndSwirl();
     testMixAndListen();
+    testTypes();
     testNoClicks();
     testRealtimeAndStability();
     benchmark();
