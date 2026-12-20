@@ -67,6 +67,11 @@ private:
     void paintKey (juce::Graphics&);
     void paintTrack (juce::Graphics&);
     void paintHandles (juce::Graphics&);
+    void paintLacquer (juce::Graphics&); // cached: the disc, its grooves and label
+    void paintLathe (juce::Graphics&);   // live: the groove being cut and the cutting head
+    juce::Point<float> discCentre() const noexcept;
+    float discRadius() const noexcept;
+    int grooveStepUnderStylus() const noexcept;
 
     juce::RangedAudioParameter &threshold, &depth, &low, &high;
     std::array<std::unique_ptr<juce::ParameterAttachment>, 4> attachments; // carry the drag gestures
@@ -80,6 +85,15 @@ private:
     // One entry per sample point across the plot, so the cut's area lines up with both track lines.
     std::vector<float> curveX, curveFreqs, keyCurve, inCurve, outCurve;
     Handle hover = Handle::none, dragging = Handle::none;
+
+    // The lathe: how far the disc has turned, and the groove cut over its last revolution: at each
+    // angle on the disc, the cut's strength (0..1) and where the head was (0 at the rim, 1 at the label).
+    static constexpr int kGrooveSteps = 240;
+    std::array<float, kGrooveSteps> groove {}, grooveTravel {};
+    float headTravel = 0.3f; // where the cutting head is now, gliding toward the cut's frequency
+    float discTurn = 0.0f; // radians
+    int lastGrooveStep = -1;
+    double lastFrameSeconds = 0.0;
 
     struct StaticLayer
     {

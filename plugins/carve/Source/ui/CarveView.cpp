@@ -5,6 +5,7 @@ namespace tide::carve
 {
 namespace
 {
+    constexpr float kLatheFade = 0.5f; // the lathe stays quiet behind a busy display
     constexpr float kTopDb = 0.0f; // the level scale, dB RMS per band
     constexpr float kBottomDb = -72.0f;
     constexpr float kGrab = 7.0f;
@@ -73,6 +74,40 @@ void CarveView::setFrame (const dsp::EngineParams& p, const std::array<float, ds
                 m *= sections[(size_t) k].magnitudeSquared (curveFreqs[i] / dsp::Engine::bandHz (k));
         outCurve[i] = inCurve[i] + (float) (10.0 * std::log10 (std::max (1e-12, m)));
     }
+
+    // The lathe turns at 33 1/3 rpm and cuts the groove under its stylus as deep as the deepest cut now.
+    const double now = juce::Time::getMillisecondCounterHiRes() * 0.001;
+    const float dt = lastFrameSeconds > 0.0 ? (float) juce::jlimit (0.0, 0.1, now - lastFrameSeconds) : 0.0f;
+    lastFrameSeconds = now;
+    discTurn = std::fmod (discTurn + juce::MathConstants<float>::twoPi * (100.0f / 3.0f / 60.0f) * dt, juce::MathConstants<float>::twoPi);
+    // The head goes where the cut is: its centre of weight in log frequency, from the rim for the
+    // lows to the label for the highs. It glides there, and stays put while nothing is cut.
+    float deepest = 0.0f, weight = 0.0f, weightedBand = 0.0f;
+    for (int k = 0; k < numActive; ++k)
+    {
+        const float cut = -juce::jmin (0.0f, bells[(size_t) k]);
+        deepest = juce::jmax (deepest, cut);
+        weight += cut;
+        weightedBand += cut * (float) k; // the bands are evenly spaced in log frequency
+    }
+    const float strength = juce::jlimit (0.0f, 1.0f, deepest / juce::jmax (1.0f, params.depthDb));
+    if (weight > 0.05f)
+    {
+        const float target = juce::jlimit (0.0f, 1.0f, weightedBand / weight / (float) juce::jmax (1, dsp::kNumBands - 1));
+        headTravel += (target - headTravel) * (1.0f - std::exp (-dt / 0.08f));
+    }
+    const int step = grooveStepUnderStylus();
+    if (lastGrooveStep < 0)
+        lastGrooveStep = step;
+    // Fill every step the disc passed under the stylus since the last frame, so the groove has no gaps.
+    for (int k = lastGrooveStep; k != step; k = (k + kGrooveSteps - 1) % kGrooveSteps)
+    {
+        groove[(size_t) k] = strength;
+        grooveTravel[(size_t) k] = headTravel;
+    }
+    groove[(size_t) step] = strength;
+    grooveTravel[(size_t) step] = headTravel;
+    lastGrooveStep = step;
 
     // Only the clear area moves; repainting all of it would redraw every glass panel too.
     repaint (clear.getSmallestIntegerContainer());
@@ -198,6 +233,8 @@ void CarveView::paint (juce::Graphics& g)
     drawStaticLayer (g);
     juce::Graphics::ScopedSaveState s (g);
     g.reduceClipRegion (clear.getSmallestIntegerContainer());
+    if constexpr (! tide::kLiteBuild)
+        paintLathe (g);
     paintKey (g);
     paintTrack (g);
     paintHandles (g);
@@ -228,6 +265,8 @@ void CarveView::drawStaticLayer (juce::Graphics& g)
         lg.addTransform (juce::AffineTransform::scale (scale));
         paintBackground (lg);
         paintGrid (lg);
+        if constexpr (! tide::kLiteBuild)
+            paintLacquer (lg); // a character touch: the lite build leaves it out
         layer->key = staticId;
         layer->scale = scale;
     }
@@ -359,6 +398,121 @@ void CarveView::paintTrack (juce::Graphics& g)
     strokeDashed (g, linePath (inCurve), 1.2f);
     g.setColour (colours::accent.brighter (0.3f));
     g.strokePath (linePath (outCurve), juce::PathStrokeType (1.8f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+}
+
+//==============================================================================
+// Character: a record-cutting lathe. A lacquer disc turns behind the spectrum at 33 1/3 rpm. The
+// cutting head rides a carriage across the disc to where Carve cuts, the rim for the lows and the
+// label for the highs, and its stylus cuts the groove in amber, as deep as Carve's deepest cut.
+// The groove behind it holds the last revolution: how much was cut, and where. The disc is in the
+// cached layer; only the groove and the head are drawn each frame, inside the plot.
+
+namespace
+{
+    constexpr float kStylusAngle = 0.55f;     // where the stylus sits on the disc, clockwise from the top
+    constexpr float kRimRadius = 0.94f, kLabelRadius = 0.32f; // the head's travel, of the disc's radius
+}
+
+juce::Point<float> CarveView::discCentre() const noexcept { return { plot.getCentreX(), plot.getCentreY() + plot.getHeight() * 0.04f }; }
+float CarveView::discRadius() const noexcept { return plot.getHeight() * 0.47f; }
+
+int CarveView::grooveStepUnderStylus() const noexcept
+{
+    // The disc turns clockwise; the step under the stylus is the stylus's angle in the disc's frame.
+    const float a = std::fmod (kStylusAngle - discTurn + 2.0f * juce::MathConstants<float>::twoPi, juce::MathConstants<float>::twoPi);
+    return juce::jlimit (0, kGrooveSteps - 1, (int) (a / juce::MathConstants<float>::twoPi * (float) kGrooveSteps));
+}
+
+void CarveView::paintLacquer (juce::Graphics& g)
+{
+    juce::Graphics::ScopedSaveState s (g);
+    g.reduceClipRegion (plot.getSmallestIntegerContainer());
+    const auto c = discCentre();
+    const float r = discRadius();
+    auto circle = [&] (float radius) { return juce::Rectangle<float> (radius * 2.0f, radius * 2.0f).withCentre (c); };
+
+    g.setColour (juce::Colour (0xff0c0d10).withAlpha (kLatheFade * 0.75f));
+    g.fillEllipse (circle (r));
+    g.setColour (colours::text.withAlpha (kLatheFade * 0.12f));
+    g.drawEllipse (circle (r).reduced (0.5f), 1.0f);
+    // Faint grooves across the span the head travels, as on a cut record.
+    for (float t = 0.30f; t < 0.975f; t += 0.03f)
+    {
+        g.setColour (colours::text.withAlpha (kLatheFade * 0.035f));
+        g.drawEllipse (circle (r * t), 1.0f);
+    }
+    // The label and the spindle.
+    g.setColour (colours::text.withAlpha (kLatheFade * 0.06f));
+    g.fillEllipse (circle (r * 0.26f));
+    g.setColour (colours::text.withAlpha (kLatheFade * 0.12f));
+    g.drawEllipse (circle (r * 0.26f), 1.0f);
+    g.fillEllipse (circle (3.0f));
+}
+
+void CarveView::paintLathe (juce::Graphics& g)
+{
+    juce::Graphics::ScopedSaveState s (g);
+    g.reduceClipRegion (plot.getSmallestIntegerContainer());
+    const auto c = discCentre();
+    const float r = discRadius();
+    auto radiusFor = [&] (float travel) { return r * (kRimRadius + (kLabelRadius - kRimRadius) * travel); };
+    const float twoPi = juce::MathConstants<float>::twoPi;
+    auto at = [&] (float angle, float radius) { return c + juce::Point<float> (std::sin (angle) * radius, -std::cos (angle) * radius); };
+
+    // A mark on the label, so the disc is seen to turn.
+    g.setColour (colours::text.withAlpha (kLatheFade * 0.16f));
+    g.drawLine ({ at (discTurn, r * 0.08f), at (discTurn, r * 0.22f) }, 1.2f);
+
+    // The carriage: the rail the head rides across the disc.
+    g.setColour (colours::text.withAlpha (kLatheFade * 0.07f));
+    g.drawLine ({ at (kStylusAngle, r * 1.25f), at (kStylusAngle, r * (kLabelRadius - 0.04f)) }, 5.0f);
+
+    // The groove, each step at the radius it was cut, fading the further back it was cut and
+    // faint where nothing was. The newest step joins the stylus.
+    const int stylusStep = grooveStepUnderStylus();
+    const float stepAngle = twoPi / (float) kGrooveSteps;
+    for (int k = 0; k < kGrooveSteps; ++k)
+    {
+        const int age = (k - stylusStep + kGrooveSteps) % kGrooveSteps; // steps since the stylus passed: the disc turns clockwise
+        if (age == kGrooveSteps - 1)
+            continue; // the oldest step meets the newest: no segment between them
+        const int next = (k + 1) % kGrooveSteps; // cut a step earlier
+        const float fresh = 1.0f - (float) age / (float) kGrooveSteps;
+        const float v = groove[(size_t) k];
+        const auto from = at ((float) k * stepAngle + discTurn, radiusFor (grooveTravel[(size_t) k]));
+        const auto to = at ((float) next * stepAngle + discTurn, radiusFor (grooveTravel[(size_t) next]));
+        if (v > 0.01f)
+        {
+            g.setColour (colours::reduction.withAlpha (kLatheFade * (0.12f + 0.55f * v) * fresh));
+            g.drawLine ({ from, to }, 1.0f + 2.5f * v);
+        }
+        else
+        {
+            g.setColour (colours::text.withAlpha (kLatheFade * 0.06f * fresh));
+            g.drawLine ({ from, to }, 1.0f);
+        }
+    }
+
+    // The cutting head: an arm in from beyond the disc, its body and the stylus on the groove.
+    const float tipR = radiusFor (headTravel);
+    const auto tip = at (kStylusAngle, tipR);
+    const auto outward = (at (kStylusAngle, tipR + 1.0f) - tip);
+    const juce::Point<float> along (outward.y, -outward.x); // the head sits across the rail
+    juce::Path body;
+    const juce::Point<float> n (-along.y, along.x);
+    body.startNewSubPath (tip + along * 6.0f - n * 8.0f);
+    body.lineTo (tip + along * 30.0f - n * 10.0f);
+    body.lineTo (tip + along * 30.0f + n * 10.0f);
+    body.lineTo (tip + along * 6.0f + n * 8.0f);
+    body.closeSubPath();
+    g.setColour (juce::Colour (0xff1a1c20).withAlpha (kLatheFade * 0.9f));
+    g.fillPath (body);
+    g.setColour (colours::text.withAlpha (kLatheFade * 0.2f));
+    g.strokePath (body, juce::PathStrokeType (1.0f));
+    const float now = groove[(size_t) stylusStep];
+    g.drawLine ({ tip + along * 6.0f, tip }, 1.2f);
+    g.setColour (now > 0.01f ? colours::reduction.withAlpha (kLatheFade * 0.4f + 0.6f * now) : colours::text.withAlpha (kLatheFade * 0.3f));
+    g.fillEllipse (juce::Rectangle<float> (4.0f + 2.0f * now, 4.0f + 2.0f * now).withCentre (tip));
 }
 
 void CarveView::paintHandles (juce::Graphics& g)
