@@ -63,7 +63,15 @@ void NeedleMeter::resized() { layout(); }
 
 void NeedleMeter::layout()
 {
-    const auto [t, b] = span.value_or (std::make_pair (56.0f, (float) getHeight() - 32.0f));
+    // Without a span, the scale fills the panel below the caption, as far as its width lets the arc go.
+    auto fit = [&]
+    {
+        const float availTop = 56.0f, availBottom = (float) getHeight() - 32.0f;
+        const float widest = 2.0f * std::sin (juce::degreesToRadians (kSwing)) * ((float) getWidth() - 14.0f - 30.0f);
+        const float h = juce::jmin (availBottom - availTop, widest), mid = (availTop + availBottom) * 0.5f;
+        return std::make_pair (mid - h * 0.5f, mid + h * 0.5f);
+    };
+    const auto [t, b] = span.value_or (fit());
     top = t;
     bottom = b;
     radius = (bottom - top) * 0.5f / std::sin (juce::degreesToRadians (kSwing));
