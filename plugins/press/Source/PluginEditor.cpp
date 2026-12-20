@@ -77,6 +77,8 @@ public:
             k->setCaptionVisible (false);
 
         detection.setTooltip ("Peak follows every transient; RMS follows loudness over about 10 ms.");
+        meter.setTitle ("Gain reduction");
+        meter.setTooltip ("Gain reduction. Click to reset the peak hold.");
         source.setTooltip ("External listens to the track routed to the side chain.");
         listen.setTooltip ("Hear what the detector hears: the side-chain signal after its filters.");
         link.getSlider().setTooltip ("How much the two channels share one gain reduction. 100% keeps the stereo image steady.");
@@ -179,7 +181,7 @@ public:
             const auto area = meterGlass.getGlassBoundsInParent();
             meter.setBounds (area);
             const float zeroY = spectrum.yForReduction (0.0f);
-            meter.setScale (zeroY - (float) area.getY(), spectrum.yForReduction (1.0f) - zeroY);
+            meter.setSpan (zeroY - (float) area.getY(), spectrum.yForReduction (kMeterRangeDb) - (float) area.getY());
         }
 
         historyGlass.setGlassBounds ({ 10, 352, 980, 64 });
@@ -278,9 +280,6 @@ private:
 
         const auto [lo, hi] = bandEdges();
         reductionLight.follow (std::pow (juce::jlimit (0.0f, 1.0f, grDb / 18.0f), 0.7f), dt);
-        // The meter's light reads the needle, so the two always agree.
-        const float meterLightDb = juce::jmax (0.0f, meter.needleDb());
-        const float meterLightY = spectrum.yForReduction (meterLightDb);
         keyLight.follow (juce::jmap (juce::jlimit (-54.0f, -6.0f, scDb), -54.0f, -6.0f, 0.0f, 1.0f), dt);
         bandLight.follow (juce::jmap (juce::jlimit (-72.0f, -24.0f, bandLevelDb (out, lo, hi)), -72.0f, -24.0f, 0.0f, 1.0f), dt);
 
@@ -289,7 +288,6 @@ private:
         const auto dyn = dynamicsGlass.getGlassBoundsInParent().toFloat();
         const auto sc = sidechainGlass.getGlassBoundsInParent().toFloat();
         const auto hist = historyGlass.getGlassBoundsInParent().toFloat();
-        const auto mtr = meterGlass.getGlassBoundsInParent().toFloat();
 
         backdrop.relight ([&] (juce::Graphics& g)
         {
@@ -305,22 +303,7 @@ private:
             light ({ juce::jlimit (60.0f, 940.0f, bandX), hist.getBottom() + 40.0f }, 230.0f, colours::accent, 0.25f * bandLight.value);
             light ({ sc.getCentreX(), sc.getCentreY() + 30.0f }, 220.0f, colours::sidechain, 0.55f * keyLight.value);
             light ({ dyn.getCentreX(), dyn.getCentreY() + 20.0f }, 250.0f, colours::reduction, 0.60f * reductionLight.value);
-            // The meter's light hangs from the top of its glass down to the reduction, on the needle's
-            // scale: brightest in the middle and fading to the sides, an oval reaching down to the
-            // level with a soft edge there, rather than a pulse.
-            if (meterLightDb > 0.05f)
-            {
-                const float edge = 26.0f, amount = 0.5f;
-                const float top = mtr.getY() - 10.0f, depth = meterLightY + edge - top;
-                const float halfWidth = mtr.getWidth() * 0.62f;
-                juce::Graphics::ScopedSaveState save (g);
-                g.addTransform (juce::AffineTransform::scale (halfWidth / depth, 1.0f, mtr.getCentreX(), top));
-                juce::ColourGradient grad (colours::reduction.withAlpha (amount), mtr.getCentreX(), top,
-                                           colours::reduction.withAlpha (0.0f), mtr.getCentreX() + depth, top, true);
-                grad.addColour (juce::jlimit (0.0, 1.0, (double) ((depth - edge * 1.5f) / depth)), colours::reduction.withAlpha (amount * 0.7f));
-                g.setGradientFill (grad);
-                g.fillRect (juce::Rectangle<float> (mtr.getCentreX() - depth, top, depth * 2.0f, depth));
-            }
+            meter.paintLight (g); // from the top of its glass down to the needle, so the two always agree
         });
 
         for (auto* glass : { &historyGlass, &meterGlass, &bandGlass, &dynamicsGlass, &sidechainGlass })
@@ -351,7 +334,11 @@ private:
     tide::GlassPanel headerGlass, historyGlass, meterGlass, bandGlass, dynamicsGlass, sidechainGlass;
 
     HistoryView history;
-    GainReductionMeter meter;
+    static constexpr float kMeterRangeDb = 24.0f; // as the spectrum's response curve
+    tide::NeedleMeter meter { { kMeterRangeDb,
+                                { 0.0f, 1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f, 8.0f, 10.0f, 12.0f, 15.0f, 18.0f, 21.0f, 24.0f },
+                                { 0.0f, 3.0f, 6.0f, 12.0f, 18.0f, 24.0f },
+                                "dB", 2, 1, true, colours::reduction } };
     juce::ComboBox presets;
 
     tide::Knob threshold, ratio, knee, makeup, attack, release, lookahead, mix;
