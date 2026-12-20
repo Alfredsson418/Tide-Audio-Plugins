@@ -41,7 +41,7 @@ private:
     std::uint32_t lastBlockCount = 0;
     float heldGainReduction = 0.0f, heldSidechain = -120.0f, secondsWithoutAudio = 0.0f;
     float curveGainReduction = 0.0f; // smoothed for the spectrum's response curve
-    juce::VBlankAttachment vblank;
+    tide::FrameClock vblank; // 30 fps in a lite build
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (TidePressEditor)
 };

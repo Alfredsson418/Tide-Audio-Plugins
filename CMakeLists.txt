@@ -19,6 +19,10 @@ set(TIDE_PLUGINS "" CACHE STRING "Plug-ins to configure, e.g. \"press;shape\" (e
 option(TIDE_COPY_AFTER_BUILD "Install the AU into ~/Library/Audio/Plug-Ins after each build" OFF)
 option(TIDE_BUILD_TESTS "Build the JUCE-free DSP tests" ON)
 option(TIDE_BUILD_SNAPSHOT "Build the tools that render each editor to a PNG (scripts/snapshot.sh)" OFF)
+option(TIDE_LITE "Lite build: same plug-ins and sound, without glass, reactive lights, character touches or 60 fps displays" OFF)
+if(TIDE_LITE)
+    add_compile_definitions(TIDE_LITE=1)
+endif()
 
 # ------------------------------------------------------------------------------
 # JUCE

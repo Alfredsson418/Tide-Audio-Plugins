@@ -37,7 +37,7 @@ private:
     std::uint32_t lastBlockCount = 0;
     float secondsWithoutAudio = 0.0f;
     float heldOutPeak = 0.0f;
-    juce::VBlankAttachment vblank;
+    tide::FrameClock vblank; // 30 fps in a lite build
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (TideErodeEditor)
 };

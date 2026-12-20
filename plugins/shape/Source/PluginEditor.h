@@ -39,7 +39,7 @@ private:
     SpectrumAnalyser preAnalyser, postAnalyser;
     BandEnergy<dsp::kNumBands> bandEnergy; // fed by postAnalyser's samples
     double lastFrameTime = 0.0;
-    juce::VBlankAttachment vblank;
+    tide::FrameClock vblank; // 30 fps in a lite build
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (TideShapeEditor)
 };
