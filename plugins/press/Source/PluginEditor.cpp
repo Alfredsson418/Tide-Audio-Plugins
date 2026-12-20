@@ -233,7 +233,8 @@ private:
     }
 
     //==============================================================================
-    // Light behind the glass: amber swells with gain reduction under the dynamics and the meter,
+    // Light behind the glass: amber swells with gain reduction under the dynamics and fills the
+    // meter's glass from the top down to the reduction, as a meter would,
     // violet follows the key under the side chain panel, and the accent follows the level in the
     // band, sitting under the band's own frequencies. Drawn into the small blurred backdrop,
     // so it costs a few gradients on a quarter-size image, not a recapture.
@@ -277,6 +278,9 @@ private:
 
         const auto [lo, hi] = bandEdges();
         reductionLight.follow (std::pow (juce::jlimit (0.0f, 1.0f, grDb / 18.0f), 0.7f), dt);
+        // The meter's light reads the needle, so the two always agree.
+        const float meterLightDb = juce::jmax (0.0f, meter.needleDb());
+        const float meterLightY = spectrum.yForReduction (meterLightDb);
         keyLight.follow (juce::jmap (juce::jlimit (-54.0f, -6.0f, scDb), -54.0f, -6.0f, 0.0f, 1.0f), dt);
         bandLight.follow (juce::jmap (juce::jlimit (-72.0f, -24.0f, bandLevelDb (out, lo, hi)), -72.0f, -24.0f, 0.0f, 1.0f), dt);
 
@@ -301,7 +305,22 @@ private:
             light ({ juce::jlimit (60.0f, 940.0f, bandX), hist.getBottom() + 40.0f }, 230.0f, colours::accent, 0.25f * bandLight.value);
             light ({ sc.getCentreX(), sc.getCentreY() + 30.0f }, 220.0f, colours::sidechain, 0.55f * keyLight.value);
             light ({ dyn.getCentreX(), dyn.getCentreY() + 20.0f }, 250.0f, colours::reduction, 0.60f * reductionLight.value);
-            light ({ mtr.getCentreX() + 20.0f, mtr.getCentreY() }, 170.0f, colours::reduction, 0.45f * reductionLight.value);
+            // The meter's light hangs from the top of its glass down to the reduction, on the needle's
+            // scale: brightest in the middle and fading to the sides, an oval reaching down to the
+            // level with a soft edge there, rather than a pulse.
+            if (meterLightDb > 0.05f)
+            {
+                const float edge = 26.0f, amount = 0.5f;
+                const float top = mtr.getY() - 10.0f, depth = meterLightY + edge - top;
+                const float halfWidth = mtr.getWidth() * 0.62f;
+                juce::Graphics::ScopedSaveState save (g);
+                g.addTransform (juce::AffineTransform::scale (halfWidth / depth, 1.0f, mtr.getCentreX(), top));
+                juce::ColourGradient grad (colours::reduction.withAlpha (amount), mtr.getCentreX(), top,
+                                           colours::reduction.withAlpha (0.0f), mtr.getCentreX() + depth, top, true);
+                grad.addColour (juce::jlimit (0.0, 1.0, (double) ((depth - edge * 1.5f) / depth)), colours::reduction.withAlpha (amount * 0.7f));
+                g.setGradientFill (grad);
+                g.fillRect (juce::Rectangle<float> (mtr.getCentreX() - depth, top, depth * 2.0f, depth));
+            }
         });
 
         for (auto* glass : { &historyGlass, &meterGlass, &bandGlass, &dynamicsGlass, &sidechainGlass })

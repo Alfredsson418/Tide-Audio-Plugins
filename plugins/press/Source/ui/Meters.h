@@ -38,6 +38,8 @@ public:
     void update (float gainReductionDb, float dt);
     /** The response curve's scale in local coordinates: the y of no cut, and pixels per dB. */
     void setScale (float zeroY, float pixelsPerDb);
+    /** Where the needle points now, in dB: the meter's light follows it. */
+    float needleDb() const noexcept { return needle.position(); }
     void paint (juce::Graphics&) override;
     void resized() override;
     void mouseDown (const juce::MouseEvent&) override;
