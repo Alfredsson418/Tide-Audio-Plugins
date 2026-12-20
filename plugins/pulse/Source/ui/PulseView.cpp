@@ -80,6 +80,8 @@ juce::String PulseView::staticKey() const
 void PulseView::paint (juce::Graphics& g)
 {
     drawStaticLayer (g);
+    if constexpr (! tide::kLiteBuild)
+        paintLamps (g); // a character touch: the lite build leaves it out
     paintLive (g);
 }
 
@@ -221,6 +223,95 @@ void PulseView::paintCurves (juce::Graphics& g)
     g.fillRect (juce::Rectangle<float> (plot.getX(), cy - kHalfGap * 0.5f, plot.getWidth(), kHalfGap));
     g.setColour (colours::text.withAlpha (0.5f));
     g.fillRect (juce::Rectangle<float> (plot.getX(), cy - 0.75f, plot.getWidth(), 1.5f));
+}
+
+void PulseView::paintLamps (juce::Graphics& g)
+{
+    // Character: the lamps of an optical tremolo, where a bulb's flicker on a light cell turns the
+    // level up and down. One per channel, where its curve is: the left's (or the lows') hangs from
+    // the top, the right's (or the highs') stands on the bottom. Each glows with the gain the engine
+    // applies to its channel now. Faint, over the cached curves, inside the plot.
+    juce::Graphics::ScopedSaveState s (g);
+    g.reduceClipRegion (plot.getSmallestIntegerContainer());
+
+    const float h = plot.getHeight();
+    const float neckHalf = h * 0.045f, baseHeight = h * 0.07f;
+    const float bulbRadius = h * 0.13f, bulbCentre = h * 0.27f; // up from the base
+    const float joint = 2.5f; // where the neck meets the glass, in radians either side of the top
+
+    // One lamp drawn upright, base at the origin and glass above, then placed by the transform.
+    // White, like a real bulb, so the lamps stand apart from the accent curves behind them.
+    const auto colour = colours::text;
+    const float lineAlpha = 0.24f;
+    auto lamp = [&] (const juce::AffineTransform& place, float gain)
+    {
+        const float level = juce::square (juce::jlimit (0.0f, 1.0f, gain / gainMax())); // a bulb's light rises faster than its current
+
+        // The glow around the filament, first, so the glass sits over it.
+        const auto filament = juce::Point<float> (0.0f, -bulbCentre).transformedBy (place);
+        const float halo = bulbRadius * (1.1f + 0.5f * level);
+        juce::ColourGradient glow (colour.withAlpha (0.22f * level), filament.x, filament.y,
+                                   colour.withAlpha (0.0f), filament.x + halo, filament.y, true);
+        g.setGradientFill (glow);
+        g.fillEllipse (juce::Rectangle<float> (halo * 2.0f, halo * 2.0f).withCentre (filament));
+
+        // The glass: a pear, the neck flaring into the bulb.
+        juce::Path glass;
+        glass.startNewSubPath (-neckHalf, -baseHeight);
+        glass.quadraticTo (-neckHalf, -baseHeight - h * 0.05f, -bulbRadius * std::sin (joint), -bulbCentre - bulbRadius * std::cos (joint));
+        glass.addCentredArc (0.0f, -bulbCentre, bulbRadius, bulbRadius, 0.0f, -joint, joint, false);
+        glass.quadraticTo (neckHalf, -baseHeight - h * 0.05f, neckHalf, -baseHeight);
+        glass.closeSubPath();
+        glass.applyTransform (place);
+        g.setColour (colour.withAlpha (0.025f + 0.07f * level));
+        g.fillPath (glass);
+        g.setColour (colours::text.withAlpha (lineAlpha));
+        g.strokePath (glass, juce::PathStrokeType (1.1f));
+
+        // A highlight on the glass, upper left.
+        juce::Path shine;
+        shine.addCentredArc (0.0f, -bulbCentre, bulbRadius * 0.78f, bulbRadius * 0.78f, 0.0f, -1.5f, -0.5f, true);
+        shine.applyTransform (place);
+        g.setColour (colours::text.withAlpha (lineAlpha * 0.8f));
+        g.strokePath (shine, juce::PathStrokeType (1.4f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+
+        // The screw base: a short collar with its threads.
+        juce::Path base;
+        base.addRoundedRectangle (-neckHalf, -baseHeight, neckHalf * 2.0f, baseHeight, 2.0f);
+        for (int i = 1; i <= 3; ++i)
+        {
+            const float y = -baseHeight * (float) i / 4.0f;
+            base.startNewSubPath (-neckHalf, y);
+            base.lineTo (neckHalf, y + 2.0f);
+        }
+        base.applyTransform (place);
+        g.setColour (colours::text.withAlpha (lineAlpha * 0.85f));
+        g.strokePath (base, juce::PathStrokeType (1.0f));
+
+        // The filament: two support wires and the coil between them, glowing with the gain.
+        juce::Path wire;
+        const float coilHalf = bulbRadius * 0.42f, coilY = -bulbCentre;
+        wire.startNewSubPath (-neckHalf * 0.35f, -baseHeight - 2.0f);
+        wire.lineTo (-coilHalf, coilY);
+        wire.startNewSubPath (neckHalf * 0.35f, -baseHeight - 2.0f);
+        wire.lineTo (coilHalf, coilY);
+        wire.applyTransform (place);
+        g.setColour (colours::text.withAlpha (lineAlpha * 0.85f));
+        g.strokePath (wire, juce::PathStrokeType (1.0f));
+
+        juce::Path coil;
+        constexpr int turns = 7;
+        coil.startNewSubPath (-coilHalf, coilY);
+        for (int i = 1; i <= turns * 2; ++i)
+            coil.lineTo (-coilHalf + 2.0f * coilHalf * (float) i / (float) (turns * 2), coilY + ((i % 2) != 0 ? -3.5f : 3.5f) * (i == turns * 2 ? 0.0f : 1.0f));
+        coil.applyTransform (place);
+        g.setColour (colour.interpolatedWith (juce::Colours::white, 0.35f).withAlpha (0.18f + 0.75f * level));
+        g.strokePath (coil, juce::PathStrokeType (1.3f, juce::PathStrokeType::mitered, juce::PathStrokeType::rounded));
+    };
+
+    const float cx = plot.getCentreX();
+    lamp (juce::AffineTransform::scale (1.0f, -1.0f).translated (cx, plot.getY()), live[0]);
+    lamp (juce::AffineTransform::translation (cx, plot.getBottom()), live[1]);
 }
 
 void PulseView::paintLive (juce::Graphics& g)

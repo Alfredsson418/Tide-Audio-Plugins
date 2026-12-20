@@ -49,6 +49,7 @@ private:
     void paintGrid (juce::Graphics&);
     void paintCurves (juce::Graphics&);
     void paintLive (juce::Graphics&);
+    void paintLamps (juce::Graphics&);
 
     dsp::EngineParams params;
     float bpm = 120.0f, playhead = 0.0f;
