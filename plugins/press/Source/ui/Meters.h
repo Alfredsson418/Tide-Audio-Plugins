@@ -1,30 +1,13 @@
-// Gain-reduction meter and scrolling history.
+// Scrolling gain-reduction history. The meter itself is tide::NeedleMeter.
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <tide_style/tide_style.h>
 
+
 namespace tide::press
 {
-/** Vertical gain-reduction meter, 0 dB at the top, with peak hold and a numeric readout. Click to reset the hold. */
-class GainReductionMeter : public juce::Component,
-                           public juce::SettableTooltipClient
-{
-public:
-    static constexpr float kRangeDb = 24.0f;
-
-    GainReductionMeter();
-    void update (float gainReductionDb, float dt);
-    void paint (juce::Graphics&) override;
-    void mouseDown (const juce::MouseEvent&) override;
-
-private:
-    float yFor (float db, juce::Rectangle<float> bar) const noexcept;
-
-    float level = 0.0f, peak = 0.0f, peakAge = 0.0f;
-};
-
 /** Scrolling history: gain reduction hanging from the top, sidechain level and threshold underneath. */
 class HistoryView : public juce::Component
 {

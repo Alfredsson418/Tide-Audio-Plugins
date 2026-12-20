@@ -81,7 +81,7 @@ void ShapeView::pushSpectrum (const std::vector<float>& levels)
 
     // Every column the playhead has passed since the last frame gets this spectrum, so a short
     // cycle leaves no gaps; a jump (the song was moved) writes only where the playhead is now.
-    const int column = juce::jlimit (0, kSpectrogramColumns - 1, (int) (phase * (float) kSpectrogramColumns));
+    const int column = juce::jlimit (0, kSpectrogramColumns - 1, (int) (displayTime (phase) * (float) kSpectrogramColumns));
     int steps = lastColumn < 0 ? 1 : (column - lastColumn + kSpectrogramColumns) % kSpectrogramColumns;
     if (steps > kSpectrogramColumns * 3 / 4)
         steps = 1;
@@ -137,6 +137,19 @@ void ShapeView::resized()
     plot = clear.withTrimmedLeft (64.0f).withTrimmedRight (28.0f).withTrimmedTop (40.0f).withTrimmedBottom (26.0f);
 }
 
+// A shape time of 1 stays at the end with no offset; with one, it meets 0 where the shape starts.
+float ShapeView::displayTime (float t) const noexcept
+{
+    const float u = t + juce::jlimit (0.0f, 1.0f, params.offset);
+    return u > 1.0f ? u - 1.0f : u;
+}
+
+float ShapeView::shapeTime (float u) const noexcept
+{
+    const float t = u - juce::jlimit (0.0f, 1.0f, params.offset);
+    return t < 0.0f ? t + 1.0f : t;
+}
+
 float ShapeView::xForTime (float t) const noexcept { return plot.getX() + plot.getWidth() * juce::jlimit (0.0f, 1.0f, t); }
 float ShapeView::timeForX (float x) const noexcept { return juce::jlimit (0.0f, 1.0f, (x - plot.getX()) / plot.getWidth()); }
 float ShapeView::yForValue (float v) const noexcept { return plot.getBottom() - plot.getHeight() * juce::jlimit (0.0f, 1.0f, v); }
@@ -145,7 +158,7 @@ float ShapeView::valueForY (float y) const noexcept { return juce::jlimit (0.0f,
 juce::Point<float> ShapeView::pointPosition (int slot) const noexcept
 {
     const auto& p = lane (editing()).points[(size_t) slot];
-    return { xForTime (p.time), yForValue (p.value) };
+    return { xForTime (displayTime (p.time)), yForValue (p.value) };
 }
 
 juce::Rectangle<float> ShapeView::tabBounds (int tab) const
@@ -176,6 +189,8 @@ void ShapeView::paint (juce::Graphics& g)
     juce::Graphics::ScopedSaveState s (g);
     g.reduceClipRegion (clear.getSmallestIntegerContainer());
     const auto active = editing();
+    if constexpr (! tide::kLiteBuild)
+        paintFader (g); // a character touch: the lite build leaves it out
     paintLane (g, active == LaneId::volume ? LaneId::filter : LaneId::volume, false);
     paintLane (g, active, true);
     paintPlayhead (g);
@@ -294,20 +309,34 @@ void ShapeView::paintLane (juce::Graphics& g, LaneId which, bool active)
     const auto colour = volume ? colours::text : colours::accent;
 
     juce::Path line, fill, reduction;
-    for (int i = 0; i < kCurvePoints; ++i)
+    auto add = [&] (float u, float t, bool first)
     {
-        const float t = (float) i / (float) (kCurvePoints - 1);
-        // The last sample reads just before the cycle's end, so a vertical edge there stays at the end.
+        // A sample at the cycle's end reads just before it, so a vertical edge there stays sharp.
         const float v = sorted.valueAt (std::min (t, 0.99999f));
-        const float x = xForTime (t), y = yForValue (v);
-        if (i == 0) line.startNewSubPath (x, y);
-        else        line.lineTo (x, y);
+        const float x = xForTime (u), y = yForValue (v);
+        if (first) line.startNewSubPath (x, y);
+        else       line.lineTo (x, y);
         if (volume)
         {
             const float gy = yForValue (dsp::Engine::gainFor (v, params.depth));
-            if (i == 0) reduction.startNewSubPath (x, gy);
-            else        reduction.lineTo (x, gy);
+            if (first) reduction.startNewSubPath (x, gy);
+            else       reduction.lineTo (x, gy);
         }
+    };
+    // Sampled along the plot. Where the offset wraps the shape round, its end meets its start:
+    // both are drawn at that spot, so the jump between them is upright.
+    const float wrapAt = displayTime (0.0f);
+    float last = -1.0f;
+    for (int i = 0; i < kCurvePoints; ++i)
+    {
+        const float u = (float) i / (float) (kCurvePoints - 1);
+        if (wrapAt > 0.0f && last < wrapAt && u > wrapAt)
+        {
+            add (wrapAt, 1.0f, false);
+            add (wrapAt, 0.0f, false);
+        }
+        add (u, u == wrapAt ? 0.0f : shapeTime (u), i == 0);
+        last = u;
     }
 
     if (volume)
@@ -403,9 +432,48 @@ void ShapeView::paintSpectrogram (juce::Graphics& g, const juce::Path& line)
     g.fillPath (removed);
 }
 
+void ShapeView::paintFader (juce::Graphics& g)
+{
+    // Character: a motorised fader near the plot's right edge, on the plot's scale, under the
+    // shapes. Its cap rides to the volume Swell plays now, as a console's automation moves it.
+    // Neutral, so amber keeps meaning only what is turned down.
+    const float x = plot.getRight() - 64.0f;
+    const auto slot = juce::Rectangle<float> (5.0f, plot.getHeight()).withCentre ({ x, plot.getCentreY() });
+    g.setColour (juce::Colours::black.withAlpha (0.8f));
+    g.fillRoundedRectangle (slot, 2.5f);
+    g.setColour (colours::text.withAlpha (0.08f));
+    g.drawRoundedRectangle (slot.expanded (0.5f), 3.0f, 1.0f);
+    for (int i = 0; i <= 20; ++i)
+    {
+        const float y = std::round (yForValue ((float) i / 20.0f));
+        const bool major = i % 10 == 0, mid = i % 2 == 0;
+        const float w = major ? 9.0f : mid ? 6.0f : 3.0f;
+        g.setColour (colours::text.withAlpha (major ? 0.20f : mid ? 0.12f : 0.07f));
+        g.fillRect (juce::Rectangle<float> (x - 12.0f - w, y - 0.5f, w, 1.0f));
+        g.fillRect (juce::Rectangle<float> (x + 12.0f, y - 0.5f, w, 1.0f));
+    }
+
+    // The cap: a shadow below it on the panel, a ridged top, and a white line at its centre that
+    // reads the level off the scale.
+    const auto cap = juce::Rectangle<float> (34.0f, 22.0f).withCentre ({ x, yForValue (gain) });
+    g.setColour (juce::Colours::black.withAlpha (0.55f));
+    g.fillRoundedRectangle (cap.translated (0.0f, 3.0f).expanded (1.0f), 3.0f);
+    g.setGradientFill (juce::ColourGradient (juce::Colour (0xff45484e), 0.0f, cap.getY(), juce::Colour (0xff1a1c1f), 0.0f, cap.getBottom(), false));
+    g.fillRoundedRectangle (cap, 3.0f);
+    g.setColour (colours::text.withAlpha (0.20f));
+    g.drawRoundedRectangle (cap.reduced (0.5f), 3.0f, 1.0f);
+    for (float dy : { -6.0f, -3.5f, 3.5f, 6.0f })
+    {
+        g.setColour (juce::Colours::black.withAlpha (0.35f));
+        g.fillRect (juce::Rectangle<float> (cap.getWidth() - 8.0f, 1.0f).withCentre (cap.getCentre().translated (0.0f, dy)));
+    }
+    g.setColour (colours::text.withAlpha (0.8f));
+    g.fillRect (juce::Rectangle<float> (cap.getWidth() - 6.0f, 1.5f).withCentre (cap.getCentre()));
+}
+
 void ShapeView::paintPlayhead (juce::Graphics& g)
 {
-    const float x = xForTime (phase);
+    const float x = xForTime (displayTime (phase));
     g.setColour (colours::text.withAlpha (0.35f));
     g.fillRect (juce::Rectangle<float> (x - 0.5f, plot.getY(), 1.0f, plot.getHeight()));
     // Where each shape is now: the volume's gain and, when the filter is on, its value.
@@ -443,7 +511,7 @@ ShapeView::Target ShapeView::targetAt (juce::Point<float> p) const
     // Near the line: bend the segment under the mouse. Which slot it leaves comes from time order.
     // Near the depth line too (volume only): the nearer of the two wins.
     const auto sorted = dsp::SortedLane::from (points);
-    const float t = timeForX (p.x);
+    const float t = shapeTime (timeForX (p.x));
     const float toLine = std::abs (p.y - yForValue (sorted.valueAt (std::min (t, 0.99999f))));
     const float toDepth = editing() == LaneId::volume ? std::abs (p.y - depthY()) : kGrab;
     if (toDepth < kGrab && (toDepth < toLine || count <= 1))
@@ -461,10 +529,9 @@ ShapeView::Target ShapeView::targetAt (juce::Point<float> p) const
 
 float ShapeView::snappedTime (const juce::MouseEvent& e) const
 {
-    const float t = timeForX (e.position.x);
-    if (e.mods.isCommandDown())
-        return t;
-    return std::round (t * kGridDivisions) / kGridDivisions;
+    // Snaps to the song's sixteenths on the plot, then into the shape's time.
+    const float u = timeForX (e.position.x);
+    return shapeTime (e.mods.isCommandDown() ? u : std::round (u * kGridDivisions) / kGridDivisions);
 }
 
 void ShapeView::mouseMove (const juce::MouseEvent& e)
@@ -556,7 +623,11 @@ void ShapeView::mouseDrag (const juce::MouseEvent& e)
     auto& c = controls[(size_t) editing()];
     if (dragging.kind == Kind::point)
     {
-        c.time[(size_t) dragging.index].attachment->setValueAsPartOfGesture (snappedTime (e) * 100.0f);
+        // The shape's end and start meet where the offset wraps it: a point there keeps its side.
+        float t = snappedTime (e);
+        if (t == 0.0f && lane (editing()).points[(size_t) dragging.index].time > 0.5f)
+            t = 1.0f;
+        c.time[(size_t) dragging.index].attachment->setValueAsPartOfGesture (t * 100.0f);
         c.value[(size_t) dragging.index].attachment->setValueAsPartOfGesture (valueForY (e.position.y) * 100.0f);
     }
     else if (dragging.kind == Kind::segment)

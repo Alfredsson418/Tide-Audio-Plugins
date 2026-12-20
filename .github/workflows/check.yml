@@ -1,6 +1,10 @@
 # Runs the suite's checks on every pull request into dev or main, and again on each merge (push)
 # into them: every plug-in's DSP tests, the JUCE build (AUv2 + Standalone) and Apple's auval.
 # A merge also keeps the built AUv2 components as a download for a couple of weeks.
+#
+# Each plug-in is checked in a job of its own, so they build side by side and a pull request
+# shows which one failed. "All checks" sums them up: it is the check to require before merging,
+# and its name stays the same when a plug-in is added.
 name: Check
 
 on:
@@ -18,9 +22,55 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  check:
+  plan:
+    name: Plan
+    runs-on: ubuntu-latest
+    outputs:
+      plugins: ${{ steps.list.outputs.plugins }}
+      build: ${{ steps.changes.outputs.build }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # to compare with the base
+      - name: List the plug-ins
+        id: list
+        run: |
+          source scripts/lib.sh
+          cd "$GITHUB_WORKSPACE" # lib.sh goes to the folder above the running script, which here is the runner's temp
+          json="$(for p in $(all_plugins); do jq -n --arg plugin "$p" --arg title "$(plugin_product "$p")" '{ plugin: $plugin, title: $title }'; done | jq -sc .)"
+          echo "plugins=$json" >> "$GITHUB_OUTPUT"
+          echo "$json"
+
+      # A change to nothing but docs (Markdown, the screenshots, the issue forms, the licence)
+      # can't break a build, so it skips the plug-ins' jobs and All checks passes in seconds.
+      # Anything else builds, and so does everything on the way into main.
+      - name: Decide whether to build
+        id: changes
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+          TO_MAIN: ${{ github.base_ref == 'main' || github.ref == 'refs/heads/main' }}
+        run: |
+          build=true
+          if [[ "$EVENT" != workflow_dispatch && "$TO_MAIN" != true && -n "$BASE" && ! "$BASE" =~ ^0+$ ]] \
+              && files="$(git diff --name-only "$BASE...$HEAD")" && [[ -n "$files" ]]; then
+              code="$(grep -vE '\.md$|^plugins/[^/]+/docs/|^\.github/ISSUE_TEMPLATE/|^LICENSE$' <<< "$files" || true)"
+              if [[ -z "$code" ]]; then build=false; fi
+          fi
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+          echo "Build: $build"
+
+  plugin:
+    name: ${{ matrix.title }}
+    needs: plan
+    if: needs.plan.outputs.build == 'true'
     runs-on: macos-15
-    timeout-minutes: 90
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false # one plug-in failing shouldn't hide how the others did
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.plugins) }}
     env:
       BUILD_DIR: build-check
       JUCE_DIR: ${{ github.workspace }}/.ci/JUCE
@@ -44,37 +94,96 @@ jobs:
       - name: Install Ninja
         run: brew install ninja
 
+      # A compiler cache for the checks on the way into dev: ccache reuses a compiled file only when
+      # its source with every header expanded, the compiler and all flags are the same, so the result
+      # is the same as a fresh build. Linking, the tests and auval always run. The build folder is not
+      # kept, so the build itself is fresh. The way into main, and the push to it, build with no cache
+      # at all, so every release is checked from a clean build.
+      - name: Use a compiler cache
+        id: ccache
+        if: github.base_ref != 'main' && github.ref != 'refs/heads/main'
+        run: |
+          brew install ccache
+          {
+              echo "CCACHE_DIR=${{ github.workspace }}/.ci/ccache"
+              echo "CCACHE_BASEDIR=${{ github.workspace }}"
+              echo "CCACHE_MAXSIZE=1G"
+              echo "CMAKE_C_COMPILER_LAUNCHER=ccache"
+              echo "CMAKE_CXX_COMPILER_LAUNCHER=ccache"
+              echo "CMAKE_OBJC_COMPILER_LAUNCHER=ccache"
+              echo "CMAKE_OBJCXX_COMPILER_LAUNCHER=ccache"
+          } >> "$GITHUB_ENV"
+      # One cache per plug-in, restored from the newest. Only a merge into dev saves one, so pull
+      # requests, which can read dev's caches, don't crowd them out of the repository's 10 GB.
+      # The last key falls back to the cache from before the jobs were split.
+      - name: Restore the compiler cache
+        if: steps.ccache.outcome == 'success'
+        uses: actions/cache/restore@v4
+        with:
+          path: .ci/ccache
+          key: ccache-${{ runner.os }}-${{ matrix.plugin }}-${{ github.sha }}
+          restore-keys: |
+            ccache-${{ runner.os }}-${{ matrix.plugin }}-
+            ccache-${{ runner.os }}-
+
       - name: DSP tests and build
-        run: scripts/check.sh
+        run: |
+          if [[ -n "${CCACHE_DIR:-}" ]]; then ccache --zero-stats; fi
+          scripts/check.sh "${{ matrix.plugin }}"
+
+      - name: Show the compiler cache's hits
+        if: always() && steps.ccache.outcome == 'success'
+        run: ccache --show-stats
+      - name: Save the compiler cache
+        if: success() && steps.ccache.outcome == 'success' && github.event_name == 'push'
+        uses: actions/cache/save@v4
+        with:
+          path: .ci/ccache
+          key: ccache-${{ runner.os }}-${{ matrix.plugin }}-${{ github.sha }}
 
       - name: Show the configure log
         if: failure()
         run: cat "$BUILD_DIR/configure.log" || true
 
-      # auval installs each component into this runner's own Components folder, which is thrown away
+      # auval installs the component into this runner's own Components folder, which is thrown away
       # with the runner.
       - name: auval
         run: |
-          for dir in plugins/*/CMakeLists.txt; do
-              plugin="${dir#plugins/}"
-              plugin="${plugin%/CMakeLists.txt}"
-              echo "::group::auval $plugin"
-              scripts/validate.sh "$plugin" | tee "$BUILD_DIR/auval-$plugin.log"
-              grep -q "AU VALIDATION SUCCEEDED" "$BUILD_DIR/auval-$plugin.log"
-              echo "::endgroup::"
-          done
+          scripts/validate.sh "${{ matrix.plugin }}" | tee "$BUILD_DIR/auval.log"
+          grep -q "AU VALIDATION SUCCEEDED" "$BUILD_DIR/auval.log"
 
-      - name: Pack the components
+      - name: Pack the component
         if: github.event_name == 'push'
         run: |
           mkdir -p dist
           find "$BUILD_DIR/plugins" -maxdepth 5 -path "*/Release/AU/*.component" -prune \
               -exec sh -c 'tar -czf "dist/$(basename "$1" .component | tr " " "-").tar.gz" -C "$(dirname "$1")" "$(basename "$1")"' _ {} \;
           ls -l dist
-      - name: Keep the components
+      - name: Keep the component
         if: github.event_name == 'push'
         uses: actions/upload-artifact@v4
         with:
-          name: tide-au-${{ github.ref_name }}-${{ github.sha }}
+          name: component-${{ matrix.plugin }}
           path: dist/*.tar.gz
+          retention-days: 1 # merged into one download below
+
+  all:
+    name: All checks
+    needs: [plan, plugin]
+    if: always()
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write # to delete the per-plug-in downloads once merged
+    steps:
+      - name: Sum up
+        run: |
+          echo "Plan: ${{ needs.plan.result }}, plug-ins: ${{ needs.plugin.result }}"
+          [[ "${{ needs.plan.result }}" == success && "${{ needs.plugin.result }}" =~ ^(success|skipped)$ ]]
+      - name: Keep the components as one download
+        if: github.event_name == 'push' && needs.plugin.result == 'success'
+        uses: actions/upload-artifact/merge@v4
+        with:
+          name: tide-au-${{ github.ref_name }}-${{ github.sha }}
+          pattern: component-*
+          delete-merged: true
           retention-days: 14

@@ -60,6 +60,7 @@ target_compile_definitions(TideEcho PUBLIC
 target_link_libraries(TideEcho
     PRIVATE
         tide_style
+        tide_dsp
         juce::juce_audio_utils
     PUBLIC
         juce::juce_recommended_config_flags
@@ -80,6 +81,7 @@ if(TIDE_BUILD_SNAPSHOT)
         ${TIDE_ECHO_STYLE_DEFINITIONS})
     target_link_libraries(TideEchoSnapshot PRIVATE
         tide_style
+        tide_dsp
         juce::juce_audio_utils
         juce::juce_recommended_config_flags)
 endif()
@@ -89,5 +91,6 @@ endif()
 if(TIDE_BUILD_TESTS)
     add_executable(tide_echo_dsp_tests tests/DspTests.cpp)
     target_include_directories(tide_echo_dsp_tests PRIVATE Source)
+    target_link_libraries(tide_echo_dsp_tests PRIVATE tide_dsp)
     add_test(NAME echo_dsp COMMAND tide_echo_dsp_tests)
 endif()

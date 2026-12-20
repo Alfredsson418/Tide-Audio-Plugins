@@ -26,20 +26,20 @@ public:
           spectrum (state),
           headerGlass (backdrop, {}, style (18.0f)),
           historyGlass (backdrop, {}, style (16.0f)),
-          meterGlass (backdrop, {}, style (18.0f)),
+          meterGlass (backdrop, "Gain Reduction", style (18.0f)),
           bandGlass (backdrop, "Band", style (18.0f)),
           dynamicsGlass (backdrop, "Dynamics", style (18.0f)),
           sidechainGlass (backdrop, "Side Chain Filter", style (18.0f)),
           history (param (state, ids::threshold)),
-          threshold (param (state, ids::threshold), "Threshold"),
-          ratio (param (state, ids::ratio), "Ratio"),
-          knee (param (state, ids::knee), "Knee"),
+          threshold (param (state, ids::threshold), "Threshold", colours::reduction),
+          ratio (param (state, ids::ratio), "Ratio", colours::reduction),
+          knee (param (state, ids::knee), "Knee", colours::reduction),
           makeup (param (state, ids::makeup), "Makeup"),
-          attack (param (state, ids::attack), "Attack"),
-          release (param (state, ids::release), "Release"),
-          lookahead (param (state, ids::lookahead), "Lookahead"),
+          attack (param (state, ids::attack), "Attack", colours::reduction),
+          release (param (state, ids::release), "Release", colours::reduction),
+          lookahead (param (state, ids::lookahead), "Lookahead", colours::reduction),
           mix (param (state, ids::mix), "Mix"),
-          detection (param (state, ids::detection), { "Peak", "RMS" }),
+          detection (param (state, ids::detection), { "Peak", "RMS" }, colours::reduction),
           lowOn (param (state, ids::lowOn), "Low Edge"),
           lowFreq (param (state, ids::lowFreq), "Low Edge"),
           lowSlope (param (state, ids::lowSlope), { "12", "24", "48" }),
@@ -77,6 +77,8 @@ public:
             k->setCaptionVisible (false);
 
         detection.setTooltip ("Peak follows every transient; RMS follows loudness over about 10 ms.");
+        meter.setTitle ("Gain reduction");
+        meter.setTooltip ("Gain reduction. Click to reset the peak hold.");
         source.setTooltip ("External listens to the track routed to the side chain.");
         listen.setTooltip ("Hear what the detector hears: the side-chain signal after its filters.");
         link.getSlider().setTooltip ("How much the two channels share one gain reduction. 100% keeps the stereo image steady.");
@@ -164,7 +166,7 @@ public:
         headerGlass.setGlassBounds ({ 10, 10, 980, 44 });
         {
             auto h = headerGlass.getGlassBoundsInParent().reduced (14, 8);
-            presets.setBounds (h.withSizeKeepingCentre (250, 28));
+            presets.setBounds (h.withTrimmedLeft (170).withWidth (250).withSizeKeepingCentre (250, 28));
             source.setBounds (h.removeFromRight (176).withSizeKeepingCentre (176, 26));
             sourceCaption = h.removeFromRight (82).toFloat().withTrimmedRight (10.0f);
             statusArea = juce::Rectangle<float> ((float) presets.getRight() + 24.0f, (float) h.getY(), sourceCaption.getX() - (float) presets.getRight() - 24.0f, (float) h.getHeight());
@@ -172,15 +174,22 @@ public:
 
         // What is left between the header and the lower glass is the clear view of the spectrum.
         spectrum.setClearArea ({ 0.0f, 56.0f, 1000.0f, 290.0f });
+        {
+            // The meter's glass stands beside the spectrum, and the meter reads on the response curve's scale.
+            const auto strip = spectrum.meterArea().getSmallestIntegerContainer();
+            meterGlass.setGlassBounds (juce::Rectangle<int>::leftTopRightBottom (strip.getX() + 10, 62, 990, 344));
+            const auto area = meterGlass.getGlassBoundsInParent();
+            meter.setBounds (area);
+            const float zeroY = spectrum.yForReduction (0.0f);
+            meter.setSpan (zeroY - (float) area.getY(), spectrum.yForReduction (kMeterRangeDb) - (float) area.getY());
+        }
 
-        historyGlass.setGlassBounds ({ 10, 352, 912, 64 });
+        historyGlass.setGlassBounds ({ 10, 352, 980, 64 });
         history.setBounds (historyGlass.getGlassBoundsInParent().reduced (14, 8));
-        meterGlass.setGlassBounds ({ 930, 352, 60, 278 });
-        meter.setBounds (meterGlass.getGlassBoundsInParent().reduced (6, 10));
 
-        bandGlass.setGlassBounds ({ 10, 424, 270, 206 });
-        dynamicsGlass.setGlassBounds ({ 288, 424, 356, 206 });
-        sidechainGlass.setGlassBounds ({ 652, 424, 270, 206 });
+        bandGlass.setGlassBounds ({ 10, 424, 296, 206 });
+        dynamicsGlass.setGlassBounds ({ 314, 424, 372, 206 });
+        sidechainGlass.setGlassBounds ({ 694, 424, 296, 206 });
         layoutBand (bandGlass.getContentBounds());
         layoutDynamics (dynamicsGlass.getContentBounds());
         layoutSidechain (sidechainGlass.getContentBounds());
@@ -226,7 +235,8 @@ private:
     }
 
     //==============================================================================
-    // Light behind the glass: amber swells with gain reduction under the dynamics and the meter,
+    // Light behind the glass: amber swells with gain reduction under the dynamics and fills the
+    // meter's glass from the top down to the reduction, as a meter would,
     // violet follows the key under the side chain panel, and the accent follows the level in the
     // band, sitting under the band's own frequencies. Drawn into the small blurred backdrop,
     // so it costs a few gradients on a quarter-size image, not a recapture.
@@ -277,7 +287,6 @@ private:
 
         const auto dyn = dynamicsGlass.getGlassBoundsInParent().toFloat();
         const auto sc = sidechainGlass.getGlassBoundsInParent().toFloat();
-        const auto mtr = meterGlass.getGlassBoundsInParent().toFloat();
         const auto hist = historyGlass.getGlassBoundsInParent().toFloat();
 
         backdrop.relight ([&] (juce::Graphics& g)
@@ -291,10 +300,10 @@ private:
                 g.setGradientFill (grad);
                 g.fillEllipse (juce::Rectangle<float> (radius * 2.0f, radius * 2.0f).withCentre (c));
             };
-            light ({ juce::jlimit (60.0f, 940.0f, bandX), hist.getBottom() + 40.0f }, 230.0f, colours::accent, 0.55f * bandLight.value);
+            light ({ juce::jlimit (60.0f, 940.0f, bandX), hist.getBottom() + 40.0f }, 230.0f, colours::accent, 0.25f * bandLight.value);
             light ({ sc.getCentreX(), sc.getCentreY() + 30.0f }, 220.0f, colours::sidechain, 0.55f * keyLight.value);
             light ({ dyn.getCentreX(), dyn.getCentreY() + 20.0f }, 250.0f, colours::reduction, 0.60f * reductionLight.value);
-            light ({ mtr.getCentreX(), mtr.getCentreY() + 40.0f }, 150.0f, colours::reduction, 0.50f * reductionLight.value);
+            meter.paintLight (g); // from the top of its glass down to the needle, so the two always agree
         });
 
         for (auto* glass : { &historyGlass, &meterGlass, &bandGlass, &dynamicsGlass, &sidechainGlass })
@@ -325,7 +334,11 @@ private:
     tide::GlassPanel headerGlass, historyGlass, meterGlass, bandGlass, dynamicsGlass, sidechainGlass;
 
     HistoryView history;
-    GainReductionMeter meter;
+    static constexpr float kMeterRangeDb = 24.0f; // as the spectrum's response curve
+    tide::NeedleMeter meter { { kMeterRangeDb,
+                                { 0.0f, 1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f, 8.0f, 10.0f, 12.0f, 15.0f, 18.0f, 21.0f, 24.0f },
+                                { 0.0f, 3.0f, 6.0f, 12.0f, 18.0f, 24.0f },
+                                "dB", 2, 1, true, colours::reduction } };
     juce::ComboBox presets;
 
     tide::Knob threshold, ratio, knee, makeup, attack, release, lookahead, mix;

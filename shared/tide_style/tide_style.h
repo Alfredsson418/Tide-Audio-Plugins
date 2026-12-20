@@ -8,7 +8,7 @@
   vendor:             Tide
   version:            1.0.0
   name:               Tide shared visual style
-  description:        Colours, fonts, look-and-feel and vector controls shared by the Tide plug-in suite (Tide Press, Tide Shape, ...).
+  description:        Colours, fonts, look-and-feel and vector controls shared by the Tide plug-in suite (Tide Press, Tide Tone, ...).
   license:            GPL-3.0-or-later
   minimumCppStandard: 17
 
@@ -23,10 +23,13 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 
+#include <array>
 #include <optional>
 
+#include "style/TideLite.h"
 #include "style/TideColours.h"
 #include "style/TideFonts.h"
 #include "style/TideGlass.h"
 #include "style/TideLookAndFeel.h"
 #include "style/TideControls.h"
+#include "style/TideMeter.h"

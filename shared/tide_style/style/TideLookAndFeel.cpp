@@ -66,6 +66,21 @@ void LookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int width, 
         g.strokePath (valueArc, juce::PathStrokeType (arcWidth, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
     }
 
+    // Reach: where something else (a macro) takes the control, on from its own value.
+    if (slider.getProperties().contains (arcReachProperty))
+    {
+        const float reachPos = (float) range.convertTo0to1 (juce::jlimit (range.start, range.end, (double) slider.getProperties()[arcReachProperty]));
+        const float reachAngle = startAngle + reachPos * (endAngle - startAngle);
+        if (std::abs (reachAngle - valueAngle) > 0.01f)
+        {
+            juce::Path reachArc;
+            reachArc.addCentredArc (centre.x, centre.y, arcRadius, arcRadius, 0.0f, juce::jmin (valueAngle, reachAngle),
+                                    juce::jmax (valueAngle, reachAngle), true);
+            g.setColour (slider.findColour (juce::Slider::rotarySliderFillColourId).withMultipliedAlpha (0.5f * alpha));
+            g.strokePath (reachArc, juce::PathStrokeType (arcWidth, juce::PathStrokeType::curved, juce::PathStrokeType::butt));
+        }
+    }
+
     // Body: a glass bead.
     const auto body = juce::Rectangle<float> (bodyRadius * 2.0f, bodyRadius * 2.0f).withCentre (centre);
     glass::paintBead (g, body, hot, alpha);
