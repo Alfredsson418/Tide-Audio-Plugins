@@ -2,7 +2,9 @@
 // in and a rust bar for what the codec keeps, so the gap between them is what it threw away.
 // Bands that drop out sparkle as they go. The lowpass the bitrate affords is the glowing edge on
 // the right: drag it to set the bitrate. Underneath, the stream: one cell per display frame,
-// hollow where frames were lost. Option-click on the edge resets the bitrate.
+// hollow where frames were lost. Option-click on the edge resets the bitrate. For the sampler the
+// edge is its Nyquist and sets its rate; a glitch has no edge, and its stream shows the glitches.
+// The character object follows the type: a MiniDisc, a sampler's pads and screen, a CD in a tray.
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
@@ -67,6 +69,13 @@ private:
     void paintStream (juce::Graphics&);
     void paintReadout (juce::Graphics&);
     void paintDisc (juce::Graphics&);
+    void paintSampler (juce::Graphics&);
+    void paintCd (juce::Graphics&);
+    /** Where the edge sits, or 0 when the type has none. */
+    float edgeHz() const noexcept;
+    juce::RangedAudioParameter& edgeParameter() noexcept;
+    juce::ParameterAttachment& edgeAttachment() noexcept;
+    void updateTooltip();
 
     /** Light drawn once at the screen's resolution and then only faded: an image drawn without
         scaling is the one cheap way to put soft light on screen every frame. */
@@ -81,7 +90,10 @@ private:
 
     juce::RangedAudioParameter& bitrate;
     juce::ParameterAttachment bitrateAttachment; // carries the drag gestures
-    bool hover = false, dragging = false;
+    juce::RangedAudioParameter& rate;
+    juce::ParameterAttachment rateAttachment;
+    dsp::Type tooltipType = dsp::Type::codec;
+    bool hover = false, dragging = false, draggingRate = false;
 
     dsp::EngineParams params;
     std::array<float, kBands> inDb {}, outDb {}, sparkle {};
@@ -96,6 +108,10 @@ private:
     int streamWrite = 0;
     float framesSilent = 0.0f; // seconds since the codec last made a frame
     float discTurn = 0.0f;     // the MiniDisc's angle, radians: it spins while frames arrive and skips at a loss
+    float cdTurn = 0.0f, cdRead = 0.0f; // the CD's angle, and where its laser reads, 0 inside to 1 outside
+    std::array<float, 16> pads {};      // the sampler's pads, lit by hits
+    std::array<float, dsp::kDisplayBands> bandAverage {}; // each band's recent level, dB, to hear hits by
+    float sinceHit = 1.0f;
 
     juce::Image sparkleImage;
     GlowLayer edgeLayer;

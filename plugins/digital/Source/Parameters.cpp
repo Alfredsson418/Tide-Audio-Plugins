@@ -44,6 +44,15 @@ namespace
 
     /** A real call loses 1 to 5 % and is barely usable past 10 %, so the first half of the knob
         covers 0 to 10 %; the rest is there for streams broken on purpose. */
+    /** Rates feel even on a log scale, as bitrates do. */
+    juce::NormalisableRange<float> logRange (float lo, float hi, float step)
+    {
+        return { lo, hi,
+                 [=] (float, float, float v) { return lo * std::pow (hi / lo, v); },
+                 [=] (float, float, float x) { return std::log (juce::jlimit (lo, hi, x) / lo) / std::log (hi / lo); },
+                 [=] (float, float, float x) { return juce::jlimit (lo, hi, std::round (x / step) * step); } };
+    }
+
     juce::NormalisableRange<float> lossRange()
     {
         juce::NormalisableRange<float> range (0.0f, kMaxLossPercent, 0.1f);
@@ -64,6 +73,14 @@ juce::String formatHz (float hz)
 {
     return hz >= 1000.0f ? juce::String (hz / 1000.0f, hz >= 10000.0f ? 1 : 2) + " kHz" : juce::String (juce::roundToInt (hz)) + " Hz";
 }
+
+juce::String formatBits (float bits)
+{
+    const float rounded = std::round (bits * 10.0f) / 10.0f;
+    return (std::abs (rounded - std::round (rounded)) < 0.05f ? juce::String (juce::roundToInt (rounded)) : juce::String (rounded, 1)) + "-bit";
+}
+
+juce::String formatMs (float ms) { return juce::String (juce::roundToInt (ms)) + " ms"; }
 
 juce::String formatPercent (float percent) { return juce::String (juce::roundToInt (percent)) + " %"; }
 
@@ -103,17 +120,48 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
                                                    .withStringFromValueFunction ([] (float v, int) { return formatLoss (v); })
                                                    .withValueFromStringFunction (parseNumber)));
 
+    auto kind = std::make_unique<juce::AudioProcessorParameterGroup> ("kind", "Type", " | ");
+    kind->addChild (std::make_unique<juce::AudioParameterChoice> (pid (ids::type), "Type", typeNames, 0));
+
+    auto sampler = std::make_unique<juce::AudioProcessorParameterGroup> ("sampler", "Sampler", " | ");
+    sampler->addChild (std::make_unique<Float> (pid (ids::bits), "Bits", juce::NormalisableRange<float> (dsp::kMinBits, dsp::kMaxBits, 0.1f), 12.0f,
+                                                FloatAttributes()
+                                                    .withLabel ("bit")
+                                                    .withStringFromValueFunction ([] (float v, int) { return formatBits (v); })
+                                                    .withValueFromStringFunction (parseNumber)));
+    sampler->addChild (std::make_unique<Float> (pid (ids::rate), "Sample Rate", logRange (dsp::kMinRateHz, dsp::kMaxRateHz, 10.0f), 26000.0f,
+                                                FloatAttributes()
+                                                    .withLabel ("Hz")
+                                                    .withStringFromValueFunction ([] (float v, int) { return formatHz (v); })
+                                                    .withValueFromStringFunction ([] (const juce::String& s) {
+                                                        const float v = parseNumber (s);
+                                                        return s.containsIgnoreCase ("k") ? v * 1000.0f : v;
+                                                    })));
+    sampler->addChild (std::make_unique<Float> (pid (ids::drive), "Drive", juce::NormalisableRange<float> (0.0f, 100.0f, 1.0f), 20.0f, percentFormat()));
+    sampler->addChild (std::make_unique<Float> (pid (ids::aliasing), "Aliasing", juce::NormalisableRange<float> (0.0f, 100.0f, 1.0f), 60.0f, percentFormat()));
+
+    auto glitch = std::make_unique<juce::AudioProcessorParameterGroup> ("glitch", "Glitch", " | ");
+    glitch->addChild (std::make_unique<Float> (pid (ids::glitchLength), "Glitch Length", logRange (dsp::kMinGlitchMs, dsp::kMaxGlitchMs, 1.0f), 60.0f,
+                                               FloatAttributes()
+                                                   .withLabel ("ms")
+                                                   .withStringFromValueFunction ([] (float v, int) { return formatMs (v); })
+                                                   .withValueFromStringFunction (parseNumber)));
+    glitch->addChild (std::make_unique<Float> (pid (ids::skips), "Skips", juce::NormalisableRange<float> (0.0f, 100.0f, 1.0f), 30.0f, percentFormat()));
+    glitch->addChild (std::make_unique<Float> (pid (ids::stutter), "Stutter", juce::NormalisableRange<float> (0.0f, 100.0f, 1.0f), 20.0f, percentFormat()));
+
     auto out = std::make_unique<juce::AudioProcessorParameterGroup> ("out", "Output", " | ");
     out->addChild (std::make_unique<Float> (pid (ids::mix), "Mix", juce::NormalisableRange<float> (0.0f, 100.0f, 1.0f), 100.0f, percentFormat()));
     out->addChild (std::make_unique<Bool> (pid (ids::listen), "Listen to Lost", false));
 
-    layout.add (std::move (codec), std::move (damage), std::move (out));
+    layout.add (std::move (codec), std::move (damage), std::move (out), std::move (kind), std::move (sampler), std::move (glitch));
     return layout;
 }
 
 ParameterReader::ParameterReader (juce::AudioProcessorValueTreeState& s)
     : bitrate (get (s, ids::bitrate)), frame (get (s, ids::frame)), swirl (get (s, ids::swirl)), collapse (get (s, ids::collapse)),
-      loss (get (s, ids::loss)), mix (get (s, ids::mix)), listen (get (s, ids::listen)), lowCut (get (s, ids::lowCut))
+      loss (get (s, ids::loss)), mix (get (s, ids::mix)), listen (get (s, ids::listen)), lowCut (get (s, ids::lowCut)),
+      type (get (s, ids::type)), bits (get (s, ids::bits)), rate (get (s, ids::rate)), aliasing (get (s, ids::aliasing)),
+      drive (get (s, ids::drive)), glitchLength (get (s, ids::glitchLength)), skips (get (s, ids::skips)), stutter (get (s, ids::stutter))
 {
 }
 
@@ -136,6 +184,14 @@ dsp::EngineParams ParameterReader::read() const noexcept
     p.mix = f (mix) * 0.01f;
     p.listenLost = f (listen) >= 0.5f;
     p.lowCutHz = f (lowCut);
+    p.type = (dsp::Type) juce::jlimit (0, dsp::kNumTypes - 1, juce::roundToInt (f (type)));
+    p.bits = f (bits);
+    p.rateHz = f (rate);
+    p.aliasing = f (aliasing) * 0.01f;
+    p.drive = f (drive) * 0.01f;
+    p.glitchMs = f (glitchLength);
+    p.skips = f (skips) * 0.01f;
+    p.stutter = f (stutter) * 0.01f;
     return p;
 }
 

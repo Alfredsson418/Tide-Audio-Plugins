@@ -21,6 +21,13 @@ const std::vector<FactoryPreset>& getFactoryPresets()
         { "Uploaded Compression", { { bitrate, 112 }, { swirl, 10 } } },
         { "Bad Connection", { { bitrate, 12 }, { collapse, 100 }, { swirl, 40 }, { loss, 8 }, { lowCut, 120 } } },
         { "Phone Call", { { bitrate, 8 }, { collapse, 100 }, { swirl, 20 }, { lowCut, 300 } } },
+        // Types: 1 = Sampler, 2 = Glitch.
+        { "12-bit Drums", { { type, 1 }, { bits, 12 }, { rate, 26000 }, { aliasing, 70 }, { drive, 25 } } },
+        { "Crunchy Sampler", { { type, 1 }, { bits, 8 }, { rate, 11000 }, { aliasing, 90 }, { drive, 45 } } },
+        { "Toy Keyboard", { { type, 1 }, { bits, 6 }, { rate, 6000 }, { aliasing, 100 }, { drive, 10 }, { lowCut, 150 } } },
+        { "Skipping CD", { { type, 2 }, { glitchLength, 90 }, { skips, 55 }, { stutter, 10 } } },
+        { "Buffer Stutter", { { type, 2 }, { glitchLength, 45 }, { skips, 0 }, { stutter, 60 } } },
+        { "Broken Stream", { { type, 2 }, { glitchLength, 30 }, { skips, 20 }, { stutter, 20 }, { loss, 12 } } },
     };
     return presets;
 }

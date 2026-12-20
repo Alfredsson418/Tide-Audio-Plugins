@@ -593,14 +593,13 @@ public:
         gain = 1.0f;
     }
 
-    /** Returns true at the start of each slice that glitches. */
+    /** Returns true while a slice glitches (skips, stutters or drops). */
     bool process (float& l, float& r, bool stereo, const EngineParams& p) noexcept
     {
         buffer[0][(size_t) write] = l;
         buffer[1][(size_t) write] = stereo ? r : l;
-        bool event = false;
         if (sliceLeft <= 0)
-            event = startSlice (p);
+            startSlice (p);
         --sliceLeft;
 
         if (mode == Mode::stutter && ((read - loopStart) & mask) >= grain)
@@ -622,20 +621,20 @@ public:
             r = outR * gain;
         read = (read + 1) & mask;
         write = (write + 1) & mask;
-        return event;
+        return mode != Mode::play;
     }
 
 private:
     enum class Mode { play, skip, stutter, drop };
 
-    bool startSlice (const EngineParams& p)
+    void startSlice (const EngineParams& p)
     {
         const int len = std::max (4 * fadeLen, (int) std::lround (std::clamp (p.glitchMs, kMinGlitchMs, kMaxGlitchMs) * 0.001f * (float) sr));
         sliceLeft = len;
         if (stutterSlices > 0 && p.stutter > 0.0f)
         {
             --stutterSlices;
-            return true;
+            return;
         }
         stutterSlices = 0;
         const float pDrop = std::clamp (p.loss, 0.0f, 1.0f);
@@ -647,14 +646,14 @@ private:
         {
             mode = Mode::drop;
             toNow();
-            return true;
+            return;
         }
         if (u < pDrop + pSkip)
         {
             mode = Mode::skip;
             const int slices = 1 + std::min (kMaxSkipSlices - 1, (int) (random.next() * (float) kMaxSkipSlices));
             jump ((write - slices * len) & mask);
-            return true;
+            return;
         }
         if (u < pDrop + pSkip + pStutter)
         {
@@ -663,11 +662,10 @@ private:
             loopStart = (write - grain) & mask;
             stutterSlices = random.next() < 0.5f ? 1 : 0;
             jump (loopStart);
-            return true;
+            return;
         }
         mode = Mode::play;
         toNow();
-        return false;
     }
 
     void toNow() noexcept

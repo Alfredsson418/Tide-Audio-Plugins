@@ -24,18 +24,53 @@ namespace
 DigitalView::DigitalView (juce::AudioProcessorValueTreeState& s)
     : bitrate (param (s, ids::bitrate)),
       bitrateAttachment (bitrate, [] (float) {}),
+      rate (param (s, ids::rate)),
+      rateAttachment (rate, [] (float) {}),
       streamLost ((size_t) kStreamCells, 0), streamFrames ((size_t) kStreamCells, 0), streamShown ((size_t) kStreamCells, 0)
 {
     setOpaque (true);
     setTitle ("Digital");
-    setTooltip ("Pale bars are what goes in; rust bars are what the codec keeps, so the gap is what it threw away. "
-                "The glowing edge is the lowpass the bitrate affords: drag it to set the bitrate (Option-click resets). "
-                "Underneath, the stream: hollow cells are lost frames.");
+    updateTooltip();
     inDb.fill (kFloorDb);
     outDb.fill (kFloorDb);
+    bandAverage.fill (kFloorDb);
     frameIn.fill (kFloorDb);
     frameOut.fill (kFloorDb);
 }
+
+void DigitalView::updateTooltip()
+{
+    switch (tooltipType)
+    {
+        case dsp::Type::sampler:
+            setTooltip ("Pale bars are what goes in; rust bars are what the sampler puts out, aliasing included. The glowing edge is half "
+                        "its rate, where the folding starts: drag it to set the rate (Option-click resets).");
+            break;
+        case dsp::Type::glitch:
+            setTooltip ("Pale bars are what goes in; rust bars are what plays. Underneath, the stream: hollow cells are slices that "
+                        "skipped, stuttered or dropped out.");
+            break;
+        case dsp::Type::codec:
+            setTooltip ("Pale bars are what goes in; rust bars are what the codec keeps, so the gap is what it threw away. "
+                        "The glowing edge is the lowpass the bitrate affords: drag it to set the bitrate (Option-click resets). "
+                        "Underneath, the stream: hollow cells are lost frames.");
+            break;
+    }
+}
+
+float DigitalView::edgeHz() const noexcept
+{
+    switch (params.type)
+    {
+        case dsp::Type::sampler: return juce::jlimit (dsp::kDisplayLowHz, dsp::kDisplayHighHz, 0.5f * params.rateHz);
+        case dsp::Type::glitch: return 0.0f;
+        case dsp::Type::codec: break;
+    }
+    return dsp::lowpassFor (params.bitrate);
+}
+
+juce::RangedAudioParameter& DigitalView::edgeParameter() noexcept { return params.type == dsp::Type::sampler ? rate : bitrate; }
+juce::ParameterAttachment& DigitalView::edgeAttachment() noexcept { return params.type == dsp::Type::sampler ? rateAttachment : bitrateAttachment; }
 
 void DigitalView::pushFrames (const dsp::FrameView* frames, int count)
 {
@@ -74,6 +109,41 @@ void DigitalView::setFrame (const dsp::EngineParams& p, float dt, float light)
         outDb[(size_t) b] = out > outDb[(size_t) b] ? out : follow (outDb[(size_t) b], out, dt, 0.18f);
         sparkle[(size_t) b] = follow (sparkle[(size_t) b], 0.0f, dt, 0.12f);
     }
+    if (p.type != tooltipType)
+    {
+        tooltipType = p.type;
+        updateTooltip();
+    }
+
+    // The sampler's pads light on hits: several bands jumping at once, on the pad for the band that
+    // jumped most, the lows at the bottom left as on a drum pad layout. On a full mix a kick barely
+    // moves the total, so each band is judged against its own recent level.
+    sinceHit += dt;
+    if (framesArrived)
+    {
+        int rising = 0, at = 0;
+        float most = 0.0f;
+        for (int b = 0; b < kBands; ++b)
+        {
+            const float level = frameIn[(size_t) b], rise = level - bandAverage[(size_t) b];
+            if (level > -70.0f && rise > 6.0f)
+            {
+                ++rising;
+                if (rise > most)
+                    most = rise, at = b;
+            }
+            bandAverage[(size_t) b] = follow (bandAverage[(size_t) b], level, dt, 0.3f);
+        }
+        if (rising >= 4 && sinceHit > 0.08f)
+        {
+            const int idx = juce::jlimit (0, 15, at * 16 / kBands);
+            pads[(size_t) (4 * (3 - idx / 4) + idx % 4)] = 1.0f;
+            sinceHit = 0.0f;
+        }
+    }
+    for (auto& pad : pads)
+        pad = follow (pad, 0.0f, dt, 0.25f);
+
     frameIn.fill (kFloorDb);
     frameOut.fill (kFloorDb);
     framesArrived = false;
@@ -95,6 +165,19 @@ void DigitalView::setFrame (const dsp::EngineParams& p, float dt, float light)
     if (lostThisFrame > 0)
         discTurn -= 0.3f;
     discTurn = std::fmod (discTurn + juce::MathConstants<float>::twoPi, juce::MathConstants<float>::twoPi);
+    // The CD spins faster; at each glitch it jumps back, and its laser back towards the centre,
+    // where a CD starts.
+    if (framesSilent < 0.1f)
+    {
+        cdTurn += juce::MathConstants<float>::pi * dt;
+        cdRead = std::fmod (cdRead + 0.01f * dt, 1.0f);
+    }
+    if (lostThisFrame > 0)
+    {
+        cdTurn -= 0.6f;
+        cdRead = juce::jmax (0.0f, cdRead - 0.05f);
+    }
+    cdTurn = std::fmod (cdTurn + juce::MathConstants<float>::twoPi, juce::MathConstants<float>::twoPi);
     lostThisFrame = framesThisFrame = 0;
 
     repaint (clear.getSmallestIntegerContainer());
@@ -158,7 +241,8 @@ float DigitalView::bitrateForCutoff (float hz) noexcept
 
 bool DigitalView::overEdge (juce::Point<float> p) const noexcept
 {
-    return std::abs (p.x - hzToX (dsp::lowpassFor (params.bitrate))) <= kGrab && p.y >= plot.getY() - 20.0f && p.y <= plot.getBottom();
+    const float hz = edgeHz();
+    return hz > 0.0f && std::abs (p.x - hzToX (hz)) <= kGrab && p.y >= plot.getY() - 20.0f && p.y <= plot.getBottom();
 }
 
 //==============================================================================
@@ -179,11 +263,12 @@ void DigitalView::mouseDown (const juce::MouseEvent& e)
         return;
     if (e.mods.isAltDown())
     {
-        bitrateAttachment.setValueAsCompleteGesture (bitrate.convertFrom0to1 (bitrate.getDefaultValue()));
+        edgeAttachment().setValueAsCompleteGesture (edgeParameter().convertFrom0to1 (edgeParameter().getDefaultValue()));
         return;
     }
     dragging = true;
-    bitrateAttachment.beginGesture();
+    draggingRate = params.type == dsp::Type::sampler;
+    edgeAttachment().beginGesture();
     mouseDrag (e);
 }
 
@@ -191,6 +276,12 @@ void DigitalView::mouseDrag (const juce::MouseEvent& e)
 {
     if (! dragging)
         return;
+    if (draggingRate)
+    {
+        const float hz = juce::jlimit (dsp::kMinRateHz, dsp::kMaxRateHz, 2.0f * xToHz (e.position.x));
+        rateAttachment.setValueAsPartOfGesture (rate.convertFrom0to1 (rate.convertTo0to1 (hz)));
+        return;
+    }
     const float hz = juce::jlimit (dsp::lowpassFor (dsp::kMinBitrate), dsp::lowpassFor (dsp::kMaxBitrate), xToHz (e.position.x));
     bitrateAttachment.setValueAsPartOfGesture (bitrate.convertFrom0to1 (bitrate.convertTo0to1 (bitrateForCutoff (hz))));
 }
@@ -198,7 +289,7 @@ void DigitalView::mouseDrag (const juce::MouseEvent& e)
 void DigitalView::mouseUp (const juce::MouseEvent&)
 {
     if (dragging)
-        bitrateAttachment.endGesture();
+        (draggingRate ? rateAttachment : bitrateAttachment).endGesture();
     dragging = false;
 }
 
@@ -209,7 +300,15 @@ void DigitalView::paint (juce::Graphics& g)
     juce::Graphics::ScopedSaveState s (g);
     g.reduceClipRegion (clear.getSmallestIntegerContainer());
     if constexpr (! tide::kLiteBuild)
-        paintDisc (g); // a character touch: the lite build leaves it out
+    {
+        // A character touch, following the type: the lite build leaves it out.
+        switch (params.type)
+        {
+            case dsp::Type::sampler: paintSampler (g); break;
+            case dsp::Type::glitch: paintCd (g); break;
+            case dsp::Type::codec: paintDisc (g); break;
+        }
+    }
     paintEdge (g);
     paintBars (g);
     paintStream (g);
@@ -320,7 +419,21 @@ void DigitalView::drawLayer (juce::Graphics& g, GlowLayer& layer, const juce::St
 
 void DigitalView::paintEdge (juce::Graphics& g)
 {
-    const float x = std::round (hzToX (dsp::lowpassFor (params.bitrate)));
+    const float edge = edgeHz();
+    if (edge <= 0.0f)
+    {
+        // No edge: only the low cut.
+        if (params.lowCutHz >= 1.0f)
+        {
+            const float lowX = std::round (hzToX (params.lowCutHz));
+            g.setColour (juce::Colours::black.withAlpha (0.45f));
+            g.fillRect (juce::Rectangle<float>::leftTopRightBottom (plot.getX(), plot.getY(), lowX, plot.getBottom()));
+            g.setColour (colours::accent.withAlpha (0.5f));
+            g.drawDashedLine (juce::Line<float> (lowX + 0.5f, plot.getY(), lowX + 0.5f, plot.getBottom()), kDashes, 2, 1.0f);
+        }
+        return;
+    }
+    const float x = std::round (hzToX (edge));
     const auto column = juce::Rectangle<float> (x - 70.0f, plot.getY(), 140.0f, plot.getHeight());
 
     // What lies past the lowpass, or under the low cut, is gone: darken it.
@@ -352,8 +465,9 @@ void DigitalView::paintEdge (juce::Graphics& g)
     g.setColour (colours::accent.withAlpha (lit ? 1.0f : 0.8f));
     g.drawDashedLine (juce::Line<float> (x + 0.5f, plot.getY(), x + 0.5f, plot.getBottom()), kDashes, 2, lit ? 2.0f : 1.4f);
 
-    // The tag: where the lowpass is and the bitrate that puts it there.
-    const auto label = formatHz (dsp::lowpassFor (params.bitrate)) + "  " + formatBitrate (params.bitrate);
+    // The tag: where the lowpass is and the bitrate that puts it there, or the sampler's rate and bits.
+    const auto label = params.type == dsp::Type::sampler ? formatHz (params.rateHz) + "  " + formatBits (params.bits)
+                                                         : formatHz (edge) + "  " + formatBitrate (params.bitrate);
     g.setFont (Fonts::get (11.5f));
     const float w = juce::GlyphArrangement::getStringWidth (g.getCurrentFont(), label) + 16.0f;
     auto tag = juce::Rectangle<float> (w, 20.0f).withCentre ({ x, plot.getY() + 14.0f });
@@ -384,7 +498,9 @@ void DigitalView::paintBars (juce::Graphics& g)
     for (int b = 0; b < kBands; ++b)
     {
         const auto bar = barArea (b);
-        const float inY = dbToY (inDb[(size_t) b]), outY = dbToY (juce::jmin (outDb[(size_t) b], inDb[(size_t) b]));
+        // A codec only takes away; a sampler can add, as aliasing, so its bar may rise past the ghost.
+        const float shownOut = params.type == dsp::Type::codec ? juce::jmin (outDb[(size_t) b], inDb[(size_t) b]) : outDb[(size_t) b];
+        const float inY = dbToY (inDb[(size_t) b]), outY = dbToY (shownOut);
         if (inY < bottom - 0.5f)
         {
             // The ghost: what went in. Its top line marks how far the bar was worn down.
@@ -440,7 +556,9 @@ void DigitalView::paintStream (juce::Graphics& g)
     }
     g.setFont (Fonts::get (11.0f));
     g.setColour (lost > 0 ? colours::text : colours::textDim);
-    const auto text = frames == 0 ? juce::String ("no audio") : formatPercent (100.0f * (float) lost / (float) frames) + " lost";
+    const auto text = frames == 0 ? juce::String ("no audio")
+                      : params.type == dsp::Type::sampler ? juce::String()
+                      : formatPercent (100.0f * (float) lost / (float) frames) + (params.type == dsp::Type::glitch ? " glitched" : " lost");
     g.drawText (text, juce::Rectangle<float> (strip.getRight() + 8.0f, strip.getY() - 4.0f, plot.getRight() - strip.getRight() - 8.0f, 16.0f),
                 juce::Justification::centredRight, false);
 }
@@ -491,6 +609,117 @@ void DigitalView::paintDisc (juce::Graphics& g)
     const float readR = r * 0.7f, railAngle = juce::MathConstants<float>::pi + 0.6f;
     g.setColour (colours::text.withAlpha (0.06f));
     g.drawLine ({ at (railAngle, r * 0.36f), at (railAngle, r * 1.05f) }, 4.0f);
+    const auto spot = at (railAngle, readR);
+    const auto sled = juce::Rectangle<float> (16.0f, 10.0f).withCentre (spot);
+    g.setColour (juce::Colour (0xff15171a).withAlpha (0.9f));
+    g.fillRoundedRectangle (sled, 2.0f);
+    g.setColour (colours::text.withAlpha (0.16f));
+    g.drawRoundedRectangle (sled.reduced (0.5f), 2.0f, 1.0f);
+    g.setColour (colours::accent.withAlpha (0.25f + 0.7f * lossFlash));
+    g.fillEllipse (juce::Rectangle<float> (4.0f + 3.0f * lossFlash, 4.0f + 3.0f * lossFlash).withCentre (spot));
+}
+
+void DigitalView::paintSampler (juce::Graphics& g)
+{
+    // Character: an old sampler seen from above, its top in the plot's top right, behind the bars:
+    // a backlit screen with its bits and rate, and a four by four grid of pads that light on hits.
+    // Faint, inside the plot, white and rust only.
+    juce::Graphics::ScopedSaveState s (g);
+    g.reduceClipRegion (plot.getSmallestIntegerContainer());
+    constexpr float pad = 34.0f, gap = 9.0f, inset = 18.0f;
+    const float gridW = 4.0f * pad + 3.0f * gap;
+    const float w = gridW + 2.0f * inset;
+    auto body = juce::Rectangle<float> (plot.getRight() - w - 24.0f, plot.getY() - 20.0f, w, 0.0f);
+    // Below the edge's tag, which runs along the plot's top.
+    const auto screen = juce::Rectangle<float> (body.getX() + inset, plot.getY() + 34.0f, gridW, 36.0f);
+    const auto grid = juce::Rectangle<float> (screen.getX(), screen.getBottom() + 12.0f, gridW, gridW);
+    body = body.withBottom (grid.getBottom() + inset);
+
+    g.setColour (juce::Colour (0xff0d0e10).withAlpha (0.7f));
+    g.fillRoundedRectangle (body, 10.0f);
+    g.setColour (colours::text.withAlpha (0.10f));
+    g.drawRoundedRectangle (body.reduced (0.5f), 10.0f, 1.0f);
+
+    // The screen, lit from behind, with what the sampler is set to.
+    g.setColour (colours::accent.withAlpha (0.07f));
+    g.fillRoundedRectangle (screen, 4.0f);
+    g.setColour (colours::text.withAlpha (0.12f));
+    g.drawRoundedRectangle (screen.reduced (0.5f), 4.0f, 1.0f);
+    g.setFont (Fonts::get (13.0f, Fonts::Weight::semibold));
+    g.setColour (colours::accent.withAlpha (0.55f));
+    g.drawText (formatBits (params.bits).toUpperCase() + "   " + formatHz (params.rateHz).toUpperCase(), screen.reduced (10.0f, 0.0f),
+                juce::Justification::centredLeft, false);
+
+    for (int i = 0; i < 16; ++i)
+    {
+        const auto r = juce::Rectangle<float> (grid.getX() + (float) (i % 4) * (pad + gap), grid.getY() + (float) (i / 4) * (pad + gap), pad, pad);
+        const float lit = pads[(size_t) i];
+        g.setColour (colours::text.withAlpha (0.04f));
+        g.fillRoundedRectangle (r, 4.0f);
+        if (lit > 0.01f)
+        {
+            g.setColour (colours::accent.withAlpha (0.55f * lit));
+            g.fillRoundedRectangle (r, 4.0f);
+        }
+        g.setColour (colours::text.withAlpha (0.11f));
+        g.drawRoundedRectangle (r.reduced (0.5f), 4.0f, 1.0f);
+    }
+}
+
+void DigitalView::paintCd (juce::Graphics& g)
+{
+    // Character: a CD in a player's open tray, half in view from the top at the right, where the
+    // MiniDisc hangs for the codec. It spins while audio plays; at each glitch it jumps back, and its
+    // laser jumps back towards the centre and flashes rust. Its clear hub ring, with no metal plate,
+    // is what sets it apart from the MiniDisc. Faint, inside the plot.
+    juce::Graphics::ScopedSaveState s (g);
+    g.reduceClipRegion (plot.getSmallestIntegerContainer());
+    const float r = plot.getHeight() * 0.5f;
+    const juce::Point<float> c (plot.getRight() - r * 1.1f, plot.getY());
+    auto circle = [&] (float radius) { return juce::Rectangle<float> (radius * 2.0f, radius * 2.0f).withCentre (c); };
+    auto at = [&] (float angle, float radius) { return c + juce::Point<float> (std::sin (angle) * radius, -std::cos (angle) * radius); };
+
+    // The tray, a recess a little wider than the disc.
+    const auto tray = juce::Rectangle<float>::leftTopRightBottom (c.x - r * 1.1f, plot.getY() - 20.0f, c.x + r * 1.1f, c.y + r * 1.08f);
+    g.setColour (juce::Colour (0xff08090a).withAlpha (0.6f));
+    g.fillRoundedRectangle (tray, 16.0f);
+    g.setColour (colours::text.withAlpha (0.07f));
+    g.drawRoundedRectangle (tray.reduced (0.5f), 16.0f, 1.0f);
+
+    // The disc, its data area and a sheen that turns with it.
+    g.setColour (juce::Colour (0xff111215).withAlpha (0.75f));
+    g.fillEllipse (circle (r));
+    g.setColour (colours::text.withAlpha (0.12f));
+    g.drawEllipse (circle (r).reduced (0.5f), 1.0f);
+    for (float t = 0.36f; t < 0.97f; t += 0.06f)
+    {
+        g.setColour (colours::text.withAlpha (0.025f));
+        g.drawEllipse (circle (r * t), 1.0f);
+    }
+    for (float side : { 0.0f, juce::MathConstants<float>::pi })
+    {
+        juce::Path sheen;
+        sheen.addPieSegment (circle (r * 0.96f), cdTurn + side - 0.18f, cdTurn + side + 0.18f, 0.34f);
+        g.setColour (colours::text.withAlpha (0.045f));
+        g.fillPath (sheen);
+    }
+
+    // The clear hub ring and the spindle hole.
+    g.setColour (juce::Colour (0xff08090b).withAlpha (0.8f));
+    g.fillEllipse (circle (r * 0.31f));
+    g.setColour (colours::text.withAlpha (0.09f));
+    g.drawEllipse (circle (r * 0.31f), 1.0f);
+    g.drawEllipse (circle (r * 0.17f), 1.0f);
+    g.setColour (juce::Colours::black);
+    g.fillEllipse (circle (r * 0.075f));
+    g.setColour (colours::text.withAlpha (0.16f));
+    g.fillRect (juce::Rectangle<float> (2.5f, 2.5f).withCentre (at (cdTurn, r * 0.24f)));
+
+    // The laser on its rail, reading from the inside out.
+    const float railAngle = juce::MathConstants<float>::pi + 0.6f;
+    const float readR = r * (0.36f + 0.58f * cdRead);
+    g.setColour (colours::text.withAlpha (0.06f));
+    g.drawLine ({ at (railAngle, r * 0.33f), at (railAngle, r * 1.05f) }, 4.0f);
     const auto spot = at (railAngle, readR);
     const auto sled = juce::Rectangle<float> (16.0f, 10.0f).withCentre (spot);
     g.setColour (juce::Colour (0xff15171a).withAlpha (0.9f));

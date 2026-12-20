@@ -37,6 +37,9 @@ public:
           codecGlass (backdrop, "Codec", style (18.0f)),
           damageGlass (backdrop, "Damage", style (18.0f)),
           outputGlass (backdrop, "Output", style (18.0f)),
+          samplerGlass (backdrop, "Sampler", style (18.0f)),
+          gritGlass (backdrop, "Grit", style (18.0f)),
+          glitchGlass (backdrop, "Glitch", style (18.0f)),
           bitrate (param (state, ids::bitrate), "Bitrate"),
           lowCut (param (state, ids::lowCut), "Low cut"),
           frame (param (state, ids::frame), frameNames),
@@ -44,14 +47,23 @@ public:
           collapse (param (state, ids::collapse), "Collapse"),
           loss (param (state, ids::loss), "Loss"),
           mix (param (state, ids::mix), "Mix"),
-          listen (param (state, ids::listen), "Lost")
+          listen (param (state, ids::listen), "Lost"),
+          type (param (state, ids::type), typeNames),
+          bits (param (state, ids::bits), "Bits"),
+          rate (param (state, ids::rate), "Rate"),
+          drive (param (state, ids::drive), "Drive"),
+          aliasing (param (state, ids::aliasing), "Aliasing"),
+          glitchLength (param (state, ids::glitchLength), "Length"),
+          skips (param (state, ids::skips), "Skips"),
+          stutter (param (state, ids::stutter), "Stutter")
     {
         // Z-order: the display at the back, glass over it, controls on the glass.
         addAndMakeVisible (view);
-        for (auto* glass : { &headerGlass, &codecGlass, &damageGlass, &outputGlass })
+        for (auto* glass : { &headerGlass, &codecGlass, &damageGlass, &outputGlass, &samplerGlass, &gritGlass, &glitchGlass })
             addAndMakeVisible (glass);
 
-        const std::initializer_list<juce::Component*> controls { &presets, &bitrate, &lowCut, &frame, &swirl, &collapse, &loss, &mix, &listen };
+        const std::initializer_list<juce::Component*> controls { &presets, &type, &bitrate, &lowCut, &frame, &swirl, &collapse, &loss, &mix, &listen,
+                                                                 &bits, &rate, &drive, &aliasing, &glitchLength, &skips, &stutter };
         for (auto* c : controls)
         {
             addAndMakeVisible (c);
@@ -73,7 +85,18 @@ public:
         loss.getSlider().setTooltip ("The share of frames lost on the way, in bursts. A lost frame is replaced by a repeat of the last "
                                      "one, and after a few, by silence: the stutter of a bad connection.");
         mix.getSlider().setTooltip ("Blends the coded signal with the dry one, which is delayed to line up.");
-        listen.setTooltip ("Hear only what the codec throws away.");
+        listen.setTooltip ("Hear only what is thrown away or changed.");
+        type.setTooltip ("What the sound goes through. Codec: a lossy stream (MP3, a voice memo, a video call). Sampler: an old "
+                         "sampler's few bits and low rate, with the aliasing left in. Glitch: a skipping CD, a starved buffer, dropped packets.");
+        bits.getSlider().setTooltip ("How many bits each sample keeps. Fewer bits: more grain and noise, most in the quiet parts.");
+        rate.getSlider().setTooltip ("The sampler's own sample rate. Lower rates lose the top, and fold what lies above half the rate back "
+                                     "down as aliasing. Drag the edge in the display to set it.");
+        drive.getSlider().setTooltip ("How hard the sound hits the converter: up to 24 dB into its ceiling, which clips.");
+        aliasing.getSlider().setTooltip ("How much of the sampler's filters is left out. At 0 % they hide the aliasing; at 100 % it is all "
+                                         "there, with the steps of the held samples: the gritty, metallic top of an old sampler.");
+        glitchLength.getSlider().setTooltip ("How long each slice is. Each slice plays on, skips, stutters or drops out.");
+        skips.getSlider().setTooltip ("How often a slice jumps back one to three slices, as a scratched CD skips.");
+        stutter.getSlider().setTooltip ("How often a slice loops a short grain of itself, as a starved buffer does.");
 
         const auto& factory = getFactoryPresets();
         for (int i = 0; i < (int) factory.size(); ++i)
@@ -86,6 +109,7 @@ public:
                 processor.setCurrentProgram (index);
         };
         syncPresetMenu();
+        showType (reader.read().type);
     }
 
     void syncPresetMenu() { presets.setSelectedId (processor.getCurrentProgram() + 1, juce::dontSendNotification); }
@@ -99,6 +123,7 @@ public:
         view.pushFrames (frames, n);
         updateLightLevels (outPeak, dt, audio);
         view.setFrame (params, dt, lostLight.value);
+        showType (params.type);
 
         // Nothing live moves under the glass, so the blurred backdrop only needs taking again
         // when the background behind it changes.
@@ -127,27 +152,40 @@ public:
         {
             auto h = headerGlass.getGlassBoundsInParent().reduced (14, 8);
             presets.setBounds (h.withTrimmedLeft (170).withWidth (250).withSizeKeepingCentre (250, 28));
+            type.setBounds (h.removeFromRight (300).withSizeKeepingCentre (300, 24));
         }
 
         view.setClearArea ({ 0.0f, 56.0f, 1000.0f, 362.0f });
 
-        codecGlass.setGlassBounds ({ 10, 424, 300, 206 });
-        damageGlass.setGlassBounds ({ 318, 424, 420, 206 });
+        // Each type has its own first and second panel, in the same places.
+        for (auto* glass : { &codecGlass, &samplerGlass, &glitchGlass })
+            glass->setGlassBounds ({ 10, 424, 300, 206 });
+        for (auto* glass : { &damageGlass, &gritGlass })
+            glass->setGlassBounds ({ 318, 424, 420, 206 });
         outputGlass.setGlassBounds ({ 746, 424, 244, 206 });
 
         frame.setBounds (codecGlass.getCaptionBounds().removeFromRight (200).withSizeKeepingCentre (200, 22));
+        auto row = [] (juce::Rectangle<int> area, std::initializer_list<juce::Component*> knobs)
         {
-            auto c = codecGlass.getContentBounds();
-            const int w = c.getWidth() / 2;
-            bitrate.setBounds (c.removeFromLeft (w).reduced (8, 4));
-            lowCut.setBounds (c.reduced (8, 4));
-        }
+            const int w = area.getWidth() / (int) knobs.size();
+            for (auto* k : knobs)
+                k->setBounds (area.removeFromLeft (w).reduced (8, 4));
+        };
+        const auto first = codecGlass.getContentBounds(), second = damageGlass.getContentBounds();
+        switch (shownType)
         {
-            auto d = damageGlass.getContentBounds();
-            const int w = d.getWidth() / 3;
-            swirl.setBounds (d.removeFromLeft (w).reduced (8, 4));
-            collapse.setBounds (d.removeFromLeft (w).reduced (8, 4));
-            loss.setBounds (d.reduced (8, 4));
+            case dsp::Type::sampler:
+                row (first, { &bits, &rate });
+                row (second, { &drive, &aliasing, &lowCut });
+                break;
+            case dsp::Type::glitch:
+                row (first, { &glitchLength, &lowCut });
+                row (second, { &skips, &stutter, &loss });
+                break;
+            case dsp::Type::codec:
+                row (first, { &bitrate, &lowCut });
+                row (second, { &swirl, &collapse, &loss });
+                break;
         }
         {
             auto o = outputGlass.getContentBounds();
@@ -158,6 +196,31 @@ public:
     }
 
 private:
+    /** Shows the type's panels and controls; Low cut, Loss, Mix and Lost are shared. */
+    void showType (dsp::Type t)
+    {
+        if (t == shownType && typeShown)
+            return;
+        shownType = t;
+        typeShown = true;
+        const bool codec = t == dsp::Type::codec, sampler = t == dsp::Type::sampler, glitch = t == dsp::Type::glitch;
+        for (auto* c : std::initializer_list<juce::Component*> { &codecGlass, &bitrate, &frame, &swirl, &collapse })
+            c->setVisible (codec);
+        for (auto* c : std::initializer_list<juce::Component*> { &samplerGlass, &gritGlass, &bits, &rate, &drive, &aliasing })
+            c->setVisible (sampler);
+        for (auto* c : std::initializer_list<juce::Component*> { &glitchGlass, &glitchLength, &skips, &stutter })
+            c->setVisible (glitch);
+        damageGlass.setVisible (! sampler);
+        loss.setVisible (! sampler);
+        loss.getSlider().setTooltip (glitch ? "The share of slices dropped, as packets lost on the way: silence, faded in and out."
+                                            : "The share of frames lost on the way, in bursts. A lost frame is replaced by a repeat of the last "
+                                              "one, and after a few, by silence: the stutter of a bad connection.");
+        resized();
+    }
+
+    tide::GlassPanel& firstGlass() { return shownType == dsp::Type::sampler ? samplerGlass : shownType == dsp::Type::glitch ? glitchGlass : codecGlass; }
+    tide::GlassPanel& secondGlass() { return shownType == dsp::Type::sampler ? gritGlass : damageGlass; }
+
     //==============================================================================
     // Light follows what Digital does: behind Codec, rust with what comes through; behind Damage,
     // a flicker with what is thrown away and a flash for each lost frame; behind Output, the
@@ -209,12 +272,12 @@ private:
                 g.setGradientFill (grad);
                 g.fillEllipse (juce::Rectangle<float> (radius * 2.0f, radius * 2.0f).withCentre (c));
             };
-            light ({ (float) codecGlass.getGlassBoundsInParent().getCentreX(), top }, 190.0f, colours::accent, 0.45f * keptLight.value);
-            light ({ (float) damageGlass.getGlassBoundsInParent().getCentreX(), top }, 230.0f, colours::accent, 0.6f * lostLight.value);
+            light ({ (float) firstGlass().getGlassBoundsInParent().getCentreX(), top }, 190.0f, colours::accent, 0.45f * keptLight.value);
+            light ({ (float) secondGlass().getGlassBoundsInParent().getCentreX(), top }, 230.0f, colours::accent, 0.6f * lostLight.value);
             light ({ (float) outputGlass.getGlassBoundsInParent().getCentreX(), bottom }, 170.0f, colours::accent, 0.45f * outLight.value);
         });
 
-        for (auto* glass : { &codecGlass, &damageGlass, &outputGlass })
+        for (auto* glass : { &firstGlass(), &secondGlass(), &outputGlass })
             glass->repaint();
     }
 
@@ -225,13 +288,17 @@ private:
     glass::Backdrop backdrop; // before the panels, which hold a reference to it
     juce::String backdropKey;
     DigitalView view;
-    tide::GlassPanel headerGlass, codecGlass, damageGlass, outputGlass;
+    tide::GlassPanel headerGlass, codecGlass, damageGlass, outputGlass, samplerGlass, gritGlass, glitchGlass;
 
     juce::ComboBox presets;
     tide::Knob bitrate, lowCut;
     tide::Segmented frame;
     tide::Knob swirl, collapse, loss, mix;
     tide::PowerButton listen;
+    tide::Segmented type;
+    tide::Knob bits, rate, drive, aliasing, glitchLength, skips, stutter;
+    dsp::Type shownType = dsp::Type::codec;
+    bool typeShown = false;
 
     Light outLight, keptLight, lostLight;
     float flicker = 0.0f;
