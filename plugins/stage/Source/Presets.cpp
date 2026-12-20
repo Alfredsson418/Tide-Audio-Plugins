@@ -8,8 +8,8 @@ const std::vector<FactoryPreset>& getFactoryPresets()
 {
     using namespace ids;
     // New presets go at the end: sessions store the program number. Rooms: 0 Booth, 1 Studio,
-    // 2 Club, 3 Hall. Places: 1 Next Room, 2 Outside, 3 Underwater, 4 Far Away, 5 Speaker.
-    // Walls: 0 Drywall, 1 Wood, 2 Brick, 3 Glass. Speakers: 0 Phone, 1 Radio, 2 Car.
+    // 2 Club, 3 Hall. Places: 1 Next Room, 2 Outside, 3 Underwater, 4 Far Away.
+    // Walls: 0 Drywall, 1 Wood, 2 Brick, 3 Glass.
     static const std::vector<FactoryPreset> presets {
         { "Default", {} },
         { "Lead Up Front", { { distance, 1.0f }, { width, 80.0f }, { reflections, 20.0f }, { reverb, 15.0f } } },
@@ -24,9 +24,6 @@ const std::vector<FactoryPreset>& getFactoryPresets()
         { "Club Next Door", { { place, 2 }, { room, 2 }, { distance, 6.0f }, { reverb, 50.0f }, { rattle, 60.0f } } },
         { "Underwater", { { place, 3 }, { distance, 2.0f } } },
         { "Across the Field", { { place, 4 }, { distance, 25.0f }, { air, 80.0f }, { slap, 50.0f } } },
-        { "Phone Speaker", { { place, 5 }, { speaker, 0 }, { distance, 1.5f }, { room, 0 } } },
-        { "Radio in the Kitchen", { { place, 5 }, { speaker, 1 }, { distance, 3.0f }, { room, 1 }, { reflections, 55.0f } } },
-        { "Car Stereo", { { place, 5 }, { speaker, 2 }, { distance, 1.0f }, { room, 0 }, { reflections, 25.0f } } },
         { "Behind You", { { angle, 180.0f }, { distance, 3.0f }, { room, 1 }, { reflections, 50.0f } } },
         { "Over the Shoulder", { { angle, 140.0f }, { distance, 1.5f }, { room, 1 }, { reflections, 35.0f }, { reverb, 25.0f } } },
         { "Back of the Hall", { { angle, 180.0f }, { distance, 20.0f }, { room, 3 }, { reflections, 60.0f }, { reverb, 65.0f } } },

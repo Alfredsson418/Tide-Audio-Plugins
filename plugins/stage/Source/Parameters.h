@@ -25,16 +25,14 @@ namespace ids
     inline constexpr auto wall = "wall";
     inline constexpr auto thickness = "thickness";
     inline constexpr auto door = "door";
-    inline constexpr auto speaker = "speaker";
     inline constexpr auto rattle = "rattle";
     inline constexpr auto slap = "slap";
 } // namespace ids
 
 /** Choice lists, in dsp order. Stored by index: append only. */
 inline const juce::StringArray roomNames { "Booth", "Studio", "Club", "Hall" };
-inline const juce::StringArray placeNames { "Right Here", "Next Room", "Outside", "Underwater", "Far Away", "Speaker" };
+inline const juce::StringArray placeNames { "Right Here", "Next Room", "Outside", "Underwater", "Far Away" };
 inline const juce::StringArray wallNames { "Drywall", "Wood", "Brick", "Glass" };
-inline const juce::StringArray speakerNames { "Phone", "Radio", "Car" };
 
 inline constexpr int kParameterVersion = 1;
 
@@ -53,7 +51,7 @@ private:
     static std::atomic<float>* get (juce::AudioProcessorValueTreeState&, const char* id);
 
     std::atomic<float> *angle, *distance, *width, *air, *keepLevel, *room, *reflections, *reverb, *output;
-    std::atomic<float> *place, *howFarIn, *wall, *thickness, *door, *speaker, *rattle, *slap;
+    std::atomic<float> *place, *howFarIn, *wall, *thickness, *door, *rattle, *slap;
 };
 
 /** Text formatting shared by parameters and the UI. */

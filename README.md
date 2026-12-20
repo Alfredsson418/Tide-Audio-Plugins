@@ -84,7 +84,7 @@ A suite of Audio Unit plug-ins (AUv2 + AUv3) for macOS. They share one look: con
     <td width="50%" valign="top">
       <a href="plugins/stage/README.md"><img src="plugins/stage/docs/screenshot.png" alt="Tide Stage" width="100%"></a>
       <h4><a href="plugins/stage/README.md">Tide Stage</a></h4>
-      Places a sound near or far, ahead or behind you in a room, with its reflections and tail, or hears it from the next room, outside the club, underwater or on a small speaker.
+      Places a sound near or far, ahead or behind you in a room, with its reflections and tail, or hears it from the next room, outside the club, underwater or far away.
     </td>
   </tr>
 </table>

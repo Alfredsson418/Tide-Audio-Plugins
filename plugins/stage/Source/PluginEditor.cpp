@@ -49,7 +49,6 @@ public:
           output (param (state, ids::output), "Output"),
           howFarIn (param (state, ids::howFarIn), "How far in"),
           wall (param (state, ids::wall), wallNames),
-          speaker (param (state, ids::speaker), speakerNames),
           thickness (param (state, ids::thickness), "Thickness"),
           door (param (state, ids::door), "Door"),
           rattle (param (state, ids::rattle), "Rattle"),
@@ -61,7 +60,7 @@ public:
             addAndMakeVisible (glass);
 
         const std::initializer_list<juce::Component*> controls { &presets, &place, &angle, &distance, &width, &air, &keepLevel, &room, &reflections,
-                                                                 &reverb, &output, &howFarIn, &wall, &speaker, &thickness, &door, &rattle, &slap };
+                                                                 &reverb, &output, &howFarIn, &wall, &thickness, &door, &rattle, &slap };
         for (auto* c : controls)
         {
             addAndMakeVisible (c);
@@ -71,8 +70,7 @@ public:
         }
 
         place.setTooltip ("Where you hear it from. Right Here: in the room. Next Room: through a wall. Outside: outside the club, "
-                          "only the bass getting through. Underwater. Far Away: outdoors, with the buildings answering. Speaker: "
-                          "played on a small speaker where the sound stands.");
+                          "only the bass getting through. Underwater. Far Away: outdoors, with the buildings answering.");
         angle.getSlider().setTooltip ("Where the sound is around you: ahead, to a side, or behind, where it loses some top. "
                                       "Drag the light in the display to move it.");
         distance.getSlider().setTooltip ("How far away the sound is: quieter (unless Keep level is on), duller, narrower, with "
@@ -89,7 +87,6 @@ public:
         howFarIn.getSlider().setTooltip ("From right there to fully in the place: automate it to go through the wall into the room, or "
                                          "to come up out of the water, into a drop.");
         wall.setTooltip ("What the wall is made of. Heavier walls let less through, and less of the top.");
-        speaker.setTooltip ("The speaker the sound plays on.");
         thickness.getSlider().setTooltip ("How thick the wall is.");
         door.getSlider().setTooltip ("How far the door in the wall is open: more gets through, and more of the top.");
         rattle.getSlider().setTooltip ("How much the wall buzzes on the bass hits.");
@@ -172,7 +169,6 @@ public:
         row (roomGlass.getContentBounds(), { &reflections, &reverb, &output });
 
         wall.setBounds (placeGlass.getCaptionBounds().removeFromRight (236).withSizeKeepingCentre (236, 22));
-        speaker.setBounds (placeGlass.getCaptionBounds().removeFromRight (180).withSizeKeepingCentre (180, 22));
         const auto placeArea = placeGlass.getContentBounds();
         placeHint = placeArea;
         switch (shownPlace)
@@ -180,8 +176,7 @@ public:
             case dsp::Place::nextRoom: row (placeArea, { &howFarIn, &thickness, &door }); break;
             case dsp::Place::outside: row (placeArea, { &howFarIn, &rattle }); break;
             case dsp::Place::farAway: row (placeArea, { &howFarIn, &slap }); break;
-            case dsp::Place::underwater:
-            case dsp::Place::speaker: row (placeArea.withSizeKeepingCentre (placeArea.getWidth() / 2, placeArea.getHeight()), { &howFarIn }); break;
+            case dsp::Place::underwater: row (placeArea.withSizeKeepingCentre (placeArea.getWidth() / 2, placeArea.getHeight()), { &howFarIn }); break;
             case dsp::Place::here: break;
         }
     }
@@ -198,7 +193,6 @@ private:
         wall.setVisible (p == dsp::Place::nextRoom);
         thickness.setVisible (p == dsp::Place::nextRoom);
         door.setVisible (p == dsp::Place::nextRoom);
-        speaker.setVisible (p == dsp::Place::speaker);
         rattle.setVisible (p == dsp::Place::outside);
         slap.setVisible (p == dsp::Place::farAway);
         resized();
@@ -271,7 +265,7 @@ private:
     tide::PowerButton keepLevel;
     tide::Segmented room;
     tide::Knob reflections, reverb, output, howFarIn;
-    tide::Segmented wall, speaker;
+    tide::Segmented wall;
     tide::Knob thickness, door, rattle, slap;
     juce::Rectangle<int> placeHint;
     dsp::Place shownPlace = dsp::Place::here;

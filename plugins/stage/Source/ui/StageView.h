@@ -3,8 +3,8 @@
 // runs out from the listener in rings on a log scale. Further away, the light grows softer and
 // wider; it swells with the level. The room's walls are drawn around the listener, with the paths
 // of the first reflections off them, and the room glows with its tail. "Heard from" draws where
-// the listener is: a wall with a door between them and the sound, the club's brick, water, open
-// country, or a small speaker where the sound is.
+// the listener is: a wall with a door between them and the sound, the club's brick, water, or open
+// country.
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 

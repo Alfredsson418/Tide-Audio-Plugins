@@ -31,7 +31,6 @@ namespace
             case dsp::Place::outside: return "HEARD FROM OUTSIDE THE CLUB";
             case dsp::Place::underwater: return "HEARD UNDERWATER";
             case dsp::Place::farAway: return "HEARD FROM FAR AWAY";
-            case dsp::Place::speaker: return "PLAYED ON A SMALL SPEAKER";
             case dsp::Place::here: break;
         }
         return "";
@@ -454,18 +453,6 @@ void StageView::paintSource (juce::Graphics& g)
     {
         g.setColour (colours::accent);
         g.drawEllipse (juce::Rectangle<float> (core * 2.0f + 8.0f, core * 2.0f + 8.0f).withCentre (p), 1.2f);
-    }
-
-    // A small speaker stands where the sound is.
-    if (const float t = amount[(size_t) dsp::Place::speaker]; t > 0.01f)
-    {
-        const auto box = juce::Rectangle<float> (22.0f, 30.0f).withCentre (p);
-        g.setColour (juce::Colour (0xff15171a).withAlpha (0.9f * t));
-        g.fillRoundedRectangle (box, 4.0f);
-        g.setColour (colours::text.withAlpha (0.5f * t));
-        g.drawRoundedRectangle (box, 4.0f, 1.2f);
-        g.drawEllipse (juce::Rectangle<float> (12.0f, 12.0f).withCentre (box.getCentre().translated (0.0f, 4.0f)), 1.0f);
-        g.fillEllipse (juce::Rectangle<float> (3.0f, 3.0f).withCentre (box.getCentre().translated (0.0f, -8.0f)));
     }
 }
 

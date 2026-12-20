@@ -2,9 +2,9 @@
 // somewhere else. Distance comes from level, air taking the highs, a narrower image, early
 // reflections from the room's walls (image sources), whose gap after the direct sound shrinks as
 // the sound moves away, and the room's tail, which stays as loud while the direct sound falls.
-// Behind the listener the sound loses some top, as the ears hide it. "Heard from" then puts the
-// listener elsewhere: in the next room through a wall, outside the club, underwater, far away
-// outdoors, or hears the sound through a small speaker. Header-only, no JUCE, so
+// Behind the listener the sound turns darker and hollower, as the ears hide it. "Heard from" then
+// puts the listener elsewhere: in the next room through a wall, outside the club, underwater, or
+// far away outdoors. Header-only, no JUCE, so
 // tests/DspTests.cpp can run it on its own.
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
@@ -24,12 +24,10 @@ namespace tide::dsp
 /** The choices, in their parameters' order. Stored by index in sessions: append only. */
 enum class Room { booth, studio, club, hall };
 inline constexpr int kNumRooms = 4;
-enum class Place { here, nextRoom, outside, underwater, farAway, speaker };
-inline constexpr int kNumPlaces = 6;
+enum class Place { here, nextRoom, outside, underwater, farAway };
+inline constexpr int kNumPlaces = 5;
 enum class Wall { drywall, wood, brick, glass };
 inline constexpr int kNumWalls = 4;
-enum class Speaker { phone, radio, car };
-inline constexpr int kNumSpeakers = 3;
 
 inline constexpr float kMinDistanceM = 1.0f, kMaxDistanceM = 40.0f;
 inline constexpr float kMinThicknessCm = 5.0f, kMaxThicknessCm = 60.0f;
@@ -55,7 +53,6 @@ struct EngineParams
     Wall wall = Wall::drywall;
     float thicknessCm = 12.0f;
     float door = 0.0f;         // 0..1: how far the door is open
-    Speaker speaker = Speaker::phone;
     float rattle = 0.5f;       // 0..1: outside the club, the wall buzzing on the hits
     float slap = 0.4f;         // 0..1: far away, the echo off buildings
 };
@@ -264,7 +261,7 @@ public:
         if (sinceUpdate-- > 0)
             return;
         sinceUpdate = kUpdate - 1;
-        // A change of wall, thickness or speaker glides, in octaves and decibels.
+        // A change of wall or thickness glides, in octaves and decibels.
         if (fresh)
             current = m;
         else
@@ -378,29 +375,9 @@ inline Muffle placeMuffle (Place place) noexcept
         case Place::farAway: // the air takes the highs, the ground the lows
             m.lowpassHz = 2500.0f; m.highpassHz = 90.0f; m.gainDb = -14.0f; m.mono = 0.7f;
             break;
-        case Place::here: case Place::nextRoom: case Place::speaker: break;
+        case Place::here: case Place::nextRoom: break;
     }
     return m;
-}
-
-inline Muffle speakerMuffle (Speaker s) noexcept
-{
-    Muffle m;
-    switch (s)
-    {
-        // A phone is all harsh upper mids; a radio boxy and mid-heavy; a car's speakers full, with
-        // the cabin's boom.
-        case Speaker::phone: m.highpassHz = 550.0f; m.lowpassHz = 3400.0f; m.bellHz = 2500.0f; m.bellDb = 8.0f; m.bellQ = 1.5f; m.mono = 1.0f; break;
-        case Speaker::radio: m.highpassHz = 200.0f; m.lowpassHz = 4500.0f; m.bellHz = 800.0f; m.bellDb = 6.0f; m.bellQ = 1.2f; m.mono = 1.0f; break;
-        case Speaker::car: m.highpassHz = 40.0f; m.lowpassHz = 11000.0f; m.bellHz = 70.0f; m.bellDb = 9.0f; m.bellQ = 1.0f; m.mono = 0.0f; break;
-    }
-    return m;
-}
-
-inline float speakerDrive (Speaker s) noexcept
-{
-    constexpr float drive[kNumSpeakers] = { 0.7f, 0.35f, 0.1f };
-    return drive[std::clamp ((int) s, 0, kNumSpeakers - 1)];
 }
 
 //==============================================================================
@@ -530,7 +507,6 @@ public:
         windGlide = (float) std::exp (-(double) kGeometryUpdate / (400.0 * 0.001 * sr));
         for (auto& f : places)
             f.prepare (sr);
-        speakerFilter.prepare (sr);
         for (auto& t : tails)
             t.tail.prepare (sr);
         for (auto& w : wobble)
@@ -558,7 +534,6 @@ public:
             f.reset();
         for (auto& f : places)
             f.reset();
-        speakerFilter.reset();
         doorLp[0].reset();
         doorLp[1].reset();
         slapLp.reset();
@@ -566,7 +541,6 @@ public:
             f.reset();
         rattleHp.reset();
         rattleEnv = 0.0f;
-        drive = speakerDrive (params.speaker);
         for (auto& t : tails)
             t.tail.reset();
         for (auto& w : wobble)
@@ -600,13 +574,10 @@ public:
         const bool stereo = numChannels > 1;
         const Targets target = targets();
         const auto wallM = wallMuffle (params.wall, params.thicknessCm);
-        const auto speakerM = speakerMuffle (params.speaker);
-        const float driveTarget = speakerDrive (params.speaker);
 
         for (int i = 0; i < numSamples; ++i)
         {
             smooth.glideTowards (target, glide);
-            drive = driveTarget + (drive - driveTarget) * glide;
             for (int k = 0; k < kNumPlaces; ++k)
             {
                 const float to = k == (int) params.place ? smooth.howFarIn : 0.0f;
@@ -617,18 +588,6 @@ public:
 
             float l = channels[0][i];
             float r = stereo ? channels[1][i] : l;
-
-            // A small speaker plays the sound before it is placed: it stands on the stage.
-            if (const float t = amount[(size_t) Place::speaker]; t > 1.0e-4f)
-            {
-                speakerFilter.set (speakerM, t);
-                speakerFilter.process (l, r);
-                const float k = 1.0f + 6.0f * drive;
-                l += t * (std::tanh (k * l) / k - l);
-                r += t * (std::tanh (k * r) / k - r);
-            }
-            else
-                speakerFilter.reset();
 
             // The source: its width narrows as it moves back, then it is panned across the stage.
             const float mid = 0.5f * (l + r), side = 0.5f * (l - r) * smooth.width * widthNarrowing.next();
@@ -1051,7 +1010,7 @@ private:
     std::array<Section, 2> air, damping, doorLp;
     Section slapLp, rattleHp;
     std::array<Section, 2> rattleLow;
-    float rattleEnv = 0.0f, drive = 0.0f;
+    float rattleEnv = 0.0f;
     Ramp panL, panR, directGain, levelGain, erGain, outGain, widthNarrowing, airBlend, rearMix, rearDipGain, tapFade;
     Ramp tailSend, windGain;
     float dampingHz = 8000.0f, makeup = 1.0f;
@@ -1089,6 +1048,5 @@ private:
 
     std::array<float, kNumPlaces> amount {};
     std::array<PlaceFilter, 4> places; // next room, outside, underwater, far away
-    PlaceFilter speakerFilter;
 };
 } // namespace tide::dsp

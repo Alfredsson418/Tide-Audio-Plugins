@@ -468,13 +468,9 @@ static void testPlaces()
     const auto water = at (Place::underwater, none);
     CHECK (gainAt (water, 2500.0) < gainAt (water, 200.0) - 20.0, "underwater keeps too much top");
 
-    const auto phone = at (Place::speaker, none);
-    const double low = gainAt (phone, 100.0), presence = gainAt (phone, 1500.0);
-    std::printf ("  phone: 100 Hz %.1f dB, 1.5 kHz %.1f dB\n", low, presence);
-    CHECK (low < presence - 15.0, "a phone speaker should have no lows");
 
     // How far in at 0 is right there.
-    for (Place place : { Place::nextRoom, Place::outside, Place::underwater, Place::farAway, Place::speaker })
+    for (Place place : { Place::nextRoom, Place::outside, Place::underwater, Place::farAway })
     {
         const auto p = at (place, [] (EngineParams& q) { q.howFarIn = 0.0f; });
         CHECK (std::abs (gainAt (p, 3000.0)) < 0.05, "place %d at How far in 0 changes the sound: %.2f dB", (int) place, gainAt (p, 3000.0));
@@ -545,7 +541,6 @@ static void testNoClicks()
         { "wall", with ([] (EngineParams& p) { p.place = Place::nextRoom; }), with ([] (EngineParams& p) { p.place = Place::nextRoom; p.wall = Wall::brick; }) },
         { "thickness", with ([] (EngineParams& p) { p.place = Place::nextRoom; }), with ([] (EngineParams& p) { p.place = Place::nextRoom; p.thicknessCm = 50.0f; }) },
         { "door", with ([] (EngineParams& p) { p.place = Place::nextRoom; }), with ([] (EngineParams& p) { p.place = Place::nextRoom; p.door = 1.0f; }) },
-        { "speaker", with ([] (EngineParams& p) { p.place = Place::speaker; }), with ([] (EngineParams& p) { p.place = Place::speaker; p.speaker = Speaker::car; }) },
         { "far away", base, with ([] (EngineParams& p) { p.place = Place::farAway; }) },
     };
     for (const auto& c : changes)
@@ -597,7 +592,6 @@ static void testRealtimeAndStability()
             p.wall = (Wall) ((int) (u (rng) * kNumWalls) % kNumWalls);
             p.thicknessCm = kMinThicknessCm + (kMaxThicknessCm - kMinThicknessCm) * u (rng);
             p.door = u (rng);
-            p.speaker = (Speaker) ((int) (u (rng) * kNumSpeakers) % kNumSpeakers);
             p.rattle = u (rng);
             p.slap = u (rng);
             e->setParams (p);

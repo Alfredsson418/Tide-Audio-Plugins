@@ -101,7 +101,6 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
     heard->addChild (std::make_unique<Float> (pid (ids::thickness), "Thickness",
                                               logRange (dsp::kMinThicknessCm, dsp::kMaxThicknessCm, 1.0f), 12.0f, format ("cm", formatCm)));
     heard->addChild (std::make_unique<Float> (pid (ids::door), "Door", percent(), 0.0f, format ("%", formatPercent)));
-    heard->addChild (std::make_unique<Choice> (pid (ids::speaker), "Speaker", speakerNames, 0));
     heard->addChild (std::make_unique<Float> (pid (ids::rattle), "Rattle", percent(), 50.0f, format ("%", formatPercent)));
     heard->addChild (std::make_unique<Float> (pid (ids::slap), "Slap", percent(), 40.0f, format ("%", formatPercent)));
 
@@ -113,7 +112,7 @@ ParameterReader::ParameterReader (juce::AudioProcessorValueTreeState& s)
     : angle (get (s, ids::angle)), distance (get (s, ids::distance)), width (get (s, ids::width)), air (get (s, ids::air)),
       keepLevel (get (s, ids::keepLevel)), room (get (s, ids::room)), reflections (get (s, ids::reflections)), reverb (get (s, ids::reverb)), output (get (s, ids::output)),
       place (get (s, ids::place)), howFarIn (get (s, ids::howFarIn)), wall (get (s, ids::wall)), thickness (get (s, ids::thickness)),
-      door (get (s, ids::door)), speaker (get (s, ids::speaker)), rattle (get (s, ids::rattle)), slap (get (s, ids::slap))
+      door (get (s, ids::door)), rattle (get (s, ids::rattle)), slap (get (s, ids::slap))
 {
 }
 
@@ -143,7 +142,6 @@ dsp::EngineParams ParameterReader::read() const noexcept
     p.wall = (dsp::Wall) choice (wall, dsp::kNumWalls);
     p.thicknessCm = f (thickness);
     p.door = f (door) * 0.01f;
-    p.speaker = (dsp::Speaker) choice (speaker, dsp::kNumSpeakers);
     p.rattle = f (rattle) * 0.01f;
     p.slap = f (slap) * 0.01f;
     return p;
