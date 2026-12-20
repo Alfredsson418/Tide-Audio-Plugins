@@ -1,7 +1,7 @@
 // Renders the Tide Swell editor to a PNG while it processes simulated audio, and times UI frames.
 // Lets you (and coding agents) review UI changes without a DAW:
 //   scripts/snapshot.sh swell [out.png] [scale] [seconds to time]
-// TIDE_SNAPSHOT_PRESET=<index> renders another factory preset, TIDE_SNAPSHOT_LANE=filter the filter shape; TIDE_REDUCE_TRANSPARENCY=1 the solid fallback.
+// TIDE_SNAPSHOT_PRESET=<index> renders another factory preset, TIDE_SNAPSHOT_LANE=filter the filter shape, TIDE_SNAPSHOT_OFFSET=<%> an offset; TIDE_REDUCE_TRANSPARENCY=1 the solid fallback.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "PluginEditor.h"
@@ -79,6 +79,9 @@ int main (int argc, char* argv[])
 
     if (const char* lane = std::getenv ("TIDE_SNAPSHOT_LANE"); lane != nullptr && std::string (lane) == "filter")
         processor.state.state.setProperty ("editLane", 1, nullptr);
+    if (const char* offset = std::getenv ("TIDE_SNAPSHOT_OFFSET")) // in %
+        if (auto* p = processor.state.getParameter ("offset"))
+            p->setValueNotifyingHost (p->convertTo0to1 ((float) std::atof (offset)));
 
     std::unique_ptr<juce::AudioProcessorEditor> editorBase (processor.createEditor());
     auto& editor = dynamic_cast<tide::swell::TideSwellEditor&> (*editorBase);
