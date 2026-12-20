@@ -32,7 +32,7 @@ private:
     std::unique_ptr<Content> content;
     juce::TooltipWindow tooltips { this, 700 };
     double lastFrameTime = 0.0;
-    juce::VBlankAttachment vblank;
+    tide::FrameClock vblank; // 30 fps in a lite build
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (TideWidthEditor)
 };

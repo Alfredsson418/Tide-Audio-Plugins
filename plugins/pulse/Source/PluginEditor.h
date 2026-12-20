@@ -38,7 +38,7 @@ private:
     float heldInput = -120.0f, secondsWithoutAudio = 0.0f;
     float lastPhase = 0.0f;
     int cycleCount = 0; // whole LFO cycles seen, so the playhead can run across the display's two cycles
-    juce::VBlankAttachment vblank;
+    tide::FrameClock vblank; // 30 fps in a lite build
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (TidePulseEditor)
 };

@@ -133,6 +133,24 @@ scripts/validate.sh <plugin>            # install the AU and run auval
 
 Outputs are in `build/plugins/<plugin>/Tide<Plugin>_artefacts/Release/`.
 
+### Lite builds
+
+For slower Macs, the lite build drops the eye candy and keeps everything else. The controls, the sound, the meters and every display that shows what the audio is doing stay the same.
+
+| Dropped | Instead |
+|---|---|
+| Glass blur | Solid panels |
+| Reactive lights behind the panels | None |
+| Decorative character touches | None |
+| Live displays at 60 fps | 30 fps |
+
+```sh
+TIDE_LITE=ON scripts/build.sh [press shape …]      # builds into build-lite/
+TIDE_LITE=ON scripts/validate.sh <plugin>          # install the lite AU and run auval
+```
+
+A lite build has the same plug-in codes and parameters as the full one, so sessions open in either. Because of that, only one of the two can be installed at a time: installing one replaces the other.
+
 ## Code
 
 - `plugins/<plugin>/`: one plug-in. `Source/dsp/` is its audio engine, plain C++ with no JUCE, tested by `tests/DspTests.cpp`; `Source/` is the JUCE layer and `Source/ui/` the editor.
