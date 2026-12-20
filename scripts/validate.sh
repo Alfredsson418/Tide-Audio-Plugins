@@ -2,12 +2,13 @@
 # Install a plug-in's built AUv2 for the current user and run Apple's validator on it.
 # Note: this writes to ~/Library/Audio/Plug-Ins/Components and restarts the AU registrar.
 #   scripts/validate.sh <plugin>
+#   TIDE_LITE=ON scripts/validate.sh <plugin>   # install the lite build instead
 set -euo pipefail
 source "$(dirname "$0")/lib.sh"
 
 plugin="${1:-}"
 require_plugin "$plugin"
-BUILD_DIR="${BUILD_DIR:-build}"
+BUILD_DIR="${BUILD_DIR:-$(default_build build)}"
 CONFIG="${CONFIG:-Release}"
 product="$(plugin_product "$plugin")"
 COMPONENT="$BUILD_DIR/plugins/$plugin/$(plugin_target "$plugin")_artefacts/$CONFIG/AU/$product.component"

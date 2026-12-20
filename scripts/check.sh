@@ -4,10 +4,11 @@
 #   scripts/check.sh                  # every plug-in
 #   scripts/check.sh press            # only the ones named
 #   JUCE_DIR=/path/to/JUCE scripts/check.sh
+#   TIDE_LITE=ON scripts/check.sh     # check the lite build, in build-check-lite/
 set -euo pipefail
 source "$(dirname "$0")/lib.sh"
 
-BUILD_DIR="${BUILD_DIR:-build-check}"
+BUILD_DIR="${BUILD_DIR:-$(default_build build-check)}"
 plugins=("$@")
 [[ ${#plugins[@]} -gt 0 ]] || plugins=($(all_plugins))
 for plugin in "${plugins[@]}"; do require_plugin "$plugin"; done
@@ -30,7 +31,7 @@ command -v cmake >/dev/null || { echo "cmake not found (brew install cmake, or p
 generator=()
 command -v ninja >/dev/null && generator=(-G Ninja)
 selected="$(IFS=';'; echo "${plugins[*]}")"
-args=(-B "$BUILD_DIR" -DCMAKE_BUILD_TYPE=Release -DTIDE_BUILD_TESTS=OFF "-DTIDE_PLUGINS=$selected")
+args=(-B "$BUILD_DIR" -DCMAKE_BUILD_TYPE=Release -DTIDE_BUILD_TESTS=OFF "-DTIDE_PLUGINS=$selected" "$(lite_cmake)")
 [[ -n "${JUCE_DIR:-}" ]] && args+=(-DTIDE_JUCE_DIR="$JUCE_DIR")
 cmake ${generator[@]+"${generator[@]}"} "${args[@]}" > "$BUILD_DIR/configure.log" || { cat "$BUILD_DIR/configure.log"; exit 1; }
 cmake --build "$BUILD_DIR" --parallel
