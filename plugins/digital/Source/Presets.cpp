@@ -21,6 +21,13 @@ const std::vector<FactoryPreset>& getFactoryPresets()
         { "Uploaded Compression", { { bitrate, 112 }, { swirl, 10 } } },
         { "Bad Connection", { { bitrate, 12 }, { collapse, 100 }, { swirl, 40 }, { loss, 8 }, { lowCut, 120 } } },
         { "Phone Call", { { bitrate, 8 }, { collapse, 100 }, { swirl, 20 }, { lowCut, 300 } } },
+        // Codec: 1 Voice. Played on: 1 Phone, 2 Laptop, 3 Car.
+        { "Voice Note on a Phone", { { codecType, 1 }, { bitrate, 12 }, { speaker, 1 }, { swirl, 10 } } },
+        { "Laptop Call", { { codecType, 1 }, { bitrate, 24 }, { speaker, 2 }, { loss, 4 }, { lowCut, 80 } } },
+        { "Robot Line", { { codecType, 1 }, { bitrate, 6 }, { swirl, 35 }, { loss, 6 }, { speaker, 1 } } },
+        { "Phone Playback", { { bitrate, 96 }, { speaker, 1 } } },
+        { "Laptop Speakers", { { bitrate, 160 }, { speaker, 2 } } },
+        { "Car Stereo", { { bitrate, 128 }, { speaker, 3 } } },
     };
     return presets;
 }

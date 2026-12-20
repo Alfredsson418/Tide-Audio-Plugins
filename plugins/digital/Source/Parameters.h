@@ -19,10 +19,15 @@ namespace ids
     inline constexpr auto mix = "mix";
     inline constexpr auto listen = "listen";
     inline constexpr auto lowCut = "lowCut";
+    inline constexpr auto codecType = "codecType";
+    inline constexpr auto speaker = "speaker";
 } // namespace ids
 
 /** The frame choices, in dsp order (dsp::kHopMs). Stored by index: append only. */
 inline const juce::StringArray frameNames { "3 ms", "5 ms", "11 ms", "21 ms" };
+/** In dsp order (dsp::CodecType, dsp::Device). Stored by index: append only. */
+inline const juce::StringArray codecNames { "Music", "Voice" };
+inline const juce::StringArray speakerNames { "Off", "Phone", "Laptop", "Car" };
 
 inline constexpr int kParameterVersion = 1;
 inline constexpr float kMaxLossPercent = 50.0f;
@@ -41,7 +46,7 @@ public:
 private:
     static std::atomic<float>* get (juce::AudioProcessorValueTreeState&, const char* id);
 
-    std::atomic<float> *bitrate, *frame, *swirl, *collapse, *loss, *mix, *listen, *lowCut;
+    std::atomic<float> *bitrate, *frame, *swirl, *collapse, *loss, *mix, *listen, *lowCut, *codecType, *speaker;
 };
 
 /** Text formatting shared by parameters and the UI. */

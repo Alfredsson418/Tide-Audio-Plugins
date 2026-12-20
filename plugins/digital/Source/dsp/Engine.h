@@ -873,6 +873,14 @@ private:
     std::array<Channel, 2> ch;
 };
 
+/** The top of what comes through, as the display draws it: Music's lowpass, or Voice's line. */
+inline float edgeHzFor (const EngineParams& p) noexcept
+{
+    if (p.codec == CodecType::voice)
+        return p.bitrate < VoiceCodec::kNarrowbandKbps ? VoiceCodec::kNarrowHz : VoiceCodec::kWideHz;
+    return lowpassFor (p.bitrate);
+}
+
 //==============================================================================
 class Engine
 {
@@ -1240,7 +1248,6 @@ private:
         std::vector<float> in, out, inCoeffs, outCoeffs;
         FrameView view;
         int pos = 0;
-        bool lost = false;
 
         void prepare (int hop)
         {
@@ -1255,7 +1262,6 @@ private:
             std::fill (in.begin(), in.end(), 0.0f);
             std::fill (out.begin(), out.end(), 0.0f);
             pos = 0;
-            lost = false;
         }
     };
 
@@ -1265,7 +1271,6 @@ private:
         const int n = v.mdct.size();
         v.in[(size_t) (n + v.pos)] = x;
         v.out[(size_t) (n + v.pos)] = y;
-        v.lost = v.lost || voice.lastFrameLost();
         if (++v.pos < n)
             return;
         v.pos = 0;
@@ -1287,8 +1292,9 @@ private:
             for (auto& d : *bandsDb)
                 d = 10.0f * std::log10 (d + 1.0e-12f);
         v.view.cutoffHz = voice.bandwidthHz();
-        v.view.lost = v.lost;
-        v.lost = false;
+        // Display frames and voice frames are about as long: mark the voice frame playing now,
+        // so the share lost reads true.
+        v.view.lost = voice.lastFrameLost();
         sink->pushFrame (v.view);
         std::copy (v.in.begin() + n, v.in.end(), v.in.begin());
         std::copy (v.out.begin() + n, v.out.end(), v.out.begin());

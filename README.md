@@ -91,7 +91,7 @@ A suite of Audio Unit plug-ins (AUv2 + AUv3) for macOS. They share one look: con
     <td width="50%" valign="top">
       <a href="plugins/digital/README.md"><img src="plugins/digital/docs/screenshot.png" alt="Tide Digital" width="100%"></a>
       <h4><a href="plugins/digital/README.md">Tide Digital</a></h4>
-      The sound of a lossy codec: low bitrates, swirl, pre-echo and packet loss, from its own MDCT and hearing model.
+      The sound of a lossy codec: low bitrates, swirl, pre-echo and packet loss, from its own MDCT and hearing model, or a robotic phone line, played on a phone, laptop or car speaker.
     </td>
     <td width="50%" valign="top">
       <a href="plugins/analog/README.md"><img src="plugins/analog/docs/screenshot.png" alt="Tide Analog" width="100%"></a>

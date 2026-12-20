@@ -86,6 +86,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
                                                   .withStringFromValueFunction ([] (float v, int) { return formatBitrate (v); })
                                                   .withValueFromStringFunction (parseNumber)));
     codec->addChild (std::make_unique<juce::AudioParameterChoice> (pid (ids::frame), "Frame", frameNames, dsp::kNumFrames - 1));
+    // Music: the MDCT codec. Voice: a speech codec, as phones and calls use.
+    codec->addChild (std::make_unique<juce::AudioParameterChoice> (pid (ids::codecType), "Codec", codecNames, 0));
     codec->addChild (std::make_unique<Float> (pid (ids::lowCut), "Low Cut", lowCutRange(), 0.0f,
                                               FloatAttributes()
                                                   .withLabel ("Hz")
@@ -106,6 +108,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
     auto out = std::make_unique<juce::AudioProcessorParameterGroup> ("out", "Output", " | ");
     out->addChild (std::make_unique<Float> (pid (ids::mix), "Mix", juce::NormalisableRange<float> (0.0f, 100.0f, 1.0f), 100.0f, percentFormat()));
     out->addChild (std::make_unique<Bool> (pid (ids::listen), "Listen to Lost", false));
+    out->addChild (std::make_unique<juce::AudioParameterChoice> (pid (ids::speaker), "Played On", speakerNames, 0));
 
     layout.add (std::move (codec), std::move (damage), std::move (out));
     return layout;
@@ -113,7 +116,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
 
 ParameterReader::ParameterReader (juce::AudioProcessorValueTreeState& s)
     : bitrate (get (s, ids::bitrate)), frame (get (s, ids::frame)), swirl (get (s, ids::swirl)), collapse (get (s, ids::collapse)),
-      loss (get (s, ids::loss)), mix (get (s, ids::mix)), listen (get (s, ids::listen)), lowCut (get (s, ids::lowCut))
+      loss (get (s, ids::loss)), mix (get (s, ids::mix)), listen (get (s, ids::listen)), lowCut (get (s, ids::lowCut)),
+      codecType (get (s, ids::codecType)), speaker (get (s, ids::speaker))
 {
 }
 
@@ -136,6 +140,8 @@ dsp::EngineParams ParameterReader::read() const noexcept
     p.mix = f (mix) * 0.01f;
     p.listenLost = f (listen) >= 0.5f;
     p.lowCutHz = f (lowCut);
+    p.codec = (dsp::CodecType) juce::jlimit (0, dsp::kNumCodecs - 1, juce::roundToInt (f (codecType)));
+    p.speaker = (dsp::Device) juce::jlimit (0, dsp::kNumDevices - 1, juce::roundToInt (f (speaker)));
     return p;
 }
 
