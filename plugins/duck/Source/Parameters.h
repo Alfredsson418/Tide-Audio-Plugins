@@ -1,4 +1,4 @@
-// Tide Carve — parameter definitions.
+// Tide Duck — parameter definitions.
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
@@ -6,7 +6,7 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
-namespace tide::carve
+namespace tide::duck
 {
 /** Parameter IDs. They are saved in sessions and presets: never rename one. */
 namespace ids
@@ -51,4 +51,4 @@ juce::String formatFrequency (float hz);
 juce::String formatDb (float db);
 juce::String formatTime (float ms);
 
-} // namespace tide::carve
+} // namespace tide::duck

@@ -1,6 +1,6 @@
 // Tide suite — parametric EQ design. Every band is described once as a cascade of analog prototype
 // sections; the digital filters (bilinear or matched), a linear-phase kernel and a display can all
-// derive from it. Used by Tone's bands and Carve's bells.
+// derive from it. Used by Tone's bands and Duck's bells.
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
 // Header-only, allocation-free and independent of JUCE. Include it as "tide_dsp/EqDesign.h", with

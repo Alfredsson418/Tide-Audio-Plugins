@@ -36,8 +36,8 @@ A suite of Audio Unit plug-ins (AUv2 + AUv3) for macOS. They share one look: con
       Eight-band parametric and dynamic EQ, minimum, matched or linear phase.
     </td>
     <td width="50%" valign="top">
-      <a href="plugins/carve/README.md"><img src="plugins/carve/docs/screenshot.png" alt="Tide Carve" width="100%"></a>
-      <h4><a href="plugins/carve/README.md">Tide Carve</a></h4>
+      <a href="plugins/duck/README.md"><img src="plugins/duck/docs/screenshot.png" alt="Tide Duck" width="100%"></a>
+      <h4><a href="plugins/duck/README.md">Tide Duck</a></h4>
       Makes room in a track for a key track: 30 bands each cut by as much as the key is loud there.
     </td>
   </tr>

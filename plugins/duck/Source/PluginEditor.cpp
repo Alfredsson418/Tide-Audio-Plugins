@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "PluginEditor.h"
 #include "Presets.h"
-#include "ui/CarveView.h"
+#include "ui/DuckView.h"
 
-namespace tide::carve
+namespace tide::duck
 {
 namespace
 {
@@ -25,10 +25,10 @@ namespace
 } // namespace
 
 //==============================================================================
-class TideCarveEditor::Content final : public juce::Component
+class TideDuckEditor::Content final : public juce::Component
 {
 public:
-    explicit Content (TideCarveProcessor& p)
+    explicit Content (TideDuckProcessor& p)
         : processor (p),
           state (p.state),
           reader (p.state),
@@ -37,7 +37,7 @@ public:
           keyGlass (backdrop, "Key", style (18.0f)),
           cutGlass (backdrop, "Cut", style (18.0f)),
           outputGlass (backdrop, "Output", style (18.0f)),
-          meterGlass (backdrop, "Carved", style (18.0f)),
+          meterGlass (backdrop, "Ducked", style (18.0f)),
           threshold (param (state, ids::threshold), "Threshold", colours::sidechain),
           attack (param (state, ids::attack), "Attack", colours::sidechain),
           release (param (state, ids::release), "Release", colours::sidechain),
@@ -53,8 +53,8 @@ public:
         for (auto* glass : { &headerGlass, &keyGlass, &cutGlass, &outputGlass, &meterGlass })
             addAndMakeVisible (glass);
         addAndMakeVisible (meter);
-        meter.setTitle ("Carved");
-        meter.setTooltip ("How much of the track's energy Carve takes away now.");
+        meter.setTitle ("Ducked");
+        meter.setTooltip ("How much of the track's energy Duck takes away now.");
 
         const std::initializer_list<juce::Component*> controls { &presets, &threshold, &attack, &release, &depth, &margin, &mode, &low, &high, &output };
         for (auto* c : controls)
@@ -136,7 +136,7 @@ public:
     {
         // Header text sits directly on the header glass.
         const auto headerArea = headerGlass.getGlassBoundsInParent().toFloat();
-        paint::wordmark (g, headerArea.withTrimmedLeft (22.0f).withWidth (200.0f).reduced (0.0f, 9.0f), "Carve");
+        paint::wordmark (g, headerArea.withTrimmedLeft (22.0f).withWidth (200.0f).reduced (0.0f, 9.0f), "Duck");
 
         const auto led = statusArea.withSizeKeepingCentre (7.0f, 7.0f).withX (statusArea.getX());
         const auto [ledColour, label] = [&]() -> std::pair<juce::Colour, const char*> {
@@ -146,7 +146,7 @@ public:
                 case Status::silent:    return { colours::sidechain.withAlpha (0.4f), "The key is silent: route a track to the side chain" };
                 case Status::none:      break;
             }
-            // Carve does nothing without a key: a problem, in red, as in Press and Echo.
+            // Duck does nothing without a key: a problem, in red, as in Press and Echo.
             return { colours::warning, "Pick a side chain in the host" };
         }();
         g.setColour (ledColour.withAlpha (0.35f));
@@ -174,7 +174,7 @@ public:
         // What is left between the header and the lower glass is the clear view of the spectrum.
         view.setClearArea ({ 0.0f, 56.0f, 1000.0f, 362.0f });
         {
-            // The Carved meter's glass stands beside the spectrum.
+            // The Ducked meter's glass stands beside the spectrum.
             const auto strip = view.meterArea().getSmallestIntegerContainer();
             meterGlass.setGlassBounds (juce::Rectangle<int>::leftTopRightBottom (strip.getX(), 62, 990, 416));
             meter.setBounds (meterGlass.getGlassBoundsInParent());
@@ -201,7 +201,7 @@ private:
     }
 
     //==============================================================================
-    // Light behind the glass follows what Carve does, at each band's place on the spectrum:
+    // Light behind the glass follows what Duck does, at each band's place on the spectrum:
     // violet along the bottom where the key is loud, amber along the top of the panels where the
     // track is cut. Drawn into the small blurred backdrop, so it costs a few dozen gradients on a
     // quarter-size image, not a recapture.
@@ -274,15 +274,15 @@ private:
             glass->repaint();
     }
 
-    TideCarveProcessor& processor;
+    TideDuckProcessor& processor;
     juce::AudioProcessorValueTreeState& state;
     ParameterReader reader;
 
     glass::Backdrop backdrop; // before the panels, which hold a reference to it
     juce::String backdropKey;
-    CarveView view;
+    DuckView view;
     tide::GlassPanel headerGlass, keyGlass, cutGlass, outputGlass, meterGlass;
-    // How much of the track's energy Carve takes away now, as a meter beside the spectrum.
+    // How much of the track's energy Duck takes away now, as a meter beside the spectrum.
     tide::NeedleMeter meter { { 100.0f,
                                 { 0.0f, 5.0f, 10.0f, 15.0f, 20.0f, 25.0f, 30.0f, 35.0f, 40.0f, 45.0f, 50.0f,
                                   55.0f, 60.0f, 65.0f, 70.0f, 75.0f, 80.0f, 85.0f, 90.0f, 95.0f, 100.0f },
@@ -301,7 +301,7 @@ private:
 };
 
 //==============================================================================
-TideCarveEditor::TideCarveEditor (TideCarveProcessor& p)
+TideDuckEditor::TideDuckEditor (TideDuckProcessor& p)
     : juce::AudioProcessorEditor (p),
       carveProcessor (p),
       vblank (this, [this] { advanceFrame (juce::Time::getMillisecondCounterHiRes() * 0.001); })
@@ -327,11 +327,11 @@ TideCarveEditor::TideCarveEditor (TideCarveProcessor& p)
     lastFrameTime = juce::Time::getMillisecondCounterHiRes() * 0.001;
 }
 
-TideCarveEditor::~TideCarveEditor() { setLookAndFeel (nullptr); }
+TideDuckEditor::~TideDuckEditor() { setLookAndFeel (nullptr); }
 
-void TideCarveEditor::paint (juce::Graphics& g) { g.fillAll (juce::Colours::black); }
+void TideDuckEditor::paint (juce::Graphics& g) { g.fillAll (juce::Colours::black); }
 
-void TideCarveEditor::resized()
+void TideDuckEditor::resized()
 {
     const float scale = (float) getWidth() / (float) kBaseWidth;
     content->setBounds (0, 0, kBaseWidth, kBaseHeight);
@@ -339,7 +339,7 @@ void TideCarveEditor::resized()
     carveProcessor.state.state.setProperty (uiWidthProperty, getWidth(), nullptr);
 }
 
-void TideCarveEditor::advanceFrame (double now)
+void TideDuckEditor::advanceFrame (double now)
 {
     if (content == nullptr)
         return;
@@ -376,4 +376,4 @@ void TideCarveEditor::advanceFrame (double now)
 
     content->frame (heldKey, heldTrack, heldKeyPeak, dt);
 }
-} // namespace tide::carve
+} // namespace tide::duck

@@ -1,6 +1,6 @@
-// Renders the Tide Carve editor to a PNG while it processes simulated audio, and times UI frames.
+// Renders the Tide Duck editor to a PNG while it processes simulated audio, and times UI frames.
 // Lets you (and coding agents) review UI changes without a DAW:
-//   scripts/snapshot.sh carve [out.png] [scale] [seconds to time]
+//   scripts/snapshot.sh duck [out.png] [scale] [seconds to time]
 // TIDE_SNAPSHOT_PRESET=<index> renders another factory preset, TIDE_SNAPSHOT_NO_KEY=1 with no side chain; TIDE_REDUCE_TRANSPARENCY=1 the solid fallback.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -61,11 +61,11 @@ int main (int argc, char* argv[])
 
     if (const char* reduce = std::getenv ("TIDE_REDUCE_TRANSPARENCY"))
         tide::glass::overrideReducedTransparency (std::string (reduce) == "1");
-    const juce::File out = juce::File::getCurrentWorkingDirectory().getChildFile (argc > 1 ? argv[1] : "tide-carve-snapshot.png");
+    const juce::File out = juce::File::getCurrentWorkingDirectory().getChildFile (argc > 1 ? argv[1] : "tide-duck-snapshot.png");
     const float scale = argc > 2 ? (float) std::atof (argv[2]) : 2.0f; // 2 = Retina
     const double timedSeconds = argc > 3 ? std::atof (argv[3]) : 1.0;
 
-    tide::carve::TideCarveProcessor processor;
+    tide::duck::TideDuckProcessor processor;
     // TIDE_SNAPSHOT_NO_KEY=1: as if the host had not routed a side chain (the bus is off).
     if (const char* noKey = std::getenv ("TIDE_SNAPSHOT_NO_KEY"); noKey != nullptr && std::string (noKey) == "1")
         if (auto* bus = processor.getBus (true, 1))
@@ -76,7 +76,7 @@ int main (int argc, char* argv[])
     processor.setCurrentProgram (preset != nullptr ? std::atoi (preset) : 1); // 1, "Vocal Over Guitars"
 
     std::unique_ptr<juce::AudioProcessorEditor> editorBase (processor.createEditor());
-    auto& editor = dynamic_cast<tide::carve::TideCarveEditor&> (*editorBase);
+    auto& editor = dynamic_cast<tide::duck::TideDuckEditor&> (*editorBase);
 
     // Main input and output on channels 0 and 1, the side chain on 2 and 3.
     juce::AudioBuffer<float> buffer (processor.getTotalNumInputChannels(), kBlock);

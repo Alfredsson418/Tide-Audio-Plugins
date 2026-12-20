@@ -1,4 +1,4 @@
-// Tide Carve — the audio engine: makes room in a track for a key track (the side chain).
+// Tide Duck — the audio engine: makes room in a track for a key track (the side chain).
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
 // Signal flow:
@@ -17,7 +17,7 @@
 // The bells overlap, so a cut in one band also cuts its neighbours a little. prepare() works out
 // how much (the overlap matrix) and its inverse; each sub-block the wanted cuts go through the
 // inverse, so the cascade's response at each band's centre is the cut that band asked for. A
-// result that would boost is clipped to 0 dB: Carve only ever cuts.
+// result that would boost is clipped to 0 dB: Duck only ever cuts.
 //
 // No latency. prepare() is the only function that allocates (and this engine allocates nothing at
 // all: every buffer is a fixed array). process() takes no locks and does no I/O.

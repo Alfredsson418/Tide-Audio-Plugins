@@ -8,12 +8,12 @@
 
 #include <cstdint>
 
-namespace tide::carve
+namespace tide::duck
 {
-class TideCarveProcessor final : public juce::AudioProcessor
+class TideDuckProcessor final : public juce::AudioProcessor
 {
 public:
-    TideCarveProcessor();
+    TideDuckProcessor();
 
     void prepareToPlay (double sampleRate, int maximumExpectedSamplesPerBlock) override;
     void releaseResources() override {}
@@ -66,6 +66,6 @@ private:
     dsp::Engine engine;
     std::atomic<int> currentProgram { 0 };
 
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (TideCarveProcessor)
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (TideDuckProcessor)
 };
-} // namespace tide::carve
+} // namespace tide::duck

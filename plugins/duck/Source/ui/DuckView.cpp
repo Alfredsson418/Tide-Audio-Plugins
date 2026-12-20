@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "CarveView.h"
+#include "DuckView.h"
 
-namespace tide::carve
+namespace tide::duck
 {
 namespace
 {
-    constexpr float kMeterStrip = 160.0f; // right of the plot: the Carved meter's glass
+    constexpr float kMeterStrip = 160.0f; // right of the plot: the Ducked meter's glass
     constexpr float kTopDb = 0.0f; // the level scale, dB RMS per band
     constexpr float kBottomDb = -72.0f;
     constexpr float kGrab = 7.0f;
@@ -30,7 +30,7 @@ namespace
     }
 } // namespace
 
-CarveView::CarveView (juce::AudioProcessorValueTreeState& s)
+DuckView::DuckView (juce::AudioProcessorValueTreeState& s)
     : threshold (param (s, ids::threshold)), depth (param (s, ids::depth)), low (param (s, ids::low)), high (param (s, ids::high))
 {
     int i = 0;
@@ -38,13 +38,13 @@ CarveView::CarveView (juce::AudioProcessorValueTreeState& s)
         attachments[(size_t) i++] = std::make_unique<juce::ParameterAttachment> (*p, [] (float) {});
 
     setOpaque (true);
-    setTitle ("Carve");
+    setTitle ("Duck");
     setTooltip ("Violet: the key. Blue: this track, dashed as it comes in and solid as it goes out. Amber: the cut between them. "
                 "Drag the violet line for the threshold, the dotted amber line for the depth (the deepest the track can go) "
                 "and the edges for the range. Option-click resets.");
 }
 
-void CarveView::setFrame (const dsp::EngineParams& p, const std::array<float, dsp::kNumBands>& keyDb,
+void DuckView::setFrame (const dsp::EngineParams& p, const std::array<float, dsp::kNumBands>& keyDb,
                           const std::array<float, dsp::kNumBands>& trackDb, const std::array<float, dsp::kNumBands>& bellDb,
                           int activeBands, double sr)
 {
@@ -79,7 +79,7 @@ void CarveView::setFrame (const dsp::EngineParams& p, const std::array<float, ds
     repaint (clear.getSmallestIntegerContainer());
 }
 
-void CarveView::sampleBands (const std::array<float, dsp::kNumBands>& db, std::vector<float>& out) const
+void DuckView::sampleBands (const std::array<float, dsp::kNumBands>& db, std::vector<float>& out) const
 {
     // The bands sit a third of an octave apart, so their index is linear in log frequency: a
     // Catmull-Rom spline over the index runs smoothly through every band's value. Below the first
@@ -105,20 +105,20 @@ void CarveView::sampleBands (const std::array<float, dsp::kNumBands>& db, std::v
     }
 }
 
-void CarveView::setClearArea (juce::Rectangle<float> area)
+void DuckView::setClearArea (juce::Rectangle<float> area)
 {
     clear = area;
     resized();
     repaint();
 }
 
-juce::Rectangle<float> CarveView::meterArea() const noexcept
+juce::Rectangle<float> DuckView::meterArea() const noexcept
 {
     const float x = plot.getRight() + 24.0f;
     return { x, clear.getY(), clear.getRight() - x, clear.getHeight() };
 }
 
-void CarveView::resized()
+void DuckView::resized()
 {
     if (clear.isEmpty())
         clear = getLocalBounds().toFloat();
@@ -134,24 +134,24 @@ void CarveView::resized()
         c->assign ((size_t) kCurvePoints, kBottomDb);
 }
 
-float CarveView::xForFreq (float hz) const noexcept
+float DuckView::xForFreq (float hz) const noexcept
 {
     return plot.getX() + plot.getWidth() * std::log (hz / kMinFreq) / std::log (kMaxFreq / kMinFreq);
 }
 
-float CarveView::freqForX (float x) const noexcept
+float DuckView::freqForX (float x) const noexcept
 {
     return kMinFreq * std::pow (kMaxFreq / kMinFreq, (x - plot.getX()) / plot.getWidth());
 }
 
-float CarveView::yForLevel (float db) const noexcept
+float DuckView::yForLevel (float db) const noexcept
 {
     return juce::jmap (juce::jlimit (kBottomDb, kTopDb, db), kBottomDb, kTopDb, plot.getBottom(), plot.getY());
 }
 
-float CarveView::levelForY (float y) const noexcept { return juce::jmap (y, plot.getBottom(), plot.getY(), kBottomDb, kTopDb); }
+float DuckView::levelForY (float y) const noexcept { return juce::jmap (y, plot.getBottom(), plot.getY(), kBottomDb, kTopDb); }
 
-float CarveView::curveAt (const std::vector<float>& curve, float x) const noexcept
+float DuckView::curveAt (const std::vector<float>& curve, float x) const noexcept
 {
     if (curve.size() < 2)
         return kBottomDb;
@@ -160,13 +160,13 @@ float CarveView::curveAt (const std::vector<float>& curve, float x) const noexce
     return juce::jmap (pos - (float) i, curve[i], curve[i + 1]);
 }
 
-bool CarveView::inRange (float x) const noexcept
+bool DuckView::inRange (float x) const noexcept
 {
     const float f = freqForX (x);
     return f >= params.lowHz && f <= params.highHz;
 }
 
-juce::String CarveView::staticKey() const
+juce::String DuckView::staticKey() const
 {
     // The background and grid change with the size, and the range's shading with the range and
     // the bands in use.
@@ -174,7 +174,7 @@ juce::String CarveView::staticKey() const
          + "|" + juce::String (params.lowHz, 1) + "|" + juce::String (params.highHz, 1) + "|" + juce::String (numActive);
 }
 
-juce::Path CarveView::linePath (const std::vector<float>& curve) const
+juce::Path DuckView::linePath (const std::vector<float>& curve) const
 {
     juce::Path p;
     for (size_t i = 0; i < curve.size(); ++i)
@@ -188,7 +188,7 @@ juce::Path CarveView::linePath (const std::vector<float>& curve) const
     return p;
 }
 
-juce::Path CarveView::areaPath (const std::vector<float>& curve) const
+juce::Path DuckView::areaPath (const std::vector<float>& curve) const
 {
     auto p = linePath (curve);
     if (p.isEmpty())
@@ -200,7 +200,7 @@ juce::Path CarveView::areaPath (const std::vector<float>& curve) const
 }
 
 //==============================================================================
-void CarveView::paint (juce::Graphics& g)
+void DuckView::paint (juce::Graphics& g)
 {
     drawStaticLayer (g);
     juce::Graphics::ScopedSaveState s (g);
@@ -210,7 +210,7 @@ void CarveView::paint (juce::Graphics& g)
     paintHandles (g);
 }
 
-void CarveView::drawStaticLayer (juce::Graphics& g)
+void DuckView::drawStaticLayer (juce::Graphics& g)
 {
     // The background and grid only change with the size and the range, but the gradients are the
     // most expensive things on screen. Cache them, once per render scale: the screen and the
@@ -241,15 +241,15 @@ void CarveView::drawStaticLayer (juce::Graphics& g)
     g.drawImage (layer->image, getLocalBounds().toFloat());
 }
 
-void CarveView::paintBackground (juce::Graphics& g)
+void DuckView::paintBackground (juce::Graphics& g)
 {
     const auto b = getLocalBounds().toFloat();
     g.setGradientFill (juce::ColourGradient (juce::Colour (0xff08090b), 0.0f, 0.0f, juce::Colours::black, 0.0f, b.getBottom(), false));
     g.fillAll();
 
-    // Ambient light on black for the glass to pick up, in Carve's three colours: amber from the
+    // Ambient light on black for the glass to pick up, in Duck's three colours: amber from the
     // top (the cut), violet from below (the key), and the blue of the track around the range,
-    // where Carve works on it.
+    // where Duck works on it.
     auto glow = [&] (juce::Point<float> c, float radius, juce::Colour colour)
     {
         g.setGradientFill (juce::ColourGradient (colour, c.x, c.y, colour.withAlpha (0.0f), c.x + radius, c.y, true));
@@ -261,7 +261,7 @@ void CarveView::paintBackground (juce::Graphics& g)
     glow ({ rangeCentre, clear.getCentreY() + clear.getHeight() * 0.25f }, b.getWidth() * 0.42f, colours::accent.withAlpha (0.07f));
 }
 
-void CarveView::paintGrid (juce::Graphics& g)
+void DuckView::paintGrid (juce::Graphics& g)
 {
     // The range, shaded faintly in blue by how far a cut can reach: even across the range, then
     // fading along the bells' skirts past its edges, where a full cut spills over. That is each
@@ -325,7 +325,7 @@ void CarveView::paintGrid (juce::Graphics& g)
     }
 }
 
-void CarveView::paintKey (juce::Graphics& g)
+void DuckView::paintKey (juce::Graphics& g)
 {
     const auto area = areaPath (keyCurve);
     g.setColour (colours::sidechain.withAlpha (0.16f));
@@ -343,7 +343,7 @@ void CarveView::paintKey (juce::Graphics& g)
     g.strokePath (linePath (keyCurve), juce::PathStrokeType (1.4f));
 }
 
-void CarveView::paintTrack (juce::Graphics& g)
+void DuckView::paintTrack (juce::Graphics& g)
 {
     if (inCurve.empty())
         return;
@@ -368,7 +368,7 @@ void CarveView::paintTrack (juce::Graphics& g)
     g.strokePath (linePath (outCurve), juce::PathStrokeType (1.8f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 }
 
-void CarveView::paintHandles (juce::Graphics& g)
+void DuckView::paintHandles (juce::Graphics& g)
 {
     g.setFont (Fonts::get (10.5f, Fonts::Weight::medium));
 
@@ -437,7 +437,7 @@ void CarveView::paintHandles (juce::Graphics& g)
 }
 
 //==============================================================================
-CarveView::Handle CarveView::handleAt (juce::Point<float> p) const
+DuckView::Handle DuckView::handleAt (juce::Point<float> p) const
 {
     if (! plot.expanded (4.0f).contains (p))
         return Handle::none;
@@ -455,7 +455,7 @@ CarveView::Handle CarveView::handleAt (juce::Point<float> p) const
     return Handle::none;
 }
 
-juce::RangedAudioParameter* CarveView::paramFor (Handle h) const
+juce::RangedAudioParameter* DuckView::paramFor (Handle h) const
 {
     switch (h)
     {
@@ -468,7 +468,7 @@ juce::RangedAudioParameter* CarveView::paramFor (Handle h) const
     return nullptr;
 }
 
-void CarveView::setFromMouse (Handle h, juce::Point<float> p)
+void DuckView::setFromMouse (Handle h, juce::Point<float> p)
 {
     float value = 0.0f;
     switch (h)
@@ -483,7 +483,7 @@ void CarveView::setFromMouse (Handle h, juce::Point<float> p)
     attachments[(size_t) ((int) h - 1)]->setValueAsPartOfGesture (value);
 }
 
-void CarveView::mouseMove (const juce::MouseEvent& e)
+void DuckView::mouseMove (const juce::MouseEvent& e)
 {
     const auto h = handleAt (e.position);
     if (h != hover)
@@ -496,13 +496,13 @@ void CarveView::mouseMove (const juce::MouseEvent& e)
     }
 }
 
-void CarveView::mouseExit (const juce::MouseEvent&)
+void DuckView::mouseExit (const juce::MouseEvent&)
 {
     hover = Handle::none;
     repaint (clear.getSmallestIntegerContainer());
 }
 
-void CarveView::mouseDown (const juce::MouseEvent& e)
+void DuckView::mouseDown (const juce::MouseEvent& e)
 {
     const auto h = handleAt (e.position);
     auto* p = paramFor (h);
@@ -519,17 +519,17 @@ void CarveView::mouseDown (const juce::MouseEvent& e)
     setFromMouse (h, e.position);
 }
 
-void CarveView::mouseDrag (const juce::MouseEvent& e)
+void DuckView::mouseDrag (const juce::MouseEvent& e)
 {
     if (dragging != Handle::none)
         setFromMouse (dragging, e.position);
 }
 
-void CarveView::mouseUp (const juce::MouseEvent&)
+void DuckView::mouseUp (const juce::MouseEvent&)
 {
     if (dragging == Handle::none)
         return;
     attachments[(size_t) ((int) dragging - 1)]->endGesture();
     dragging = Handle::none;
 }
-} // namespace tide::carve
+} // namespace tide::duck

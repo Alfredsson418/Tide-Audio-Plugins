@@ -1,5 +1,5 @@
-// The spectrum Carve works on, all on one level scale (dB RMS per band): the key filled in violet,
-// brighter above the threshold; the track in Carve's blue, dashed as it comes in and solid as it
+// The spectrum Duck works on, all on one level scale (dB RMS per band): the key filled in violet,
+// brighter above the threshold; the track in Duck's blue, dashed as it comes in and solid as it
 // goes out; and the cut as the amber gap between those two lines. The dotted amber line is the
 // floor the cut can reach (the track in, less the depth). Drag the threshold, the floor and the two
 // edges of the frequency range; Option-click resets.
@@ -14,13 +14,13 @@
 #include <array>
 #include <vector>
 
-namespace tide::carve
+namespace tide::duck
 {
-class CarveView : public juce::Component,
+class DuckView : public juce::Component,
                   public juce::SettableTooltipClient
 {
 public:
-    explicit CarveView (juce::AudioProcessorValueTreeState&);
+    explicit DuckView (juce::AudioProcessorValueTreeState&);
 
     /** Once per frame: the settings, each band's key and track level (dB RMS) and each bell's gain (dB). */
     void setFrame (const dsp::EngineParams&, const std::array<float, dsp::kNumBands>& keyDb,
@@ -29,7 +29,7 @@ public:
 
     /** The part of the view not covered by glass, in local coordinates. Live drawing stays inside it. */
     void setClearArea (juce::Rectangle<float> area);
-    /** The strip right of the plot, inside the clear area, where the Carved meter's glass stands.
+    /** The strip right of the plot, inside the clear area, where the Ducked meter's glass stands.
         Nothing live is drawn there, so the glass may cover it. */
     juce::Rectangle<float> meterArea() const noexcept;
 
@@ -93,4 +93,4 @@ private:
     StaticLayer staticLayers[2]; // screen scale and backdrop-capture scale
     int nextStaticLayer = 0;
 };
-} // namespace tide::carve
+} // namespace tide::duck

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "Parameters.h"
 
-namespace tide::carve
+namespace tide::duck
 {
 namespace
 {
@@ -131,4 +131,4 @@ dsp::EngineParams ParameterReader::read() const noexcept
     return p;
 }
 
-} // namespace tide::carve
+} // namespace tide::duck

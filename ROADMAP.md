@@ -12,7 +12,7 @@ Candidates for the next Tide plug-ins. Each one must do something Logic's built-
 
 ## Accents
 
-Pick each accent when work starts, and add it to the identity table in [AGENTS.md](AGENTS.md). Reserved for the whole suite (see the Colour rule in AGENTS.md): amber (gain reduction), violet (key) and red (warning). Taken: northern-lights green (Press), coral pink (Tone), ice blue (Echo), lime yellow (Pulse), deep blue (Carve), cyan (Width), moonlight white (Swell), acid green (Clip), magenta (Align), rust (Erode), champagne (Haze). Rust is kept dark and brown, between the reserved amber and red; champagne pale and greyed, clear of amber. Crimson is not free: it sits between Tone's coral pink and the warning red. Few clearly separate hues are left; check a new accent against every reserved and taken colour.
+Pick each accent when work starts, and add it to the identity table in [AGENTS.md](AGENTS.md). Reserved for the whole suite (see the Colour rule in AGENTS.md): amber (gain reduction), violet (key) and red (warning). Taken: northern-lights green (Press), coral pink (Tone), ice blue (Echo), lime yellow (Pulse), deep blue (Duck), cyan (Width), moonlight white (Swell), acid green (Clip), magenta (Align), rust (Erode), champagne (Haze). Rust is kept dark and brown, between the reserved amber and red; champagne pale and greyed, clear of amber. Crimson is not free: it sits between Tone's coral pink and the warning red. Few clearly separate hues are left; check a new accent against every reserved and taken colour.
 
 No clearly separate hue is left, so the planned accents stand apart by lightness and saturation as much as by hue. Each becomes fixed only when its plug-in is added:
 
@@ -37,7 +37,7 @@ A plug-in whose display feels empty, as Haze's did, gets one touch of character:
 | Tone | Not found yet: a ribbon of light, a prism, graphic-EQ faders and tuning forks were tried and turned down | | Open |
 | Echo | A tape echo's loop running past a row of playback heads, one at each repeat | Each head lights as its repeat sounds and dims with the feedback | Done |
 | Pulse | The bulbs of an optical tremolo, one per channel, in white | Each channel's gain | Done |
-| Carve | A moving-coil meter beside the spectrum, as Press's, of how much is carved; a lathe was tried and was too much | The share of the track's energy cut away | Done |
+| Duck | A moving-coil meter beside the spectrum, as Press's, of how much is ducked; a lathe was tried and was too much | The share of the track's energy cut away | Done |
 | Width | None: the stereo map already fills the display | | Not needed |
 | Swell | A motorised fader near the shape's right edge, on its scale | The volume being played | Done |
 | Clip | None: the waveform and the curve already fill the display | | Not needed |
@@ -46,5 +46,5 @@ A plug-in whose display feels empty, as Haze's did, gets one touch of character:
 
 ## Suite work
 
-- **Shared DSP:** Press's crossover is in `shared/tide_dsp/`, used by Press, Pulse and Width, and ready for Gate; so are its gain computer and smoothing, used by Press, Tone's dynamic bands and Carve, and ready for Gate. Tone's EQ design is there too, used by Tone and Carve, Tone's FFT, used by Tone and Erode, and Clip's half-band oversampling and Echo's fractional delay, both used by Haze too; the delay is ready for Stage and Chop. Move more there as other plug-ins need it: Width's band matrix and stereo analysis (Stage), or Align's windowed-sinc delay where Stage or Chop need a cleaner one.
+- **Shared DSP:** Press's crossover is in `shared/tide_dsp/`, used by Press, Pulse and Width, and ready for Gate; so are its gain computer and smoothing, used by Press, Tone's dynamic bands and Duck, and ready for Gate. Tone's EQ design is there too, used by Tone and Duck, Tone's FFT, used by Tone and Erode, and Clip's half-band oversampling and Echo's fractional delay, both used by Haze too; the delay is ready for Stage and Chop. Move more there as other plug-ins need it: Width's band matrix and stereo analysis (Stage), or Align's windowed-sinc delay where Stage or Chop need a cleaner one.
 - **Releases:** a workflow that builds the plug-ins when a version tag is pushed to `main` and attaches them to a GitHub Release, in place of the two-week downloads from the check. Then a signed and notarised installer per plug-in, or one for the suite, which needs an Apple Developer ID kept in the repository's secrets.
