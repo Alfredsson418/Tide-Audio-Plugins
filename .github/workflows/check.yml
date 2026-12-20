@@ -36,6 +36,7 @@ jobs:
         id: list
         run: |
           source scripts/lib.sh
+          cd "$GITHUB_WORKSPACE" # lib.sh goes to the folder above the running script, which here is the runner's temp
           json="$(for p in $(all_plugins); do jq -n --arg plugin "$p" --arg title "$(plugin_product "$p")" '{ plugin: $plugin, title: $title }'; done | jq -sc .)"
           echo "plugins=$json" >> "$GITHUB_OUTPUT"
           echo "$json"
