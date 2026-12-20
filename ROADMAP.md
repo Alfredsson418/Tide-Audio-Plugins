@@ -47,4 +47,4 @@ A plug-in whose display feels empty, as Haze's did, gets one touch of character:
 ## Suite work
 
 - **Shared DSP:** Press's crossover is in `shared/tide_dsp/`, used by Press, Pulse and Width, and ready for Gate; so are its gain computer and smoothing, used by Press, Shape's dynamic bands and Carve, and ready for Gate. Shape's EQ design is there too, used by Shape and Carve, Shape's FFT, used by Shape and Erode, and Clip's half-band oversampling and Echo's fractional delay, both used by Haze too; the delay is ready for Stage and Chop. Move more there as other plug-ins need it: Width's band matrix and stereo analysis (Stage), or Align's windowed-sinc delay where Stage or Chop need a cleaner one.
-- **Releases:** a signed and notarised installer per plug-in, or one for the suite. This needs an Apple Developer ID.
+- **Releases:** a workflow that builds the plug-ins when a version tag is pushed to `main` and attaches them to a GitHub Release, in place of the two-week downloads from the check. Then a signed and notarised installer per plug-in, or one for the suite, which needs an Apple Developer ID kept in the repository's secrets.
