@@ -43,14 +43,13 @@ A plug-in whose display feels empty, as Analog's did, gets one touch of characte
 | Clip | None: the waveform and the curve already fill the display | | Not needed |
 | Align | A tape measure along the offset strip, pulled out from 0 to the delay, marked every 10 cm | The delay | Done |
 | Stage | The listener's microphone on a stand, its capsule turning towards the sound; only if the stage view feels empty | Where the sound is | Planned |
-| Digital | Half a MiniDisc, the lossy format, hanging from the top right behind the spectrum; with its types (below), a sampler's pads and small backlit screen, and a CD in a player's tray | Frames arriving spin the disc; each lost one makes it skip. A pad lights on each hit, the screen shows the bits and rate; the CD's laser jumps back at each skip | Done for codec |
+| Digital | Half a MiniDisc, the lossy format, hanging from the top right behind the spectrum; with its types (below), a sampler's pads and small backlit screen, and a CD in a player's tray | Frames arriving spin the disc; each lost one makes it skip. A pad lights on each hit, the screen shows the bits and rate; the CD's laser jumps back at each skip | Done |
 
 ## Growing the plug-ins
 
 Analog and Digital say what they emulate, so each gets a *Type*: a new choice parameter, appended, whose first entry is what the plug-in does today, so old sessions sound the same. A type changes the engine and the character object; presets then pick a type and set the controls.
 
 - **Analog: recordings on analog media and how they wear.** Not analog gear (consoles, tubes, transformers): that is saturation, and would make it a vague colour box. Types: *Cassette* (today), *Reel tape* (cleaner and warmer, less wow, a low-end bump), *Vinyl* (crackle and pops, rumble, a slow warp's wow, the top end dulling towards the label), *Shellac* (a narrow band, heavy surface noise) and *VHS* (tape wear with a video deck's hum and flutter). Memory still ages whichever type is chosen. Presets such as "Worn Cassette", "Dusty Vinyl", "Studio Reel" and "Rewound VHS".
-- **Digital: what digital media and coding do to a sound.** Types: *Codec* (today: MP3, a voice memo, a video call), *Sampler* (fewer bits and a lower rate with the aliasing left in, the gritty 12-bit sampler sound, named after no product) and *Glitch* (a skipping CD, buffer stutters, dropped packets).
 
 ## Suite work
 
