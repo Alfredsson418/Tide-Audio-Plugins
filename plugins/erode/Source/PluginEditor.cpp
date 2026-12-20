@@ -182,7 +182,12 @@ private:
         // What is thrown away, on a dB scale: 1 % of the energy already sounds lossy.
         const float lostShare = 1.0f - view.keptShare();
         const float thrown = audio ? juce::jlimit (0.0f, 1.0f, (10.0f * std::log10 (lostShare + 1.0e-6f) + 40.0f) / 35.0f) : 0.0f;
-        flicker = flicker * 0.7f + 0.3f * random.nextFloat();
+        // The flicker is only for looks, and lostLight also drives the lowpass edge, which a lite
+        // build keeps: there the edge follows the loss without it.
+        if constexpr (! tide::kLiteBuild)
+            flicker = flicker * 0.7f + 0.3f * random.nextFloat();
+        else
+            flicker = 1.0f;
         lostLight.follow (juce::jlimit (0.0f, 1.0f, thrown * (0.75f + 0.25f * flicker) + 0.6f * view.recentLoss()), dt, 0.02f, 0.18f);
     }
 
