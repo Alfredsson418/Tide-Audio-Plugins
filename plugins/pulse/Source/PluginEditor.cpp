@@ -63,10 +63,12 @@ public:
         for (auto* k : { &lowFreq, &highFreq })
             k->setCaptionVisible (false);
 
-        mode.setTooltip ("Tremolo moves the level. Pan moves it between left and right. Harmonic moves the lows and highs in turn, like a vintage amp.");
+        mode.setTooltip ("Tremolo moves the level. Pan moves the sound between left and right at equal power, so it keeps its "
+                         "loudness in the middle (Tremolo with Stereo at 180° dips there instead). Harmonic moves the lows and "
+                         "highs in turn, like a vintage amp.");
         sync.setTooltip ("Follow the song's tempo with a note value; while the song plays, the cycle locks to it. Off: set the rate in Hz.");
         phase.getSlider().setTooltip ("Where in the beat the cycle starts.");
-        stereo.getSlider().setTooltip ("Runs the right channel ahead of the left. 180° alternates them.");
+        stereo.getSlider().setTooltip ("Runs the right channel ahead of the left. 180° alternates them. Not in Pan, which already moves them apart.");
         shape.setTooltip ("The wave: sine, triangle, square, ramp up (a pump on the beat) or ramp down.");
         smooth.getSlider().setTooltip ("Rounds the square's and ramps' edges and bends the triangle toward a sine.");
         lowOn.setTooltip ("Only modulate above this frequency.");
@@ -98,6 +100,10 @@ public:
         note.setVisible (params.sync);
         stereo.setAlpha (params.mode == dsp::Mode::pan ? 0.4f : 1.0f); // pan moves the channels in opposite directions on its own
         split.setAlpha (params.mode == dsp::Mode::harmonic ? 1.0f : 0.4f);
+        // Controls that do nothing now step back, but stay reachable to set up a change.
+        smooth.setAlpha (params.shape == dsp::Shape::sine ? 0.4f : 1.0f); // a sine has no edges to round
+        lowFreq.setAlpha (params.lowEdgeOn ? 1.0f : 0.4f);
+        highFreq.setAlpha (params.highEdgeOn ? 1.0f : 0.4f);
 
         // What the two curves show: left and right, or the lows and highs (of the left channel).
         const bool harmonic = params.mode == dsp::Mode::harmonic;
