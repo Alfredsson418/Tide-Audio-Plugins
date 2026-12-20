@@ -12,7 +12,7 @@ An oversampled clipper (Audio Unit, AUv2 + AUv3, for macOS), part of the **Tide*
 - **Hard ceiling:** with oversampling, the filters can ring up to about 2 dB past the ceiling when driven hard. On, a last clip catches that, at the cost of some aliasing.
 - **Output**, **Mix** for parallel clipping, **Match** to turn the output down by the drive (hear the clipping at the same level), and **Clipped** to hear only what is cut off.
 - **Display:** the last three seconds, with what goes in in amber and what comes out in green over it, so the amber left showing is what was clipped. Drag the dashed ceiling. Beside it the curve, with the knee shaded; drag it sideways for the softness. Option-click resets.
-- **Glass interface:** lit from behind, amber with how much is clipped off, green with what comes out. With *Reduce Transparency* on, the panels turn solid.
+- **Glass interface:** lit from behind, green with how hard the track is driven and with what comes out, amber with how much is clipped off. With *Reduce Transparency* on, the panels turn solid.
 - Factory presets, full automation, click-free changes (oversampling too), real-time safe. A fixed latency of 58 samples, whatever the oversampling.
 
 ## Building
