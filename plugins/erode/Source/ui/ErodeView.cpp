@@ -88,6 +88,13 @@ void ErodeView::setFrame (const dsp::EngineParams& p, float dt, float light)
     streamShown[(size_t) streamWrite] = carry ? streamShown[(size_t) previous] : framesThisFrame == 0 ? 0 : lostThisFrame > 0 ? 2 : 1;
     streamWrite = (streamWrite + 1) % kStreamCells;
     lossFlash = lostThisFrame > 0 ? 1.0f : follow (lossFlash, 0.0f, dt, 0.15f);
+    // The MiniDisc turns while the codec makes frames, stops when it goes quiet, and skips back
+    // a little at each frame lost.
+    if (framesSilent < 0.1f)
+        discTurn += juce::MathConstants<float>::pi * 0.5f * dt;
+    if (lostThisFrame > 0)
+        discTurn -= 0.3f;
+    discTurn = std::fmod (discTurn + juce::MathConstants<float>::twoPi, juce::MathConstants<float>::twoPi);
     lostThisFrame = framesThisFrame = 0;
 
     repaint (clear.getSmallestIntegerContainer());
@@ -201,6 +208,8 @@ void ErodeView::paint (juce::Graphics& g)
     drawStaticLayer (g);
     juce::Graphics::ScopedSaveState s (g);
     g.reduceClipRegion (clear.getSmallestIntegerContainer());
+    if constexpr (! tide::kLiteBuild)
+        paintDisc (g); // a character touch: the lite build leaves it out
     paintEdge (g);
     paintBars (g);
     paintStream (g);
@@ -434,6 +443,62 @@ void ErodeView::paintStream (juce::Graphics& g)
     const auto text = frames == 0 ? juce::String ("no audio") : formatPercent (100.0f * (float) lost / (float) frames) + " lost";
     g.drawText (text, juce::Rectangle<float> (strip.getRight() + 8.0f, strip.getY() - 4.0f, plot.getRight() - strip.getRight() - 8.0f, 16.0f),
                 juce::Justification::centredRight, false);
+}
+
+void ErodeView::paintDisc (juce::Graphics& g)
+{
+    // Character: a MiniDisc, the lossy format, half in view from the top, at the right, behind the bars the
+    // codec drops. It spins while frames arrive, stops when the codec goes quiet, and skips back
+    // at each lost frame, its laser flashing rust. Its large metal hub plate is what sets it apart
+    // from a CD. Faint, inside the plot.
+    juce::Graphics::ScopedSaveState s (g);
+    g.reduceClipRegion (plot.getSmallestIntegerContainer());
+    const float r = plot.getHeight() * 0.5f;
+    const juce::Point<float> c (plot.getRight() - r * 1.1f, plot.getY());
+    auto circle = [&] (float radius) { return juce::Rectangle<float> (radius * 2.0f, radius * 2.0f).withCentre (c); };
+    auto at = [&] (float angle, float radius) { return c + juce::Point<float> (std::sin (angle) * radius, -std::cos (angle) * radius); };
+
+    // The disc and its data area.
+    g.setColour (juce::Colour (0xff0d0e10).withAlpha (0.7f));
+    g.fillEllipse (circle (r));
+    g.setColour (colours::text.withAlpha (0.10f));
+    g.drawEllipse (circle (r).reduced (0.5f), 1.0f);
+    for (float t = 0.42f; t < 0.97f; t += 0.045f)
+    {
+        g.setColour (colours::text.withAlpha (0.03f));
+        g.drawEllipse (circle (r * t), 1.0f);
+    }
+    // A sheen across the data area, turning with the disc, so it is seen to spin.
+    for (float side : { 0.0f, juce::MathConstants<float>::pi })
+    {
+        juce::Path sheen;
+        sheen.addPieSegment (circle (r * 0.95f), discTurn + side - 0.25f, discTurn + side + 0.25f, 0.45f);
+        g.setColour (colours::text.withAlpha (0.035f));
+        g.fillPath (sheen);
+    }
+
+    // The metal hub plate, with its spindle hole and the drive's notch.
+    g.setColour (colours::text.withAlpha (0.07f));
+    g.fillEllipse (circle (r * 0.30f));
+    g.setColour (colours::text.withAlpha (0.14f));
+    g.drawEllipse (circle (r * 0.30f), 1.0f);
+    g.setColour (juce::Colour (0xff08090b));
+    g.fillEllipse (circle (r * 0.07f));
+    g.setColour (colours::text.withAlpha (0.18f));
+    g.fillRect (juce::Rectangle<float> (3.0f, 3.0f).withCentre (at (discTurn, r * 0.18f)));
+
+    // The laser pickup on its rail, reading the data area; it flashes rust at a lost frame.
+    const float readR = r * 0.7f, railAngle = juce::MathConstants<float>::pi + 0.6f;
+    g.setColour (colours::text.withAlpha (0.06f));
+    g.drawLine ({ at (railAngle, r * 0.36f), at (railAngle, r * 1.05f) }, 4.0f);
+    const auto spot = at (railAngle, readR);
+    const auto sled = juce::Rectangle<float> (16.0f, 10.0f).withCentre (spot);
+    g.setColour (juce::Colour (0xff15171a).withAlpha (0.9f));
+    g.fillRoundedRectangle (sled, 2.0f);
+    g.setColour (colours::text.withAlpha (0.16f));
+    g.drawRoundedRectangle (sled.reduced (0.5f), 2.0f, 1.0f);
+    g.setColour (colours::accent.withAlpha (0.25f + 0.7f * lossFlash));
+    g.fillEllipse (juce::Rectangle<float> (4.0f + 3.0f * lossFlash, 4.0f + 3.0f * lossFlash).withCentre (spot));
 }
 
 void ErodeView::paintReadout (juce::Graphics& g)
