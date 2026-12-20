@@ -120,7 +120,8 @@ float SpectrumView::bandWeight (float hz) const noexcept
 void SpectrumView::paint (juce::Graphics& g)
 {
     drawStaticLayer (g);
-    paintNeedle (g);
+    if constexpr (! tide::kLiteBuild)
+        paintNeedle (g); // a character touch: the lite build leaves it out
     if (sidechainVisible)
     {
         // The key before the filters, dashed and faint, when a filter takes something away.
@@ -183,7 +184,8 @@ void SpectrumView::drawStaticLayer (juce::Graphics& g)
         paintBackground (lg);
         paintGrid (lg);
         paintBandShading (lg);
-        paintNeedleScale (lg);
+        if constexpr (! tide::kLiteBuild)
+            paintNeedleScale (lg);
         layer->key = key;
         layer->scale = scale;
     }
