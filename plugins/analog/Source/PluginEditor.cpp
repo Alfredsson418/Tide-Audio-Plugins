@@ -51,15 +51,21 @@ public:
           dropoutsOn (param (state, ids::dropoutsOn), "Dropouts"),
           crinkles (param (state, ids::crinkles), "Crinkles"),
           azimuth (param (state, ids::azimuth), "Azimuth"),
-          crackle (param (state, ids::crackle), "Crackle")
+          crackle (param (state, ids::crackle), "Crackle"),
+          medium (param (state, ids::medium), mediumNames()),
+          warp (param (state, ids::warp), "Warp"),
+          rumble (param (state, ids::rumble), "Rumble"),
+          surface (param (state, ids::surface), "Surface"),
+          scratch (param (state, ids::scratch), "Scratch")
     {
         // Z-order: the display at the back, glass over it, controls on the glass.
         addAndMakeVisible (view);
         for (auto* glass : { &headerGlass, &ageGlass, &motionGlass, &toneGlass, &outputGlass })
             addAndMakeVisible (glass);
 
-        const std::initializer_list<juce::Component*> controls { &presets, &memory, &artefacts, &crinkles, &azimuth, &crackle, &wow, &flutter, &dropouts, &dropoutsOn,
-                                                                  &saturation, &wear, &hiss, &output, &mix };
+        const std::initializer_list<juce::Component*> controls { &presets, &medium, &memory, &artefacts, &crinkles, &azimuth, &crackle, &scratch,
+                                                                  &wow, &warp, &flutter, &dropouts, &rumble, &dropoutsOn,
+                                                                  &saturation, &wear, &hiss, &surface, &output, &mix };
         for (auto* c : controls)
         {
             addAndMakeVisible (c);
@@ -84,6 +90,12 @@ public:
         crackle.setTooltip ("Dirt and splices: crackle and the odd click. The specks on the trace.");
         dropoutsOn.setTooltip ("Turns dropouts on and off, whatever the Dropouts knob and Memory say. Can be automated; "
                                "a dip under way fades out.");
+        medium.setTooltip ("What the sound was recorded on. Tape (cassette, reel, VHS) has wow, hiss and dropouts; a disc (vinyl, "
+                           "shellac) has a warp, surface noise, rumble and a scratch. Each medium's own colour comes in with Wear.");
+        warp.getSlider().setTooltip ("The record's warp: a wobble in pitch once a turn, up to 1.5 % either way.");
+        rumble.getSlider().setTooltip ("The turntable's rumble: a low, slow wander under the music.");
+        surface.getSlider().setTooltip ("Surface noise from the groove, swishing with each turn, under the same wear as the music.");
+        scratch.setTooltip ("A scratch on the record: the same click once a turn, as loud as Artefacts says.");
         output.getSlider().setTooltip ("The level coming out, after the tape.");
         mix.getSlider().setTooltip ("Blends the tape with the dry signal, which is delayed to line up.");
 
@@ -122,12 +134,14 @@ public:
             repaint();
         }
         updateLights();
+        showFamily (dsp::isDisc (params.medium));
         const auto e = dsp::Effective::of (params);
-        updateLamp (params.dropoutsOn && e.dropouts > 0.0f);
+        updateLamp (! disc && params.dropoutsOn && e.dropouts > 0.0f);
         // Memory turns the controls up without moving them: show how far, as a faint arc on each.
         const std::pair<tide::Knob*, float> aged[] = { { &wow, e.wow }, { &flutter, e.flutter }, { &dropouts, e.dropouts },
                                                        { &saturation, e.saturation }, { &wear, e.wear }, { &hiss, e.hiss },
-                                                       { &artefacts, e.artefacts } };
+                                                       { &artefacts, e.artefacts }, { &warp, e.warp }, { &rumble, e.rumble },
+                                                       { &surface, e.surface } };
         for (const auto& [knob, value] : aged)
             knob->setReach (params.memory > 0.0f ? std::optional<float> (100.0f * value) : std::nullopt);
         syncPresetMenu();
@@ -141,6 +155,8 @@ public:
         // The dropout lamp, beside the switch on the Motion panel's caption row: lit while the tape is in one.
         const auto lamp = lampBounds().toFloat();
         const auto dot = juce::Rectangle<float> (9.0f, 9.0f).withCentre ({ lamp.getX() + 6.0f, lamp.getCentreY() });
+        if (disc)
+            return; // a disc has no dropouts, so no lamp
         const float lit = lampEnabled ? juce::jlimit (0.0f, 1.0f, 2.5f * lampLevel) : 0.0f;
         if (lit > 0.01f)
         {
@@ -165,6 +181,7 @@ public:
         {
             auto h = headerGlass.getGlassBoundsInParent().reduced (14, 8);
             presets.setBounds (h.withTrimmedLeft (170).withWidth (250).withSizeKeepingCentre (250, 28));
+            medium.setBounds (h.removeFromRight (420).withSizeKeepingCentre (420, 24));
         }
 
         view.setClearArea ({ 0.0f, 56.0f, 1000.0f, 362.0f });
@@ -175,15 +192,22 @@ public:
         outputGlass.setGlassBounds ({ 834, 424, 156, 206 });
 
         {
-            // Memory and Artefacts, then the artefacts' switches in a column.
+            // Memory and Artefacts, then the artefacts' switches in a column: tape's or a disc's.
             auto a = ageGlass.getContentBounds();
             auto switches = a.removeFromRight (96);
             const int w = a.getWidth() / 2;
             memory.setBounds (a.removeFromLeft (w).reduced (6, 4));
             artefacts.setBounds (a.reduced (6, 4));
-            auto column = switches.withSizeKeepingCentre (switches.getWidth(), 3 * 30);
-            for (auto* b : { &crinkles, &azimuth, &crackle })
-                b->setBounds (column.removeFromTop (30).withSizeKeepingCentre (switches.getWidth(), 22));
+            auto place = [&] (std::initializer_list<tide::PowerButton*> buttons)
+            {
+                auto column = switches.withSizeKeepingCentre (switches.getWidth(), (int) buttons.size() * 30);
+                for (auto* b : buttons)
+                    b->setBounds (column.removeFromTop (30).withSizeKeepingCentre (switches.getWidth(), 22));
+            };
+            if (disc)
+                place ({ &scratch, &crackle });
+            else
+                place ({ &crinkles, &azimuth, &crackle });
         }
         dropoutsOn.setBounds (motionGlass.getCaptionBounds().removeFromRight (96).withSizeKeepingCentre (96, 22));
         auto row = [] (juce::Rectangle<int> area, std::initializer_list<juce::Component*> knobs)
@@ -192,12 +216,35 @@ public:
             for (auto* k : knobs)
                 k->setBounds (area.removeFromLeft (w).reduced (8, 4));
         };
-        row (motionGlass.getContentBounds(), { &wow, &flutter, &dropouts });
-        row (toneGlass.getContentBounds(), { &saturation, &wear, &hiss });
+        if (disc)
+        {
+            row (motionGlass.getContentBounds(), { &warp, &flutter, &rumble });
+            row (toneGlass.getContentBounds(), { &saturation, &wear, &surface });
+        }
+        else
+        {
+            row (motionGlass.getContentBounds(), { &wow, &flutter, &dropouts });
+            row (toneGlass.getContentBounds(), { &saturation, &wear, &hiss });
+        }
         row (outputGlass.getContentBounds(), { &output, &mix });
     }
 
 private:
+    /** Tape and discs share Memory, Flutter, Saturation, Wear and Crackle; the rest is the family's own. */
+    void showFamily (bool isDisc)
+    {
+        if (isDisc == disc && familyShown)
+            return;
+        disc = isDisc;
+        familyShown = true;
+        for (auto* c : std::initializer_list<juce::Component*> { &wow, &dropouts, &dropoutsOn, &hiss, &crinkles, &azimuth })
+            c->setVisible (! disc);
+        for (auto* c : std::initializer_list<juce::Component*> { &warp, &rumble, &surface, &scratch })
+            c->setVisible (disc);
+        resized();
+        repaint (lampBounds().expanded (8));
+    }
+
     juce::Rectangle<int> lampBounds() const
     {
         return motionGlass.getCaptionBounds().withTrimmedRight (96).removeFromRight (18).withSizeKeepingCentre (18, 16);
@@ -281,6 +328,10 @@ private:
     juce::ComboBox presets;
     tide::Knob memory, wow, flutter, dropouts, saturation, wear, hiss, output, mix, artefacts;
     tide::PowerButton dropoutsOn, crinkles, azimuth, crackle;
+    tide::Segmented medium;
+    tide::Knob warp, rumble, surface;
+    tide::PowerButton scratch;
+    bool disc = false, familyShown = false;
 
     Light outLight, ageLight, motionLight, toneLight;
     bool lampEnabled = false;

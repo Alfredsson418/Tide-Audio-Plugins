@@ -25,7 +25,16 @@ namespace ids
     inline constexpr auto crinkles = "crinkles";
     inline constexpr auto azimuth = "azimuth";
     inline constexpr auto crackle = "crackle";
+    // Added with the media: tape's controls above, the discs' here.
+    inline constexpr auto medium = "medium";
+    inline constexpr auto warp = "warp";
+    inline constexpr auto rumble = "rumble";
+    inline constexpr auto surface = "surface";
+    inline constexpr auto scratch = "scratch";
 } // namespace ids
+
+/** The media, stored by index in sessions (dsp::Medium): append only. */
+const juce::StringArray& mediumNames();
 
 inline constexpr int kParameterVersion = 1;
 inline constexpr float kMinOutputDb = -24.0f, kMaxOutputDb = 12.0f;
@@ -46,6 +55,7 @@ private:
 
     std::atomic<float> *memory, *wow, *flutter, *saturation, *hiss, *wear, *dropouts, *output, *mix;
     std::atomic<float> *artefacts, *dropoutsOn, *crinkles, *azimuth, *crackle;
+    std::atomic<float> *medium, *warp, *rumble, *surface, *scratch;
 };
 
 /** Text formatting shared by parameters and the UI. */
