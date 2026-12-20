@@ -12,7 +12,8 @@ Tide Carve makes room in a track for a key track (the side chain): 30 bells, a t
 ## Rules
 
 - **Identity:** `Tide` / `TdCv`, bundle ID `com.tide.carve`, accent deep blue.
-- **Lighting follows the carving.** At each band's place in the window, violet along the bottom of the panels glows with the key's level there and amber along their top with the cut (`updateLights` in `Source/PluginEditor.cpp`).
+- **Lighting follows the carving.** At each band's place in the window, violet along the bottom of the panels glows with the key's level there and amber along their top with the cut (`updateLights` in `Source/PluginEditor.cpp`). Behind the Carved meter, amber hangs from the top down to its needle.
+- **The Carved meter** (`tide::NeedleMeter`, `updateMeter` in `Source/PluginEditor.cpp`) shows the share of the track's energy the cut takes away: each band's power coming in against the same less its cut, smoothed over about 0.1 s. It is worked out from what the display already has, not by the engine, and stays in the lite build.
 - **Colours in the view:** violet is the key, amber the cut, and the accent (blue) the track, dashed coming in and solid going out. The blue also shades the range faintly behind the spectrum, the full height of the window, so the glass picks it up where Carve works on the track. Past the range's edges it fades along the bells' skirts, as far as a full cut spills over (`paintGrid`). Keep the range edges and anything else neutral, so blue only ever means the track.
 - **No latency.** The bells are minimum phase (matched); latency stays 0.
 - **Only cuts.** The overlap compensation (`Engine::buildOverlapInverse`) makes the cascade's cut at each band's centre the one that band asked for; a bell gain that would boost is clipped to 0 dB. Keep it that way: Carve never boosts the track.

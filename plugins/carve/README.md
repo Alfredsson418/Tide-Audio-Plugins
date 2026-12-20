@@ -11,7 +11,7 @@ Makes room in a track for another one, (Audio Unit, AUv2 + AUv3, for macOS), par
 - **Key:** *Threshold* (dB RMS per band), *Attack* and *Release*.
 - **Cut:** the mode, *Depth* (the deepest cut), *Margin* (Unmask: how far the key should end up over the track), and a *Low* to *High* range outside which nothing is cut.
 - **It only cuts.** Overlapping bells are compensated, so each band gets the cut it asked for, and the track is never boosted.
-- **Display:** everything on one level scale. The key in violet, brighter above the threshold; the track in blue, dashed as it comes in and solid as it goes out; the cut as the amber area between them. Drag the violet line for the threshold, the dotted amber floor (the deepest the track can go) for the depth and the edges for the range; Option-click resets.
+- **Display:** everything on one level scale. The key in violet, brighter above the threshold; the track in blue, dashed as it comes in and solid as it goes out; the cut as the amber area between them. Drag the violet line for the threshold, the dotted amber floor (the deepest the track can go) for the depth and the edges for the range; Option-click resets. Beside it, the Carved meter shows how much of the track's energy is taken away now.
 - **Glass interface:** lit from behind at each band's place, violet with the key and amber with the cut. With *Reduce Transparency* on, the panels turn solid.
 - Factory presets, full automation, click-free changes, no latency, real-time safe, about 1.2 % of one core.
 

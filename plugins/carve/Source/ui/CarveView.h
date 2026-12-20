@@ -29,6 +29,9 @@ public:
 
     /** The part of the view not covered by glass, in local coordinates. Live drawing stays inside it. */
     void setClearArea (juce::Rectangle<float> area);
+    /** The strip right of the plot, inside the clear area, where the Carved meter's glass stands.
+        Nothing live is drawn there, so the glass may cover it. */
+    juce::Rectangle<float> meterArea() const noexcept;
 
     /** Changes whenever what lies under the glass changes. */
     juce::String staticKey() const;
