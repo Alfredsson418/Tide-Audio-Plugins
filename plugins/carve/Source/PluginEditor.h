@@ -38,7 +38,7 @@ private:
     float secondsWithoutAudio = 0.0f;
     std::array<float, dsp::kNumBands> heldKey {}, heldTrack {};
     float heldKeyPeak = -120.0f;
-    juce::VBlankAttachment vblank;
+    tide::FrameClock vblank; // 30 fps in a lite build
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (TideCarveEditor)
 };

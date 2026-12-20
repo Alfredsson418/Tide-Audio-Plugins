@@ -36,7 +36,7 @@ private:
     // Display frames and audio blocks don't line up: a frame can arrive before the next block.
     std::uint32_t lastBlockCount = 0;
     float heldDuck = 0.0f, heldKey = -120.0f, heldInput = -120.0f, heldWet = -120.0f, secondsWithoutAudio = 0.0f;
-    juce::VBlankAttachment vblank;
+    tide::FrameClock vblank; // 30 fps in a lite build
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (TideEchoEditor)
 };

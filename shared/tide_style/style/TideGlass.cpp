@@ -71,8 +71,8 @@ void blur (juce::Image& image, int radius)
 void Backdrop::capture (juce::Component& sourceComponent)
 {
     source = &sourceComponent;
-    if (sourceComponent.getWidth() <= 0 || sourceComponent.getHeight() <= 0)
-        return;
+    if (kLiteBuild || sourceComponent.getWidth() <= 0 || sourceComponent.getHeight() <= 0)
+        return; // a lite build draws no glass: skip the snapshot and the blur
 
     // A software image: the blur needs direct pixel access, and the image is tiny.
     const auto snapshot = sourceComponent.createComponentSnapshot (sourceComponent.getLocalBounds(), true, downscale);
@@ -133,6 +133,9 @@ void overrideReducedTransparency (std::optional<bool> value) { reducedTransparen
 
 bool prefersReducedTransparency()
 {
+    if constexpr (kLiteBuild)
+        return true; // solid panels, and the editors skip their lights
+
     if (reducedTransparencyOverride.has_value())
         return *reducedTransparencyOverride;
 
