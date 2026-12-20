@@ -2,7 +2,7 @@
 
 Makes room in a track for another one, (Audio Unit, AUv2 + AUv3, for macOS), part of the **Tide** plug-in suite. Put it on the guitars, route the vocal to its side chain, and the guitars step back only where the voice is singing and only while it sings. All code is original.
 
-![Tide Carve: the key's spectrum in violet, the track in blue coming in (dashed) and going out (solid), the cut between them in amber, and the Key, Cut and Output panels](docs/screenshot.png)
+![Tide Carve: the key's spectrum in violet, the track in blue coming in (dashed) and going out (solid), the cut between them in amber, the Carved meter beside it, and the Key, Cut and Output panels](docs/screenshot.png)
 
 ## Features
 

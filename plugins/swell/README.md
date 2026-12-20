@@ -2,7 +2,7 @@
 
 Volume and filter shapes you draw over a beat to four bars (Audio Unit, AUv2 + AUv3, for macOS), part of the **Tide** plug-in suite. The shape repeats in time with the song, for pumping without a kick on the side chain, gated rhythms, swells and filter builds. All code is original.
 
-![Tide Swell: a pump drawn over one cycle, with the volume dip in amber and the playhead, and the Rhythm, Volume, Filter and Output panels](docs/screenshot.png)
+![Tide Swell: a pump drawn over one cycle, with the volume dip in amber the playhead and the motorised fader, and the Rhythm, Volume, Filter and Output panels](docs/screenshot.png)
 
 ## Features
 

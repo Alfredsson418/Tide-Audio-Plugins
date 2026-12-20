@@ -2,7 +2,7 @@
 
 The sound of a lossy codec (Audio Unit, AUv2 + AUv3, for macOS), part of the **Tide** plug-in suite. The swirl, smear and dull top of a low-bitrate MP3, a voice memo or a video call, on any track: its own MDCT codec with a hearing model and a bit budget, not a bitcrusher. All code is original.
 
-![Tide Erode: the spectrum in bands, pale for what goes in and rust for what the codec keeps, the glowing lowpass edge, the stream of frames, and the Codec, Damage and Output panels](docs/screenshot.png)
+![Tide Erode: the spectrum in bands, pale for what goes in and rust for what the codec keeps, the glowing lowpass edge, half a MiniDisc at the top right, the stream of frames, and the Codec, Damage and Output panels](docs/screenshot.png)
 
 ## Features
 

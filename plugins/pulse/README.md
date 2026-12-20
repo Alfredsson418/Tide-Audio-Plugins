@@ -2,7 +2,7 @@
 
 A tremolo, auto-pan and harmonic tremolo (Audio Unit, AUv2 + AUv3, for macOS), part of the **Tide** plug-in suite. The cycle locks to the song, and it can move just one band of the spectrum. All code is original.
 
-![Tide Pulse: two cycles of the left and right gain against the beat, left above and right below, and the Rate, Shape and Band panels](docs/screenshot.png)
+![Tide Pulse: two cycles of the left and right gain against the beat, left above and right below, with a tremolo lamp for each, and the Rate, Shape and Band panels](docs/screenshot.png)
 
 ## Features
 

@@ -2,7 +2,7 @@
 
 Lines up two mics on one source (Audio Unit, AUv2 + AUv3, for macOS), part of the **Tide** plug-in suite. Put it on one mic, route the other to its side chain, play both and press **Analyse**: it measures how late or early this track is and whether it is turned over, and sets the delay and the polarity for you. For a kick in and out, a snare top and bottom, a DI and an amp. All code is original.
 
-![Tide Align: the last hit on the key in violet with the track lined up over it in magenta, the offset strip with its peak, and the Analyse, Time, Phase and Match panels](docs/screenshot.png)
+![Tide Align: the last hit on the key in violet with the track lined up over it in magenta, the offset strip with its peak and the tape measure, and the Analyse, Time, Phase and Match panels](docs/screenshot.png)
 
 ## Features
 

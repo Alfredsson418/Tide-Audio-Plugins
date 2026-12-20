@@ -2,7 +2,7 @@
 
 A stereo and ping-pong delay (Audio Unit, AUv2 + AUv3, for macOS), part of the **Tide** plug-in suite. The repeats can duck under the dry signal or a side chain, and filters in the feedback loop darken or thin each repeat more than the last. All code is original.
 
-![Tide Echo: the timeline of repeats, left above and right below, and the Time, Feedback, Ducking and Out panels](docs/screenshot.png)
+![Tide Echo: the timeline of repeats, left above and right below, with the tape running past its heads, and the Time, Feedback, Ducking and Out panels](docs/screenshot.png)
 
 ## Features
 

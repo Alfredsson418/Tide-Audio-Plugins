@@ -2,7 +2,7 @@
 
 A band-limited sidechain compressor (Audio Unit, AUv2 + AUv3, for macOS), part of the **Tide** plug-in suite. Only the frequency range you pick is compressed; the rest passes untouched. Inspired by the LSP Sidechain Compressor's feature set; all code is original.
 
-![Tide Press in its glass interface: the spectrum with the band, the gain-reduction history, and the Band, Dynamics and Side Chain Filter panels](docs/screenshot.png)
+![Tide Press in its glass interface: the spectrum with the band, the gain-reduction meter beside it, the gain-reduction history, and the Band, Dynamics and Side Chain Filter panels](docs/screenshot.png)
 
 ## Features
 
