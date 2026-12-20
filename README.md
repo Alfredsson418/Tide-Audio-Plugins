@@ -31,13 +31,13 @@ A suite of Audio Unit plug-ins (AUv2 + AUv3) for macOS. They share one look: con
 <table>
   <tr>
     <td width="50%" valign="top">
-      <a href="plugins/shape/README.md"><img src="plugins/shape/docs/screenshot.png" alt="Tide Shape" width="100%"></a>
-      <h4><a href="plugins/shape/README.md">Tide Shape</a></h4>
+      <a href="plugins/tone/README.md"><img src="plugins/tone/docs/screenshot.png" alt="Tide Tone" width="100%"></a>
+      <h4><a href="plugins/tone/README.md">Tide Tone</a></h4>
       Eight-band parametric and dynamic EQ, minimum, matched or linear phase.
     </td>
     <td width="50%" valign="top">
-      <a href="plugins/carve/README.md"><img src="plugins/carve/docs/screenshot.png" alt="Tide Carve" width="100%"></a>
-      <h4><a href="plugins/carve/README.md">Tide Carve</a></h4>
+      <a href="plugins/duck/README.md"><img src="plugins/duck/docs/screenshot.png" alt="Tide Duck" width="100%"></a>
+      <h4><a href="plugins/duck/README.md">Tide Duck</a></h4>
       Makes room in a track for a key track: 30 bands each cut by as much as the key is loud there.
     </td>
   </tr>
@@ -53,8 +53,8 @@ A suite of Audio Unit plug-ins (AUv2 + AUv3) for macOS. They share one look: con
       Stereo and ping-pong delay whose repeats duck under the dry signal or a side chain.
     </td>
     <td width="50%" valign="top">
-      <a href="plugins/pulse/README.md"><img src="plugins/pulse/docs/screenshot.png" alt="Tide Pulse" width="100%"></a>
-      <h4><a href="plugins/pulse/README.md">Tide Pulse</a></h4>
+      <a href="plugins/waver/README.md"><img src="plugins/waver/docs/screenshot.png" alt="Tide Waver" width="100%"></a>
+      <h4><a href="plugins/waver/README.md">Tide Waver</a></h4>
       Tremolo, auto-pan and harmonic tremolo, locked to the song, on one band or all of it.
     </td>
   </tr>
@@ -89,13 +89,13 @@ A suite of Audio Unit plug-ins (AUv2 + AUv3) for macOS. They share one look: con
 <table>
   <tr>
     <td width="50%" valign="top">
-      <a href="plugins/erode/README.md"><img src="plugins/erode/docs/screenshot.png" alt="Tide Erode" width="100%"></a>
-      <h4><a href="plugins/erode/README.md">Tide Erode</a></h4>
+      <a href="plugins/digital/README.md"><img src="plugins/digital/docs/screenshot.png" alt="Tide Digital" width="100%"></a>
+      <h4><a href="plugins/digital/README.md">Tide Digital</a></h4>
       The sound of a lossy codec: low bitrates, swirl, pre-echo and packet loss, from its own MDCT and hearing model.
     </td>
     <td width="50%" valign="top">
-      <a href="plugins/haze/README.md"><img src="plugins/haze/docs/screenshot.png" alt="Tide Haze" width="100%"></a>
-      <h4><a href="plugins/haze/README.md">Tide Haze</a></h4>
+      <a href="plugins/analog/README.md"><img src="plugins/analog/docs/screenshot.png" alt="Tide Analog" width="100%"></a>
+      <h4><a href="plugins/analog/README.md">Tide Analog</a></h4>
       Tape and cassette wear: wow, flutter, saturation, hiss, dropouts and artefacts, aged together with one Memory knob.
     </td>
   </tr>
@@ -130,8 +130,8 @@ Intel Macs: the plug-ins are built as universal binaries, but not tested or supp
 Needs macOS 12+, Xcode 15+ and CMake 3.22+. JUCE 9.0.7 is downloaded once on first configure (or pass `JUCE_DIR=…`).
 
 ```sh
-scripts/build.sh [press shape …]        # Xcode: AUv2, AUv3 (inside the Standalone app), tests; default all
-scripts/check.sh [press shape …]        # Command Line Tools only: tests + AUv2 and Standalone build
+scripts/build.sh [press tone …]        # Xcode: AUv2, AUv3 (inside the Standalone app), tests; default all
+scripts/check.sh [press tone …]        # Command Line Tools only: tests + AUv2 and Standalone build
 scripts/snapshot.sh <plugin> out.png    # render an editor to a PNG and time a UI frame
 scripts/validate.sh <plugin>            # install the AU and run auval
 ```
@@ -150,7 +150,7 @@ For slower Macs, the lite build drops the eye candy and keeps everything else. T
 | Live displays at 60 fps | 30 fps |
 
 ```sh
-TIDE_LITE=ON scripts/build.sh [press shape …]      # builds into build-lite/
+TIDE_LITE=ON scripts/build.sh [press tone …]      # builds into build-lite/
 TIDE_LITE=ON scripts/validate.sh <plugin>          # install the lite AU and run auval
 ```
 

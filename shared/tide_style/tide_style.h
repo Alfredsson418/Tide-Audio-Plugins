@@ -8,7 +8,7 @@
   vendor:             Tide
   version:            1.0.0
   name:               Tide shared visual style
-  description:        Colours, fonts, look-and-feel and vector controls shared by the Tide plug-in suite (Tide Press, Tide Shape, ...).
+  description:        Colours, fonts, look-and-feel and vector controls shared by the Tide plug-in suite (Tide Press, Tide Tone, ...).
   license:            GPL-3.0-or-later
   minimumCppStandard: 17
 

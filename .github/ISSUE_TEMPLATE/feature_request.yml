@@ -9,16 +9,16 @@ body:
       description: Keep this list in step with the plug-ins in the README.
       options:
         - Tide Press
-        - Tide Shape
+        - Tide Tone
         - Tide Echo
-        - Tide Pulse
-        - Tide Carve
+        - Tide Waver
+        - Tide Duck
         - Tide Width
         - Tide Swell
         - Tide Clip
         - Tide Align
-        - Tide Erode
-        - Tide Haze
+        - Tide Digital
+        - Tide Analog
         - Several, or the suite's look
         - A new plug-in
     validations:

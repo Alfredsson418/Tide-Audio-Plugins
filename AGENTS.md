@@ -86,16 +86,16 @@ JUCE_DIR=/path/to/JUCE scripts/check.sh
   | Plug-in | Folder | Subtype | Accent |
   |---|---|---|---|
   | Tide Press | `plugins/press` | `TdPr` | northern-lights green |
-  | Tide Shape | `plugins/shape` | `TdSh` | coral pink |
+  | Tide Tone | `plugins/tone` | `TdSh` | coral pink |
   | Tide Echo | `plugins/echo` | `TdEc` | ice blue |
-  | Tide Pulse | `plugins/pulse` | `TdPu` | lime yellow |
-  | Tide Carve | `plugins/carve` | `TdCv` | deep blue |
+  | Tide Waver | `plugins/waver` | `TdPu` | lime yellow |
+  | Tide Duck | `plugins/duck` | `TdCv` | deep blue |
   | Tide Width | `plugins/width` | `TdWd` | cyan |
   | Tide Swell | `plugins/swell` | `TdSw` | moonlight white |
   | Tide Clip | `plugins/clip` | `TdCl` | acid green |
   | Tide Align | `plugins/align` | `TdAl` | magenta |
-  | Tide Erode | `plugins/erode` | `TdEr` | rust |
-  | Tide Haze | `plugins/haze` | `TdHz` | champagne |
+  | Tide Digital | `plugins/digital` | `TdEr` | rust |
+  | Tide Analog | `plugins/analog` | `TdHz` | champagne |
 
 - **Shared DSP:** when a second plug-in needs engine code another one has, move it to `shared/tide_dsp/` with tests instead of copying it. Run `scripts/check.sh` with no names after changing it.
 - **Shared style:** use `shared/tide_style` as it is; don't fork it or copy it into a plug-in. Changes to it must stay generic and keep every plug-in building and looking right.

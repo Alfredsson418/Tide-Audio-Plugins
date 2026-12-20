@@ -18,7 +18,7 @@ public:
 
     SpectrumAnalyser();
 
-    /** Sees every sample drained from the FIFO, before analysis (for anything else that needs the samples, such as Shape's band lights). */
+    /** Sees every sample drained from the FIFO, before analysis (for anything else that needs the samples, such as Tone's band lights). */
     std::function<void (const float*, int)> onSamples;
 
     /** Drains the FIFO and updates the smoothed curve. dt: seconds since the last call. */

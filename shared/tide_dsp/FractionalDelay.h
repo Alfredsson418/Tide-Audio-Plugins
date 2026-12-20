@@ -1,4 +1,4 @@
-// Tide suite — a delay line read at fractional positions. Used by Echo's repeats and Haze's wow
+// Tide suite — a delay line read at fractional positions. Used by Echo's repeats and Analog's wow
 // and flutter.
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
