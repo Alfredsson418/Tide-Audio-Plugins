@@ -29,7 +29,7 @@ public:
     bool acceptsMidi() const override { return false; }
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
-    double getTailLengthSeconds() const override { return 0.5; } // the reflections and the far-away slap
+    double getTailLengthSeconds() const override { return 3.0; } // the hall's tail rings for 2.6 s
 
     int getNumPrograms() override;
     int getCurrentProgram() override { return currentProgram; }

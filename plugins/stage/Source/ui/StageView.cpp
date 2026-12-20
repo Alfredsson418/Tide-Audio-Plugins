@@ -6,7 +6,8 @@ namespace tide::stage
 namespace
 {
     constexpr float kGrab = 22.0f;
-    constexpr float kNearGap = 34.0f; // px from the listener to 1 m
+    constexpr float kNearGap = 30.0f;  // px from the listener to 1 m
+    constexpr float kFarRadius = 150.0f; // px from the listener to 40 m
 
     juce::RangedAudioParameter& param (juce::AudioProcessorValueTreeState& s, const char* id)
     {
@@ -38,14 +39,14 @@ namespace
 } // namespace
 
 StageView::StageView (juce::AudioProcessorValueTreeState& s)
-    : pan (param (s, ids::pan)),
+    : angle (param (s, ids::angle)),
       distance (param (s, ids::distance)),
-      panAttachment (pan, [] (float) {}),
+      angleAttachment (angle, [] (float) {}),
       distanceAttachment (distance, [] (float) {})
 {
     setOpaque (true);
     setTitle ("Stage");
-    setTooltip ("The stage from above: you are at the bottom. Drag the light left and right, and back to move the sound "
+    setTooltip ("The room from above: you are in the middle, facing up. Drag the light round you, and out to move the sound "
                 "further away (Option-click puts it back). The lines are the first reflections off the room's walls.");
 }
 
@@ -79,45 +80,39 @@ void StageView::resized()
 {
     if (clear.isEmpty())
         clear = getLocalBounds().toFloat();
-    plan = { clear.getCentreX() - 300.0f, clear.getY() + 40.0f, 600.0f, clear.getHeight() - 52.0f };
-    listener = { plan.getCentreX(), plan.getBottom() - 16.0f };
+    listener = { clear.getCentreX(), clear.getCentreY() + 8.0f };
 }
 
 //==============================================================================
-float StageView::yFor (float metres) const noexcept
+float StageView::radiusFor (float metres) const noexcept
 {
-    const float t = std::log (juce::jlimit (dsp::kMinDistanceM, dsp::kMaxDistanceM, metres)) / std::log (dsp::kMaxDistanceM);
-    const float near = listener.y - kNearGap, far = plan.getY() + 14.0f;
-    return near + (far - near) * t;
+    // Distance from the listener on a log scale: 1 to 2 m is as far as 20 to 40 m. Nearer than a
+    // metre (a wall close by) shrinks toward the listener.
+    if (metres < dsp::kMinDistanceM)
+        return kNearGap * juce::jmax (0.0f, metres);
+    const float t = std::log (juce::jmin (metres, dsp::kMaxDistanceM)) / std::log (dsp::kMaxDistanceM);
+    return kNearGap + (kFarRadius - kNearGap) * t;
 }
 
-float StageView::metresFor (float y) const noexcept
+float StageView::metresFor (float radius) const noexcept
 {
-    const float near = listener.y - kNearGap, far = plan.getY() + 14.0f;
-    const float t = juce::jlimit (0.0f, 1.0f, (y - near) / (far - near));
+    const float t = juce::jlimit (0.0f, 1.0f, (radius - kNearGap) / (kFarRadius - kNearGap));
     return std::exp (t * std::log (dsp::kMaxDistanceM));
-}
-
-float StageView::roomHalfWidth() const noexcept
-{
-    // Rooms from a 3 m booth to a 30 m hall, on a log scale across the plan.
-    const auto& shape = dsp::kRooms[juce::jlimit (0, dsp::kNumRooms - 1, (int) params.room)];
-    const float t = std::log (shape.widthM / 3.0f) / std::log (10.0f);
-    return 0.5f * plan.getWidth() * (0.32f + 0.68f * juce::jlimit (0.0f, 1.0f, t));
 }
 
 juce::Point<float> StageView::sourcePoint() const noexcept
 {
-    return { listener.x + params.pan * (roomHalfWidth() - 26.0f), yFor (params.distanceM) };
+    const float a = params.angleDeg * juce::MathConstants<float>::pi / 180.0f, r = radiusFor (params.distanceM);
+    return listener + juce::Point<float> (std::sin (a), -std::cos (a)) * r;
 }
 
 juce::Rectangle<float> StageView::roomRect() const noexcept
 {
-    // The room grows deeper to hold a sound further back than it is deep, as in the engine.
-    const auto& shape = dsp::kRooms[juce::jlimit (0, dsp::kNumRooms - 1, (int) params.room)];
-    const float back = juce::jmax (plan.getY() + 4.0f, yFor (juce::jmax (shape.depthM, params.distanceM + dsp::kListenerFromFrontM + 1.0f)));
-    const float half = roomHalfWidth();
-    return juce::Rectangle<float>::leftTopRightBottom (listener.x - half, back, listener.x + half, plan.getBottom());
+    // Each wall at its own distance from the listener, on the same scale as the sound. The room
+    // grows to hold a sound further away than its walls, as in the engine.
+    const auto g = dsp::StageGeometry::of (params, 48000.0);
+    const float halfW = radiusFor (0.5f * g.widthM), halfD = radiusFor (0.5f * g.depthM);
+    return { listener.x - halfW, listener.y - halfD, 2.0f * halfW, 2.0f * halfD };
 }
 
 bool StageView::overSource (juce::Point<float> p) const noexcept { return p.getDistanceFrom (sourcePoint()) <= kGrab; }
@@ -140,12 +135,12 @@ void StageView::mouseDown (const juce::MouseEvent& e)
         return;
     if (e.mods.isAltDown())
     {
-        panAttachment.setValueAsCompleteGesture (pan.convertFrom0to1 (pan.getDefaultValue()));
+        angleAttachment.setValueAsCompleteGesture (angle.convertFrom0to1 (angle.getDefaultValue()));
         distanceAttachment.setValueAsCompleteGesture (distance.convertFrom0to1 (distance.getDefaultValue()));
         return;
     }
     dragging = true;
-    panAttachment.beginGesture();
+    angleAttachment.beginGesture();
     distanceAttachment.beginGesture();
 }
 
@@ -153,16 +148,21 @@ void StageView::mouseDrag (const juce::MouseEvent& e)
 {
     if (! dragging)
         return;
-    const float across = (e.position.x - listener.x) / juce::jmax (1.0f, roomHalfWidth() - 26.0f);
-    panAttachment.setValueAsPartOfGesture (pan.convertFrom0to1 (pan.convertTo0to1 (juce::jlimit (-100.0f, 100.0f, 100.0f * across))));
-    distanceAttachment.setValueAsPartOfGesture (distance.convertFrom0to1 (distance.convertTo0to1 (metresFor (e.position.y))));
+    const auto d = e.position - listener;
+    // Right on the listener the direction is undefined: keep the last angle.
+    if (d.getDistanceFromOrigin() > 4.0f)
+    {
+        const float degrees = std::atan2 (d.x, -d.y) * 180.0f / juce::MathConstants<float>::pi;
+        angleAttachment.setValueAsPartOfGesture (angle.convertFrom0to1 (angle.convertTo0to1 (juce::jlimit (-180.0f, 180.0f, degrees))));
+    }
+    distanceAttachment.setValueAsPartOfGesture (distance.convertFrom0to1 (distance.convertTo0to1 (metresFor (d.getDistanceFromOrigin()))));
 }
 
 void StageView::mouseUp (const juce::MouseEvent&)
 {
     if (dragging)
     {
-        panAttachment.endGesture();
+        angleAttachment.endGesture();
         distanceAttachment.endGesture();
     }
     dragging = false;
@@ -228,18 +228,31 @@ void StageView::paintBackground (juce::Graphics& g)
 
 void StageView::paintGrid (juce::Graphics& g)
 {
-    // Distance marks across the plan, and the listener at the front.
+    // Rings of distance round the listener, marked down the right, and which way they face.
     g.setFont (Fonts::get (10.5f));
     for (float m : { 1.0f, 2.0f, 5.0f, 10.0f, 20.0f, 40.0f })
     {
-        const float y = std::round (yFor (m));
+        const float r = radiusFor (m);
         g.setColour (colours::grid);
-        g.fillRect (juce::Rectangle<float> (plan.getX() - 10.0f, y, plan.getWidth() + 20.0f, 1.0f));
-        g.setColour (colours::textFaint);
-        g.drawText (formatMetres (m), juce::Rectangle<float> (plan.getX() - 64.0f, y - 7.0f, 48.0f, 14.0f), juce::Justification::centredRight, false);
+        g.drawEllipse (juce::Rectangle<float> (2.0f * r, 2.0f * r).withCentre (listener), 1.0f);
+        if (m >= 5.0f)
+        {
+            g.setColour (colours::textFaint);
+            const auto at = listener + juce::Point<float> (0.6f, 0.8f) * r;
+            g.drawText (formatMetres (m), juce::Rectangle<float> (40.0f, 14.0f).withCentre (at).translated (16.0f, 0.0f),
+                        juce::Justification::centredLeft, false);
+        }
     }
+    g.setColour (colours::grid);
+    g.fillRect (juce::Rectangle<float> (listener.x - 0.5f, listener.y - kFarRadius - 6.0f, 1.0f, kFarRadius - 6.0f));
+    g.setFont (Fonts::caption());
+    g.setColour (colours::textFaint);
+    g.drawText ("AHEAD", juce::Rectangle<float> (80.0f, 14.0f).withCentre ({ listener.x, listener.y - kFarRadius - 12.0f }),
+                juce::Justification::centred, false);
+    g.drawText ("BEHIND", juce::Rectangle<float> (80.0f, 14.0f).withCentre ({ listener.x, listener.y + kFarRadius + 12.0f }),
+                juce::Justification::centred, false);
 
-    // The listener, from above: a head with two ears, facing the stage.
+    // The listener, from above: a head with two ears, facing ahead.
     const auto head = juce::Rectangle<float> (18.0f, 18.0f).withCentre (listener);
     g.setColour (colours::text.withAlpha (0.55f));
     g.drawEllipse (head, 1.4f);
@@ -261,7 +274,8 @@ void StageView::paintRoom (juce::Graphics& g)
     const auto room = roomRect();
     if (walls > 0.01f)
     {
-        g.setColour (colours::accent.withAlpha (0.035f * walls));
+        // The room fills with its tail.
+        g.setColour (colours::accent.withAlpha (walls * (0.03f + 0.07f * params.reverb * roomLevel)));
         g.fillRect (room);
         g.setColour (colours::text.withAlpha (0.28f * walls));
         juce::Path outline;
@@ -290,59 +304,71 @@ void StageView::paintRoom (juce::Graphics& g)
         bounce ({ 2.0f * room.getX() - src.x, src.y }, true, room.getX());
         bounce ({ 2.0f * room.getRight() - src.x, src.y }, true, room.getRight());
         bounce ({ src.x, 2.0f * room.getY() - src.y }, false, room.getY());
+        bounce ({ src.x, 2.0f * room.getBottom() - src.y }, false, room.getBottom());
     }
 
     // The room's name and size, at its top left.
     if (walls > 0.01f)
     {
-        const auto& shape = dsp::kRooms[juce::jlimit (0, dsp::kNumRooms - 1, (int) params.room)];
+        const auto geometry = dsp::StageGeometry::of (params, 48000.0);
         g.setFont (Fonts::get (11.0f));
         g.setColour (colours::textDim.withMultipliedAlpha (walls));
         auto size = [] (float m) { return m < 10.0f ? juce::String (std::round (m * 2.0f) * 0.5f, std::fmod (m * 2.0f, 2.0f) >= 0.5f ? 1 : 0) : juce::String (juce::roundToInt (m)); };
-        const float depth = juce::jmax (shape.depthM, params.distanceM + dsp::kListenerFromFrontM + 1.0f);
-        const auto text = roomNames[(int) params.room] + "  " + size (shape.widthM) + " x " + size (depth) + " m";
-        g.drawText (text, juce::Rectangle<float> (room.getX() + 8.0f, room.getY() + 4.0f, 200.0f, 14.0f), juce::Justification::centredLeft, false);
+        const auto text = roomNames[(int) params.room] + "  " + size (geometry.widthM) + " x " + size (geometry.depthM) + " m";
+        // Just outside the room, so the sound never covers it.
+        g.drawText (text, juce::Rectangle<float> (room.getX(), room.getY() - 17.0f, 200.0f, 14.0f), juce::Justification::centredLeft, false);
     }
 }
 
 void StageView::paintPlace (juce::Graphics& g)
 {
     const auto room = roomRect();
-    const float wallY = listener.y - 22.0f; // between the listener and the stage
+    // Walls stand between the listener and the sound: drawn level above the listener, then turned
+    // to face the sound.
+    constexpr float wallR = 22.0f;
+    const auto towardSource = juce::AffineTransform::rotation (params.angleDeg * juce::MathConstants<float>::pi / 180.0f, listener.x, listener.y);
+    const float wallY = listener.y - wallR;
+    const auto label = juce::Rectangle<float> (clear.getX() + 24.0f, clear.getBottom() - 28.0f, 240.0f, 14.0f);
 
-    // The next room: a wall in front of the listener, as thick as set, with a door that opens. The
-    // wall glows with what gets through it.
+    // The next room: a wall as thick as set, with a door that opens. The wall glows with what gets
+    // through it.
     if (const float t = amount[(size_t) dsp::Place::nextRoom]; t > 0.01f)
     {
-        const float th = 3.0f + 0.22f * params.thicknessCm;
-        const auto band = juce::Rectangle<float> (room.getX(), wallY - 0.5f * th, room.getWidth(), th);
-        const float doorW = 70.0f * params.door;
-        const auto doorGap = juce::Rectangle<float> (listener.x + 40.0f, band.getY(), doorW, th);
+        const float th = 3.0f + 0.18f * params.thicknessCm;
+        const auto band = juce::Rectangle<float> (listener.x - 100.0f, wallY - 0.5f * th, 200.0f, th);
+        const float doorW = 46.0f * params.door;
+        const auto doorGap = juce::Rectangle<float> (listener.x + 30.0f, band.getY(), doorW, th);
         juce::RectangleList<float> wall (band);
         wall.subtract (doorGap);
-        g.setColour (colours::text.withAlpha (0.25f * t));
-        g.fillRectList (wall);
-        g.setColour (colours::accent.withAlpha (t * (0.1f + 0.55f * outLevel)));
-        for (const auto& r : wall)
-            g.fillRect (r.reduced (0.0f, th * 0.25f));
-        if (doorW > 1.0f)
         {
-            // The door, swung open on its hinge.
-            const float angle = params.door * 1.4f;
-            const juce::Point<float> hinge (doorGap.getX(), wallY);
-            g.setColour (colours::text.withAlpha (0.45f * t));
-            g.drawLine ({ hinge, hinge + juce::Point<float> (std::cos (angle), std::sin (angle)) * doorW }, 2.0f);
+            juce::Graphics::ScopedSaveState turned (g);
+            g.addTransform (towardSource);
+            g.setColour (colours::text.withAlpha (0.25f * t));
+            g.fillRectList (wall);
+            g.setColour (colours::accent.withAlpha (t * (0.1f + 0.55f * outLevel)));
+            for (const auto& r : wall)
+                g.fillRect (r.reduced (0.0f, th * 0.25f));
+            if (doorW > 1.0f)
+            {
+                // The door, swung open on its hinge, toward the listener.
+                const float swing = params.door * 1.4f;
+                const juce::Point<float> hinge (doorGap.getX(), wallY);
+                g.setColour (colours::text.withAlpha (0.45f * t));
+                g.drawLine ({ hinge, hinge + juce::Point<float> (std::cos (swing), std::sin (swing)) * doorW }, 2.0f);
+            }
         }
         g.setFont (Fonts::get (11.0f));
         g.setColour (colours::textDim.withMultipliedAlpha (t));
-        g.drawText (wallNames[(int) params.wall] + "  " + formatCm (params.thicknessCm),
-                    juce::Rectangle<float> (room.getX() + 8.0f, band.getBottom() + 2.0f, 200.0f, 14.0f), juce::Justification::centredLeft, false);
+        g.drawText (wallNames[(int) params.wall] + "  " + formatCm (params.thicknessCm) + (params.door > 0.005f ? "  door " + formatPercent (100.0f * params.door) : juce::String()),
+                    label, juce::Justification::centredLeft, false);
     }
 
     // Outside the club: thick brick between, rows of it, glowing with the bass that gets through.
     if (const float t = amount[(size_t) dsp::Place::outside]; t > 0.01f)
     {
-        const auto band = juce::Rectangle<float> (room.getX() - 30.0f, wallY - 9.0f, room.getWidth() + 60.0f, 18.0f);
+        juce::Graphics::ScopedSaveState turned (g);
+        g.addTransform (towardSource);
+        const auto band = juce::Rectangle<float> (listener.x - 132.0f, wallY - 9.0f, 264.0f, 18.0f);
         g.setColour (juce::Colour (0xff141518).withAlpha (0.9f * t));
         g.fillRect (band);
         g.setColour (colours::accent.withAlpha (t * (0.12f + 0.6f * outLevel)));
@@ -357,21 +383,21 @@ void StageView::paintPlace (juce::Graphics& g)
         }
     }
 
-    // Underwater: the surface's waves across the stage, the water lit with what comes through.
+    // Underwater: the surface's waves across the room, the water lit with what comes through.
     if (const float t = amount[(size_t) dsp::Place::underwater]; t > 0.01f)
     {
-        const auto water = room.withTrimmedTop (6.0f);
+        const auto water = room;
         g.setColour (colours::accent.withAlpha (t * (0.05f + 0.12f * outLevel)));
         g.fillRect (water);
         const float phase = tide::kLiteBuild ? 0.0f : time * 0.6f; // the waves drift, except in a lite build
         for (int i = 0; i < 4; ++i)
         {
             juce::Path wave;
-            const float y0 = water.getY() + 18.0f + 26.0f * (float) i;
+            const float y0 = water.getY() + water.getHeight() * (float) (i + 1) / 5.0f;
             for (float x = water.getX(); x <= water.getRight(); x += 6.0f)
             {
                 const float y = y0 + 3.0f * std::sin (x * 0.04f + phase + (float) i);
-                if (x == water.getX())
+                if (wave.isEmpty())
                     wave.startNewSubPath (x, y);
                 else
                     wave.lineTo (x, y);
@@ -381,22 +407,21 @@ void StageView::paintPlace (juce::Graphics& g)
         }
     }
 
-    // Far away: open country, with the buildings behind that answer late.
+    // Far away: open country, with buildings behind the listener that answer late.
     if (const float t = amount[(size_t) dsp::Place::farAway]; t > 0.01f)
     {
-        const float horizon = plan.getY() + 8.0f;
-        g.setColour (colours::text.withAlpha (0.2f * t));
-        g.fillRect (juce::Rectangle<float> (plan.getX(), horizon + 22.0f, plan.getWidth(), 1.0f));
-        const float heights[] = { 14.0f, 22.0f, 10.0f, 18.0f, 12.0f };
-        float x = plan.getCentreX() - 70.0f;
-        for (float h : heights)
+        const float row = listener.y + kFarRadius - 30.0f;
+        const float depths[] = { 14.0f, 22.0f, 10.0f, 18.0f, 12.0f };
+        float x = listener.x - 68.0f;
+        g.setColour (colours::text.withAlpha (0.12f * t));
+        for (float d : depths)
         {
-            g.setColour (colours::text.withAlpha (0.12f * t));
-            g.fillRect (juce::Rectangle<float> (x, horizon + 22.0f - h, 22.0f, h));
+            g.fillRect (juce::Rectangle<float> (x, row, 22.0f, d));
             x += 28.0f;
         }
         g.setColour (colours::accent.withAlpha (t * params.slap * (0.1f + 0.4f * outLevel)));
-        g.drawLine ({ { plan.getCentreX(), horizon + 24.0f }, listener }, 1.0f);
+        const float dashes[] = { 3.0f, 4.0f };
+        g.drawDashedLine ({ listener.translated (0.0f, 12.0f), { listener.x, row - 2.0f } }, dashes, 2, 1.0f);
     }
 }
 
@@ -451,7 +476,7 @@ void StageView::paintReadout (juce::Graphics& g)
     float first = 1.0e9f;
     for (const auto& r : geometry.reflections)
         first = juce::jmin (first, r.delaySamples);
-    const auto where = formatMetres (params.distanceM) + "  " + formatPan (params.pan * 100.0f);
+    const auto where = formatMetres (params.distanceM) + "  " + formatAngle (params.angleDeg);
     const auto gap = params.place == dsp::Place::farAway ? juce::String ("no walls")
                                                          : "first reflection after " + juce::String (juce::roundToInt (first / 48.0f)) + " ms";
     const auto area = juce::Rectangle<float> (clear.getRight() - 384.0f, clear.getY() + 9.0f, 360.0f, 20.0f);

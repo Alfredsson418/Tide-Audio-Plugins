@@ -11,13 +11,14 @@ namespace tide::stage
 /** Parameter IDs. They are saved in sessions and presets: never rename one. */
 namespace ids
 {
-    inline constexpr auto pan = "pan";
+    inline constexpr auto angle = "angle";
     inline constexpr auto distance = "distance";
     inline constexpr auto width = "width";
     inline constexpr auto air = "air";
     inline constexpr auto keepLevel = "keepLevel";
     inline constexpr auto room = "room";
     inline constexpr auto reflections = "reflections";
+    inline constexpr auto reverb = "reverb";
     inline constexpr auto output = "output";
     inline constexpr auto place = "place";
     inline constexpr auto howFarIn = "howFarIn";
@@ -51,14 +52,14 @@ public:
 private:
     static std::atomic<float>* get (juce::AudioProcessorValueTreeState&, const char* id);
 
-    std::atomic<float> *pan, *distance, *width, *air, *keepLevel, *room, *reflections, *output;
+    std::atomic<float> *angle, *distance, *width, *air, *keepLevel, *room, *reflections, *reverb, *output;
     std::atomic<float> *place, *howFarIn, *wall, *thickness, *door, *speaker, *rattle, *slap;
 };
 
 /** Text formatting shared by parameters and the UI. */
 juce::String formatDb (float db);
 juce::String formatPercent (float percent);
-juce::String formatPan (float percent);
+juce::String formatAngle (float degrees);
 juce::String formatMetres (float m);
 juce::String formatCm (float cm);
 

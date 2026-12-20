@@ -38,13 +38,14 @@ public:
           roomGlass (backdrop, "Room", style (18.0f)),
           placeGlass (backdrop, "Heard from", style (18.0f)),
           place (param (state, ids::place), placeNames),
-          pan (param (state, ids::pan), "Pan"),
+          angle (param (state, ids::angle), "Angle"),
           distance (param (state, ids::distance), "Distance"),
           width (param (state, ids::width), "Width"),
           air (param (state, ids::air), "Air"),
           keepLevel (param (state, ids::keepLevel), "Keep level"),
           room (param (state, ids::room), roomNames),
           reflections (param (state, ids::reflections), "Reflections"),
+          reverb (param (state, ids::reverb), "Reverb"),
           output (param (state, ids::output), "Output"),
           howFarIn (param (state, ids::howFarIn), "How far in"),
           wall (param (state, ids::wall), wallNames),
@@ -59,8 +60,8 @@ public:
         for (auto* glass : { &headerGlass, &stageGlass, &roomGlass, &placeGlass })
             addAndMakeVisible (glass);
 
-        const std::initializer_list<juce::Component*> controls { &presets, &place, &pan, &distance, &width, &air, &keepLevel, &room, &reflections,
-                                                                 &output, &howFarIn, &wall, &speaker, &thickness, &door, &rattle, &slap };
+        const std::initializer_list<juce::Component*> controls { &presets, &place, &angle, &distance, &width, &air, &keepLevel, &room, &reflections,
+                                                                 &reverb, &output, &howFarIn, &wall, &speaker, &thickness, &door, &rattle, &slap };
         for (auto* c : controls)
         {
             addAndMakeVisible (c);
@@ -72,14 +73,18 @@ public:
         place.setTooltip ("Where you hear it from. Right Here: in the room. Next Room: through a wall. Outside: outside the club, "
                           "only the bass getting through. Underwater. Far Away: outdoors, with the buildings answering. Speaker: "
                           "played on a small speaker where the sound stands.");
-        pan.getSlider().setTooltip ("Where the sound stands across the stage. Drag the light in the display to move it.");
-        distance.getSlider().setTooltip ("How far away the sound is: quieter (unless Keep level is on), duller, narrower, and with "
-                                         "the room's reflections closer behind it.");
+        angle.getSlider().setTooltip ("Where the sound is around you: ahead, to a side, or behind, where it loses some top. "
+                                      "Drag the light in the display to move it.");
+        distance.getSlider().setTooltip ("How far away the sound is: quieter (unless Keep level is on), duller, narrower, with "
+                                         "the room's reflections closer behind it and more of its tail.");
         width.getSlider().setTooltip ("How wide the sound is up close. Further back it narrows on its own.");
         air.getSlider().setTooltip ("How much the air takes the highs as the sound moves back.");
         keepLevel.setTooltip ("Holds the sound's level as it moves back, so only its colour and the room tell the distance.");
-        room.setTooltip ("The room's shape and size, which set when its reflections come back and how bright they are.");
-        reflections.getSlider().setTooltip ("How loud the room's early reflections are. There is no reverb tail: that stays with the mix's reverb.");
+        room.setTooltip ("The room's shape and size, which set when its reflections come back, how bright they are, and how long "
+                         "its tail rings.");
+        reflections.getSlider().setTooltip ("How loud the room's early reflections are.");
+        reverb.getSlider().setTooltip ("How loud the room's tail is. It stays as loud as the sound moves away, so further off "
+                                       "there is more room and less of the sound.");
         output.getSlider().setTooltip ("The level going out.");
         howFarIn.getSlider().setTooltip ("From right there to fully in the place: automate it to go through the wall into the room, or "
                                          "to come up out of the water, into a drop.");
@@ -162,21 +167,21 @@ public:
                 k->setBounds (area.removeFromLeft (w).reduced (6, 4));
         };
         keepLevel.setBounds (stageGlass.getCaptionBounds().removeFromRight (112).withSizeKeepingCentre (112, 22));
-        row (stageGlass.getContentBounds(), { &pan, &distance, &width, &air });
+        row (stageGlass.getContentBounds(), { &angle, &distance, &width, &air });
         room.setBounds (roomGlass.getCaptionBounds().removeFromRight (176).withSizeKeepingCentre (176, 22));
-        row (roomGlass.getContentBounds(), { &reflections, &output });
+        row (roomGlass.getContentBounds(), { &reflections, &reverb, &output });
 
         wall.setBounds (placeGlass.getCaptionBounds().removeFromRight (236).withSizeKeepingCentre (236, 22));
         speaker.setBounds (placeGlass.getCaptionBounds().removeFromRight (180).withSizeKeepingCentre (180, 22));
-        const auto content = placeGlass.getContentBounds();
-        placeHint = content;
+        const auto placeArea = placeGlass.getContentBounds();
+        placeHint = placeArea;
         switch (shownPlace)
         {
-            case dsp::Place::nextRoom: row (content, { &howFarIn, &thickness, &door }); break;
-            case dsp::Place::outside: row (content, { &howFarIn, &rattle }); break;
-            case dsp::Place::farAway: row (content, { &howFarIn, &slap }); break;
+            case dsp::Place::nextRoom: row (placeArea, { &howFarIn, &thickness, &door }); break;
+            case dsp::Place::outside: row (placeArea, { &howFarIn, &rattle }); break;
+            case dsp::Place::farAway: row (placeArea, { &howFarIn, &slap }); break;
             case dsp::Place::underwater:
-            case dsp::Place::speaker: row (content.withSizeKeepingCentre (content.getWidth() / 2, content.getHeight()), { &howFarIn }); break;
+            case dsp::Place::speaker: row (placeArea.withSizeKeepingCentre (placeArea.getWidth() / 2, placeArea.getHeight()), { &howFarIn }); break;
             case dsp::Place::here: break;
         }
     }
@@ -262,10 +267,10 @@ private:
 
     juce::ComboBox presets;
     tide::Segmented place;
-    tide::Knob pan, distance, width, air;
+    tide::Knob angle, distance, width, air;
     tide::PowerButton keepLevel;
     tide::Segmented room;
-    tide::Knob reflections, output, howFarIn;
+    tide::Knob reflections, reverb, output, howFarIn;
     tide::Segmented wall, speaker;
     tide::Knob thickness, door, rattle, slap;
     juce::Rectangle<int> placeHint;

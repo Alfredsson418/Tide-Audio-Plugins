@@ -47,10 +47,14 @@ juce::String formatDb (float db)
 
 juce::String formatPercent (float percent) { return juce::String (juce::roundToInt (percent)) + " %"; }
 
-juce::String formatPan (float percent)
+juce::String formatAngle (float degrees)
 {
-    const int p = juce::roundToInt (percent);
-    return p == 0 ? juce::String ("Centre") : (p < 0 ? "L " : "R ") + juce::String (std::abs (p));
+    const int a = juce::roundToInt (degrees);
+    if (a == 0)
+        return "Ahead";
+    if (std::abs (a) == 180)
+        return "Behind";
+    return (a < 0 ? "L " : "R ") + juce::String (std::abs (a)) + juce::String (juce::CharPointer_UTF8 ("\xc2\xb0"));
 }
 
 juce::String formatMetres (float m) { return (m < 10.0f ? juce::String (m, 1) : juce::String (juce::roundToInt (m))) + " m"; }
@@ -62,12 +66,19 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
     juce::AudioProcessorValueTreeState::ParameterLayout layout;
 
     auto stage = std::make_unique<juce::AudioProcessorParameterGroup> ("stage", "Stage", " | ");
-    stage->addChild (std::make_unique<Float> (pid (ids::pan), "Pan", juce::NormalisableRange<float> (-100.0f, 100.0f, 1.0f), 0.0f,
+    // All the way round: 0 ahead, 90 to the right, -90 to the left, either end behind.
+    stage->addChild (std::make_unique<Float> (pid (ids::angle), "Angle", juce::NormalisableRange<float> (-180.0f, 180.0f, 1.0f), 0.0f,
                                               FloatAttributes()
-                                                  .withStringFromValueFunction ([] (float v, int) { return formatPan (v); })
-                                                  .withValueFromStringFunction ([] (const juce::String& s) {
+                                                  .withLabel (juce::CharPointer_UTF8 ("\xc2\xb0"))
+                                                  .withStringFromValueFunction ([] (float v, int) { return formatAngle (v); })
+                                                  .withValueFromStringFunction ([] (const juce::String& text) {
+                                                      const auto s = text.trim();
+                                                      if (s.startsWithIgnoreCase ("b"))
+                                                          return 180.0f;
+                                                      if (s.startsWithIgnoreCase ("a") || s.startsWithIgnoreCase ("c"))
+                                                          return 0.0f;
                                                       const float v = std::abs (parseNumber (s));
-                                                      return s.trim().startsWithIgnoreCase ("l") ? -v : v;
+                                                      return s.startsWithIgnoreCase ("l") ? -v : (s.startsWithIgnoreCase ("r") ? v : parseNumber (s));
                                                   })));
     stage->addChild (std::make_unique<Float> (pid (ids::distance), "Distance", logRange (dsp::kMinDistanceM, dsp::kMaxDistanceM, 0.1f), 2.0f,
                                               format ("m", formatMetres)));
@@ -79,6 +90,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
     auto room = std::make_unique<juce::AudioProcessorParameterGroup> ("room", "Room", " | ");
     room->addChild (std::make_unique<Choice> (pid (ids::room), "Room", roomNames, 1));
     room->addChild (std::make_unique<Float> (pid (ids::reflections), "Reflections", percent(), 40.0f, format ("%", formatPercent)));
+    room->addChild (std::make_unique<Float> (pid (ids::reverb), "Reverb", percent(), 35.0f, format ("%", formatPercent)));
     room->addChild (std::make_unique<Float> (pid (ids::output), "Output", juce::NormalisableRange<float> (-24.0f, 12.0f, 0.1f), 0.0f,
                                              format ("dB", formatDb)));
 
@@ -98,8 +110,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
 }
 
 ParameterReader::ParameterReader (juce::AudioProcessorValueTreeState& s)
-    : pan (get (s, ids::pan)), distance (get (s, ids::distance)), width (get (s, ids::width)), air (get (s, ids::air)),
-      keepLevel (get (s, ids::keepLevel)), room (get (s, ids::room)), reflections (get (s, ids::reflections)), output (get (s, ids::output)),
+    : angle (get (s, ids::angle)), distance (get (s, ids::distance)), width (get (s, ids::width)), air (get (s, ids::air)),
+      keepLevel (get (s, ids::keepLevel)), room (get (s, ids::room)), reflections (get (s, ids::reflections)), reverb (get (s, ids::reverb)), output (get (s, ids::output)),
       place (get (s, ids::place)), howFarIn (get (s, ids::howFarIn)), wall (get (s, ids::wall)), thickness (get (s, ids::thickness)),
       door (get (s, ids::door)), speaker (get (s, ids::speaker)), rattle (get (s, ids::rattle)), slap (get (s, ids::slap))
 {
@@ -117,13 +129,14 @@ dsp::EngineParams ParameterReader::read() const noexcept
     auto f = [] (const std::atomic<float>* a) { return a->load (std::memory_order_relaxed); };
     auto choice = [&] (const std::atomic<float>* a, int count) { return juce::jlimit (0, count - 1, juce::roundToInt (f (a))); };
     dsp::EngineParams p;
-    p.pan = f (pan) * 0.01f;
+    p.angleDeg = f (angle);
     p.distanceM = f (distance);
     p.width = f (width) * 0.01f;
     p.air = f (air) * 0.01f;
     p.keepLevel = f (keepLevel) >= 0.5f;
     p.room = (dsp::Room) choice (room, dsp::kNumRooms);
     p.reflections = f (reflections) * 0.01f;
+    p.reverb = f (reverb) * 0.01f;
     p.outputDb = f (output);
     p.place = (dsp::Place) choice (place, dsp::kNumPlaces);
     p.howFarIn = f (howFarIn) * 0.01f;

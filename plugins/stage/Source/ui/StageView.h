@@ -1,9 +1,10 @@
-// The stage seen from above, over the whole window. The listener sits at the bottom, in the middle;
-// the sound is a light on the stage in front of them: drag it left and right and back and forth
-// (Option-click puts it back). Distance runs up the stage on a log scale. Further back, the light
-// grows softer and wider; it swells with the level. The room's walls are drawn around the stage,
-// with the paths of the first reflections off them. "Heard from" draws where the listener is: a
-// wall with a door, the club's brick, water, open country, or a small speaker where the sound is.
+// The room seen from above, over the whole window. The listener sits in the middle, facing up; the
+// sound is a light around them: drag it round and in and out (Option-click puts it back). Distance
+// runs out from the listener in rings on a log scale. Further away, the light grows softer and
+// wider; it swells with the level. The room's walls are drawn around the listener, with the paths
+// of the first reflections off them, and the room glows with its tail. "Heard from" draws where
+// the listener is: a wall with a door between them and the sound, the club's brick, water, open
+// country, or a small speaker where the sound is.
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
@@ -37,9 +38,8 @@ public:
     void mouseUp (const juce::MouseEvent&) override;
 
 private:
-    float yFor (float metres) const noexcept;
-    float metresFor (float y) const noexcept;
-    float roomHalfWidth() const noexcept;
+    float radiusFor (float metres) const noexcept;
+    float metresFor (float radius) const noexcept;
     juce::Point<float> sourcePoint() const noexcept;
     juce::Rectangle<float> roomRect() const noexcept;
     bool overSource (juce::Point<float>) const noexcept;
@@ -52,8 +52,8 @@ private:
     void paintSource (juce::Graphics&);
     void paintReadout (juce::Graphics&);
 
-    juce::RangedAudioParameter &pan, &distance;
-    juce::ParameterAttachment panAttachment, distanceAttachment; // carry the drag gestures
+    juce::RangedAudioParameter &angle, &distance;
+    juce::ParameterAttachment angleAttachment, distanceAttachment; // carry the drag gestures
     bool hover = false, dragging = false;
 
     dsp::EngineParams params;
@@ -62,7 +62,7 @@ private:
     float time = 0.0f;
 
     juce::Image glow; // the source's light, drawn once and scaled
-    juce::Rectangle<float> clear, plan;
+    juce::Rectangle<float> clear;
     juce::Point<float> listener;
 
     struct StaticLayer
