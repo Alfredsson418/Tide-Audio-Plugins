@@ -96,7 +96,7 @@ A suite of Audio Unit plug-ins (AUv2 + AUv3) for macOS. They share one look: con
     <td width="50%" valign="top">
       <a href="plugins/analog/README.md"><img src="plugins/analog/docs/screenshot.png" alt="Tide Analog" width="100%"></a>
       <h4><a href="plugins/analog/README.md">Tide Analog</a></h4>
-      Tape and cassette wear: wow, flutter, saturation, hiss, dropouts and artefacts, aged together with one Memory knob.
+      Cassette, reel, vinyl, shellac or VHS and how they wear: wow, saturation, noise and faults, aged together with one Memory knob.
     </td>
   </tr>
 </table>

@@ -26,6 +26,12 @@ namespace
     }
 } // namespace
 
+const juce::StringArray& mediumNames()
+{
+    static const juce::StringArray names { "Cassette", "Reel Tape", "Vinyl", "Shellac", "VHS" };
+    return names;
+}
+
 juce::String formatPercent (float percent) { return juce::String (juce::roundToInt (percent)) + " %"; }
 
 juce::String formatDb (float db)
@@ -46,23 +52,30 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
     juce::AudioProcessorValueTreeState::ParameterLayout layout;
     const dsp::EngineParams d;
 
+    auto medium = std::make_unique<juce::AudioProcessorParameterGroup> ("medium", "Medium", " | ");
+    medium->addChild (std::make_unique<juce::AudioParameterChoice> (pid (ids::medium), "Medium", mediumNames(), (int) d.medium));
+
     auto age = std::make_unique<juce::AudioProcessorParameterGroup> ("age", "Age", " | ");
     age->addChild (percent (ids::memory, "Memory", 100.0f * d.memory));
     age->addChild (percent (ids::artefacts, "Artefacts", 100.0f * d.artefacts));
     age->addChild (std::make_unique<Bool> (pid (ids::crinkles), "Crinkles", d.crinkles));
     age->addChild (std::make_unique<Bool> (pid (ids::azimuth), "Azimuth Drift", d.azimuth));
     age->addChild (std::make_unique<Bool> (pid (ids::crackle), "Crackle", d.crackle));
+    age->addChild (std::make_unique<Bool> (pid (ids::scratch), "Scratch", d.scratch));
 
     auto motion = std::make_unique<juce::AudioProcessorParameterGroup> ("motion", "Motion", " | ");
     motion->addChild (percent (ids::wow, "Wow", 100.0f * d.wow));
     motion->addChild (percent (ids::flutter, "Flutter", 100.0f * d.flutter));
     motion->addChild (percent (ids::dropouts, "Dropouts", 100.0f * d.dropouts));
     motion->addChild (std::make_unique<Bool> (pid (ids::dropoutsOn), "Dropouts On", d.dropoutsOn));
+    motion->addChild (percent (ids::warp, "Warp", 100.0f * d.warp));
+    motion->addChild (percent (ids::rumble, "Rumble", 100.0f * d.rumble));
 
     auto tone = std::make_unique<juce::AudioProcessorParameterGroup> ("tone", "Tone", " | ");
     tone->addChild (percent (ids::saturation, "Saturation", 100.0f * d.saturation));
     tone->addChild (percent (ids::wear, "Wear", 100.0f * d.wear));
     tone->addChild (percent (ids::hiss, "Hiss", 100.0f * d.hiss));
+    tone->addChild (percent (ids::surface, "Surface Noise", 100.0f * d.surface));
 
     auto out = std::make_unique<juce::AudioProcessorParameterGroup> ("out", "Output", " | ");
     out->addChild (std::make_unique<Float> (pid (ids::output), "Output", juce::NormalisableRange<float> (kMinOutputDb, kMaxOutputDb, 0.1f), 0.0f,
@@ -72,7 +85,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
                                                 .withValueFromStringFunction (parseNumber)));
     out->addChild (percent (ids::mix, "Mix", 100.0f));
 
-    layout.add (std::move (age), std::move (motion), std::move (tone), std::move (out));
+    layout.add (std::move (medium), std::move (age), std::move (motion), std::move (tone), std::move (out));
     return layout;
 }
 
@@ -80,7 +93,9 @@ ParameterReader::ParameterReader (juce::AudioProcessorValueTreeState& s)
     : memory (get (s, ids::memory)), wow (get (s, ids::wow)), flutter (get (s, ids::flutter)), saturation (get (s, ids::saturation)),
       hiss (get (s, ids::hiss)), wear (get (s, ids::wear)), dropouts (get (s, ids::dropouts)), output (get (s, ids::output)), mix (get (s, ids::mix)),
       artefacts (get (s, ids::artefacts)), dropoutsOn (get (s, ids::dropoutsOn)), crinkles (get (s, ids::crinkles)),
-      azimuth (get (s, ids::azimuth)), crackle (get (s, ids::crackle))
+      azimuth (get (s, ids::azimuth)), crackle (get (s, ids::crackle)),
+      medium (get (s, ids::medium)), warp (get (s, ids::warp)), rumble (get (s, ids::rumble)), surface (get (s, ids::surface)),
+      scratch (get (s, ids::scratch))
 {
 }
 
@@ -110,6 +125,11 @@ dsp::EngineParams ParameterReader::read() const noexcept
     p.crinkles = f (crinkles) >= 0.5f;
     p.azimuth = f (azimuth) >= 0.5f;
     p.crackle = f (crackle) >= 0.5f;
+    p.medium = (dsp::Medium) juce::jlimit (0, dsp::kMediumCount - 1, juce::roundToInt (f (medium)));
+    p.warp = share (warp);
+    p.rumble = share (rumble);
+    p.surface = share (surface);
+    p.scratch = f (scratch) >= 0.5f;
     return p;
 }
 

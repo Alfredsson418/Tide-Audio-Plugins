@@ -1,8 +1,10 @@
 // What Analog does, over the whole window. On the left, the tape's speed: a trace of its pitch in
 // cents scrolling past the head, dimmed where a dropout thinned the oxide and specked with crackle. On the right, the tone:
 // the high end Wear leaves, over the hiss floor. Drag the knee of the curve to set Wear;
-// Option-click it to reset. Both show the controls as Memory has aged them. Behind the trace, two
-// cassette reels turn at the tape's speed, and above it the preset is written on the tape's label.
+// Option-click it to reset. Both show the controls as Memory has aged them. Behind the trace, the
+// medium turns at its speed: a cassette's two reels, a reel-to-reel's open reels, a video cassette,
+// or a record on its platter with the tone arm moving in as Wear dulls the top (shellac's heavier
+// and darker). The preset is written on the tape's label, or on the record's.
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
@@ -75,6 +77,15 @@ private:
     void paintLabel (juce::Graphics&);
     void paintReelBodies (juce::Graphics&);
     void paintReels (juce::Graphics&);
+    /** The medium's object: what does not turn (cached), and what does (each frame). */
+    void paintObjectBody (juce::Graphics&);
+    void paintObject (juce::Graphics&);
+    float recordRadius() const noexcept { return speedPlot.getHeight() * 0.47f; }
+    juce::Point<float> recordCentre() const noexcept { return { speedPlot.getCentreX() + 40.0f, speedPlot.getCentreY() }; }
+    /** A reel's centre and radius for the tape media (cassette, reel-to-reel, VHS). */
+    float reelRadiusFor (dsp::Medium) const noexcept;
+    juce::Point<float> reelCentreFor (dsp::Medium, int reel) const noexcept;
+    juce::Rectangle<float> vhsShell() const noexcept;
     void paintTrace (juce::Graphics&);
     void paintDust (juce::Graphics&);
     void paintTone (juce::Graphics&);
@@ -94,7 +105,8 @@ private:
     float silentFor = 1.0f;
     float wobbleNow = 0.0f, dropoutNow = 0.0f, centsNow = 0.0f, popFlash = 0.0f;
     // The reels: how far each has turned, and how fast the tape runs (1 playing, 0 stopped).
-    float reelAngle[2] {}, transport = 0.0f;
+    float reelAngle[2] {}, transport = 0.0f, discAngle = 0.0f;
+    dsp::Medium medium = dsp::Medium::cassette;
     juce::String label;
     bool running = false;
 

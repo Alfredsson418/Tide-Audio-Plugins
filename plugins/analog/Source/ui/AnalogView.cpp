@@ -63,6 +63,7 @@ void AnalogView::pushChunks (const Chunk* chunks, int count)
 void AnalogView::setFrame (const dsp::EngineParams& p, float dt, bool audio)
 {
     params = p;
+    medium = p.medium;
     effective = dsp::Effective::of (p);
     silentFor += dt;
     running = audio && silentFor < 0.1f;
@@ -81,6 +82,9 @@ void AnalogView::setFrame (const dsp::EngineParams& p, float dt, bool audio)
         reelAngle[r] -= dt * speed * 1.1f / reelPack (r);
         reelAngle[r] = std::fmod (reelAngle[r], juce::MathConstants<float>::twoPi);
     }
+    // A record turns at its own speed (33 1/3 or 78), not exaggerated: the warp shows in the trace.
+    discAngle += dt * transport * juce::MathConstants<float>::twoPi * dsp::character (medium).rotationHz * (1.0f - 0.6f * dropoutNow);
+    discAngle = std::fmod (discAngle, juce::MathConstants<float>::twoPi);
     repaint (clear.getSmallestIntegerContainer());
 }
 
@@ -102,7 +106,7 @@ void AnalogView::setClearArea (juce::Rectangle<float> area)
 
 juce::String AnalogView::staticKey() const
 {
-    return juce::String (getWidth()) + "x" + juce::String (getHeight()) + "/" + clear.toString();
+    return juce::String (getWidth()) + "x" + juce::String (getHeight()) + "/" + clear.toString() + "/" + juce::String ((int) medium);
 }
 
 void AnalogView::resized()
@@ -218,11 +222,12 @@ void AnalogView::paint (juce::Graphics& g)
     juce::Graphics::ScopedSaveState s (g);
     g.reduceClipRegion (clear.getSmallestIntegerContainer());
     if constexpr (! tide::kLiteBuild)
-        paintReels (g); // a character touch: the lite build leaves it out
+        paintObject (g); // a character touch: the lite build leaves it out
     paintTrace (g);
     paintDust (g);
     if constexpr (! tide::kLiteBuild)
-        paintLabel (g); // the cassette's label: a character touch too
+        if (! dsp::isDisc (medium))
+            paintLabel (g); // the tape's label: a character touch too (a record's is on the record)
     paintTone (g);
     paintReadouts (g);
 }
@@ -252,7 +257,7 @@ void AnalogView::drawStaticLayer (juce::Graphics& g)
         lg.addTransform (juce::AffineTransform::scale (scale));
         paintBackground (lg);
         if constexpr (! tide::kLiteBuild)
-            paintReelBodies (lg);
+            paintObjectBody (lg);
         paintGrid (lg);
         layer->key = staticId;
         layer->scale = scale;
@@ -328,7 +333,7 @@ void AnalogView::paintGrid (juce::Graphics& g)
 
     g.setFont (Fonts::caption());
     g.setColour (colours::textDim);
-    g.drawText ("TAPE SPEED", juce::Rectangle<float> (clear.getX() + 24.0f, clear.getY() + 12.0f, 200.0f, 14.0f), juce::Justification::centredLeft, false);
+    g.drawText (dsp::isDisc (medium) ? "RECORD SPEED" : "TAPE SPEED", juce::Rectangle<float> (clear.getX() + 24.0f, clear.getY() + 12.0f, 200.0f, 14.0f), juce::Justification::centredLeft, false);
     g.drawText ("TONE", juce::Rectangle<float> (tonePlot.getX() - 40.0f, clear.getY() + 12.0f, 200.0f, 14.0f), juce::Justification::centredLeft, false);
 }
 
@@ -340,8 +345,8 @@ void AnalogView::paintLabel (juce::Graphics& g)
     const auto badge = juce::Rectangle<float> (left, lineY - 15.0f, 17.0f, 17.0f);
     g.setColour (colours::accent.withAlpha (0.7f));
     g.drawRoundedRectangle (badge.reduced (0.5f), 3.0f, 1.0f);
-    g.setFont (Fonts::get (11.0f, Fonts::Weight::semibold));
-    g.drawText ("A", badge, juce::Justification::centred, false);
+    g.setFont (Fonts::get (medium == dsp::Medium::vhs ? 9.0f : 11.0f, Fonts::Weight::semibold));
+    g.drawText (medium == dsp::Medium::vhs ? "SP" : medium == dsp::Medium::reel ? "1" : "A", badge, juce::Justification::centred, false);
 
     g.setColour (colours::gridStrong);
     g.fillRect (juce::Rectangle<float> (badge.getRight() + 8.0f, lineY + 2.0f, right - badge.getRight() - 8.0f, 1.0f));
@@ -356,10 +361,136 @@ void AnalogView::paintLabel (juce::Graphics& g)
 
 float AnalogView::reelPack (int reel) noexcept { return reel == 0 ? 0.62f : 0.84f; } // left takes up, right still full
 
-juce::Point<float> AnalogView::reelCentre (int reel) const noexcept
+juce::Point<float> AnalogView::reelCentre (int reel) const noexcept { return reelCentreFor (medium, reel); }
+
+float AnalogView::reelRadiusFor (dsp::Medium m) const noexcept
 {
-    const float r = reelRadius();
+    // A reel-to-reel's open reels are the largest; a video cassette's sit small inside its shell.
+    return speedPlot.getHeight() * (m == dsp::Medium::reel ? 0.46f : m == dsp::Medium::vhs ? 0.2f : 0.36f);
+}
+
+juce::Point<float> AnalogView::reelCentreFor (dsp::Medium m, int reel) const noexcept
+{
+    const float r = reelRadiusFor (m);
+    if (m == dsp::Medium::vhs)
+    {
+        const auto shell = vhsShell();
+        return { shell.getCentreX() + (reel == 0 ? -1.0f : 1.0f) * shell.getWidth() * 0.25f, shell.getCentreY() - shell.getHeight() * 0.06f };
+    }
     return { reel == 0 ? speedPlot.getX() + r + 4.0f : speedPlot.getRight() - r - 4.0f, speedPlot.getCentreY() };
+}
+
+juce::Rectangle<float> AnalogView::vhsShell() const noexcept
+{
+    return speedPlot.withSizeKeepingCentre (speedPlot.getWidth() * 0.86f, speedPlot.getHeight() * 0.74f);
+}
+
+void AnalogView::paintObjectBody (juce::Graphics& g)
+{
+    using dsp::Medium;
+    if (! dsp::isDisc (medium))
+    {
+        if (medium == Medium::vhs)
+        {
+            // The video cassette's shell and the window over its reels.
+            const auto shell = vhsShell();
+            g.setColour (juce::Colour (0xff090908));
+            g.fillRoundedRectangle (shell, 10.0f);
+            g.setColour (juce::Colours::white.withAlpha (0.06f));
+            g.drawRoundedRectangle (shell.reduced (0.5f), 10.0f, 1.0f);
+            const auto window = shell.withSizeKeepingCentre (shell.getWidth() * 0.74f, shell.getHeight() * 0.5f).translated (0.0f, -shell.getHeight() * 0.06f);
+            g.setColour (juce::Colour (0xff0d0c0a));
+            g.fillRoundedRectangle (window, 6.0f);
+            g.setColour (colours::accent.withAlpha (0.12f));
+            g.drawRoundedRectangle (window.reduced (0.5f), 6.0f, 1.0f);
+        }
+        paintReelBodies (g);
+        return;
+    }
+
+    // A record on its platter: the vinyl, its grooves and the label's ground. Shellac is thicker,
+    // browner and coarser grooved, with a larger label.
+    const bool shellac = medium == Medium::shellac;
+    const float r = recordRadius();
+    const auto c = recordCentre();
+    const auto disc = [&] (float radius) { return juce::Rectangle<float> (2.0f * radius, 2.0f * radius).withCentre (c); };
+    g.setColour (juce::Colour (0xff0e0e0d));
+    g.fillEllipse (disc (r * 1.04f)); // the platter's rim
+    g.setColour (shellac ? juce::Colour (0xff120e0a) : juce::Colour (0xff0a0a0a));
+    g.fillEllipse (disc (r));
+    g.setColour (juce::Colours::white.withAlpha (0.05f));
+    g.drawEllipse (disc (r), 1.0f);
+    const float labelRadius = r * (shellac ? 0.38f : 0.33f);
+    const int grooves = shellac ? 9 : 16;
+    for (int i = 0; i < grooves; ++i)
+    {
+        const float rr = labelRadius * 1.12f + (r * 0.97f - labelRadius * 1.12f) * (float) i / (float) (grooves - 1);
+        g.setColour (juce::Colours::white.withAlpha (i % 4 == 0 ? 0.035f : 0.02f));
+        g.drawEllipse (disc (rr), 1.0f);
+    }
+    g.setColour (colours::accent.withAlpha (shellac ? 0.16f : 0.12f));
+    g.fillEllipse (disc (labelRadius));
+    g.setColour (colours::accent.withAlpha (0.35f));
+    g.drawEllipse (disc (labelRadius), 1.0f);
+    g.setColour (juce::Colour (0xff050505));
+    g.fillEllipse (disc (3.0f)); // the spindle hole
+}
+
+void AnalogView::paintObject (juce::Graphics& g)
+{
+    if (! dsp::isDisc (medium))
+    {
+        paintReels (g);
+        return;
+    }
+
+    const bool shellac = medium == dsp::Medium::shellac;
+    const float r = recordRadius();
+    const auto c = recordCentre();
+    const float labelRadius = r * (shellac ? 0.38f : 0.33f);
+
+    // Light catching the grooves: two faint wedges that turn with the record.
+    juce::Path sheen;
+    for (int s = 0; s < 2; ++s)
+    {
+        const float a = discAngle + (float) s * juce::MathConstants<float>::pi;
+        sheen.addPieSegment (juce::Rectangle<float> (2.0f * r * 0.97f, 2.0f * r * 0.97f).withCentre (c), a, a + 0.35f, labelRadius * 1.1f / (r * 0.97f));
+    }
+    g.setColour (juce::Colours::white.withAlpha (0.025f));
+    g.fillPath (sheen);
+
+    // The preset, printed on the label, turning with it.
+    {
+        juce::Graphics::ScopedSaveState s (g);
+        g.addTransform (juce::AffineTransform::rotation (discAngle, c.x, c.y));
+        g.setFont (Fonts::get (shellac ? 12.0f : 11.0f).italicised());
+        g.setColour (colours::accent.interpolatedWith (colours::text, 0.35f));
+        g.drawFittedText (this->label, juce::Rectangle<float> (labelRadius * 1.7f, 16.0f).withCentre (c.translated (0.0f, -labelRadius * 0.45f)).toNearestInt(),
+                          juce::Justification::centred, 1, 0.8f);
+        g.setColour (colours::accent.withAlpha (0.4f));
+        g.drawLine (c.x - labelRadius * 0.55f, c.y + labelRadius * 0.3f, c.x + labelRadius * 0.55f, c.y + labelRadius * 0.3f, 1.0f);
+    }
+
+    // The tone arm: pivoted beyond the record's top right, its stylus on the record, further in
+    // the more Wear has dulled the top, as a record's last grooves sound duller.
+    const juce::Point<float> pivot (c.x + r * 1.12f, c.y - r * 0.92f);
+    const float inner = labelRadius * 1.2f, outer = r * 0.95f;
+    const float groove = outer + (inner - outer) * juce::jlimit (0.0f, 1.0f, effective.wear);
+    // The stylus sits where the circle of that groove meets the arm's swing, on the side towards the pivot.
+    const float armLength = pivot.getDistanceFrom (c) * 0.92f;
+    const float d = pivot.getDistanceFrom (c);
+    const float along = (d * d + groove * groove - armLength * armLength) / (2.0f * d);
+    const float across = std::sqrt (juce::jmax (0.0f, groove * groove - along * along));
+    const auto toPivot = (pivot - c) / d;
+    const juce::Point<float> side (-toPivot.y, toPivot.x);
+    const auto stylus = c + toPivot * along + side * across;
+    g.setColour (juce::Colours::white.withAlpha (0.07f));
+    g.fillEllipse (juce::Rectangle<float> (22.0f, 22.0f).withCentre (pivot));
+    g.setColour (juce::Colours::white.withAlpha (0.22f));
+    g.drawLine (juce::Line<float> (pivot, stylus), 2.0f);
+    const auto head = stylus + (stylus - pivot) / armLength * 10.0f;
+    g.setColour (colours::accent.withAlpha (0.6f));
+    g.drawLine (juce::Line<float> (stylus, head), 4.0f);
 }
 
 void AnalogView::paintReelBodies (juce::Graphics& g)
