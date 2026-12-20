@@ -26,6 +26,24 @@ No clearly separate hue is left, so the planned accents stand apart by lightness
 
 Ruled out: gold and bronze (too near amber), periwinkle (too near violet, and Gate shows the key) and mint (too near Press's green).
 
+## Character
+
+A plug-in whose display feels empty, as Haze's did, gets one touch of character: a piece of studio gear that does the plug-in's job, as Haze has cassette reels and Press a gain-reduction meter. It moves with what the plug-in does, so it is never only decoration; a fine object that is not studio gear does not count. It lives in the display, never under the glass, keeps to the reserved colours, stays cheap enough for the frame budget (anything large goes in a cached layer), and is left out of the lite build.
+
+| Plug-in | Studio object | What moves it | Status |
+|---|---|---|---|
+| Haze | Two cassette reels behind the trace, the preset on the tape's label | The tape's speed, with its wow; they stop with the transport | Done |
+| Press | A moving-coil gain-reduction meter on its side beside the spectrum, level with the curve, the peak in Nixie tubes | The gain reduction | Done |
+| Shape | Not found yet: a ribbon of light, a prism, graphic-EQ faders and tuning forks were tried and turned down | | Open |
+| Echo | A tape echo's loop running past a row of playback heads, one at each repeat | Each head lights as its repeat sounds and dims with the feedback | Done |
+| Pulse | The bulbs of an optical tremolo, one per channel, in white | Each channel's gain | Done |
+| Carve | A moving-coil meter beside the spectrum, as Press's, of how much is carved; a lathe was tried and was too much | The share of the track's energy cut away | Done |
+| Width | None: the stereo map already fills the display | | Not needed |
+| Swell | A motorised fader near the shape's right edge, on its scale | The volume being played | Done |
+| Clip | None: the waveform and the curve already fill the display | | Not needed |
+| Align | A tape measure along the offset strip, pulled out from 0 to the delay, marked every 10 cm | The delay | Done |
+| Erode | Half a MiniDisc, the lossy format, hanging from the top right behind the spectrum | Frames arriving spin it; each lost one makes it skip | Done |
+
 ## Suite work
 
 - **Shared DSP:** Press's crossover is in `shared/tide_dsp/`, used by Press, Pulse and Width, and ready for Gate; so are its gain computer and smoothing, used by Press, Shape's dynamic bands and Carve, and ready for Gate. Shape's EQ design is there too, used by Shape and Carve, Shape's FFT, used by Shape and Erode, and Clip's half-band oversampling and Echo's fractional delay, both used by Haze too; the delay is ready for Stage and Chop. Move more there as other plug-ins need it: Width's band matrix and stereo analysis (Stage), or Align's windowed-sinc delay where Stage or Chop need a cleaner one.
