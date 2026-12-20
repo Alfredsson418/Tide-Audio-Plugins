@@ -5,7 +5,7 @@
 
 #include "Controls.h"
 
-namespace tide::shape
+namespace tide::tone
 {
 class BandColumn : public juce::Component
 {
@@ -43,4 +43,4 @@ private:
     std::array<juce::Component*, 6> eqControls();
     std::array<juce::Component*, 7> dynamicControls();
 };
-} // namespace tide::shape
+} // namespace tide::tone

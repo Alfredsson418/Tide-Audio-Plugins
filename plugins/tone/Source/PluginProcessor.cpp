@@ -3,22 +3,24 @@
 #include "PluginEditor.h"
 #include "Presets.h"
 
-namespace tide::shape
+namespace tide::tone
 {
-TideShapeProcessor::TideShapeProcessor()
+TideToneProcessor::TideToneProcessor()
     : juce::AudioProcessor (BusesProperties()
                                 .withInput ("Input", juce::AudioChannelSet::stereo(), true)
                                 .withOutput ("Output", juce::AudioChannelSet::stereo(), true)
                                 .withInput ("Sidechain", juce::AudioChannelSet::stereo(), true)),
+      // The state keeps its tag from when the plug-in was called Shape: sessions store it, and
+      // setStateInformation only takes a state with this tag.
       state (*this, nullptr, "TideShape", createParameterLayout()),
       params (state)
 {
     startTimerHz (20);
 }
 
-TideShapeProcessor::~TideShapeProcessor() { stopTimer(); }
+TideToneProcessor::~TideToneProcessor() { stopTimer(); }
 
-bool TideShapeProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
+bool TideToneProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
 {
     const auto out = layouts.getMainOutputChannelSet();
     if (out != juce::AudioChannelSet::mono() && out != juce::AudioChannelSet::stereo())
@@ -34,7 +36,7 @@ bool TideShapeProcessor::isBusesLayoutSupported (const BusesLayout& layouts) con
     return true;
 }
 
-void TideShapeProcessor::prepareToPlay (double sampleRate, int)
+void TideToneProcessor::prepareToPlay (double sampleRate, int)
 {
     engine.setParams (params.read());
     engine.prepare (sampleRate); // the only place the engine allocates
@@ -43,19 +45,19 @@ void TideShapeProcessor::prepareToPlay (double sampleRate, int)
     updateLatency();
 }
 
-double TideShapeProcessor::getTailLengthSeconds() const
+double TideToneProcessor::getTailLengthSeconds() const
 {
     // The longest ringing: a 96 dB/oct filter at 20 Hz, or the linear-phase kernel.
     return 0.5;
 }
 
-void TideShapeProcessor::timerCallback()
+void TideToneProcessor::timerCallback()
 {
     if (prepared)
         updateLatency();
 }
 
-void TideShapeProcessor::updateLatency()
+void TideToneProcessor::updateLatency()
 {
     const auto mode = (dsp::PhaseMode) juce::jlimit (0, 2, (int) std::lround (state.getRawParameterValue (ids::phase)->load()));
     const int latency = engine.latencyFor (mode);
@@ -63,7 +65,7 @@ void TideShapeProcessor::updateLatency()
         setLatencySamples (latency);
 }
 
-void TideShapeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
+void TideToneProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
 {
     juce::ScopedNoDenormals noDenormals;
 
@@ -92,7 +94,7 @@ void TideShapeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
     ui.sideChainActive.store (numSidechain > 0, std::memory_order_relaxed);
 }
 
-void TideShapeProcessor::processBlockBypassed (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
+void TideToneProcessor::processBlockBypassed (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
 {
     juce::ScopedNoDenormals noDenormals;
     auto main = getBusBuffer (buffer, false, 0);
@@ -105,16 +107,16 @@ void TideShapeProcessor::processBlockBypassed (juce::AudioBuffer<float>& buffer,
         d.store (0.0f, std::memory_order_relaxed);
 }
 
-void TideShapeProcessor::pushAnalysis (const float* pre, const float* post, int numSamples) noexcept
+void TideToneProcessor::pushAnalysis (const float* pre, const float* post, int numSamples) noexcept
 {
     ui.pre.push (pre, numSamples);
     ui.post.push (post, numSamples);
 }
 
 //==============================================================================
-int TideShapeProcessor::getNumPrograms() { return (int) getFactoryPresets().size(); }
+int TideToneProcessor::getNumPrograms() { return (int) getFactoryPresets().size(); }
 
-void TideShapeProcessor::setCurrentProgram (int index)
+void TideToneProcessor::setCurrentProgram (int index)
 {
     if (! juce::isPositiveAndBelow (index, getNumPrograms()))
         return;
@@ -123,12 +125,12 @@ void TideShapeProcessor::setCurrentProgram (int index)
     updateHostDisplay (juce::AudioProcessorListener::ChangeDetails().withProgramChanged (true));
 }
 
-const juce::String TideShapeProcessor::getProgramName (int index)
+const juce::String TideToneProcessor::getProgramName (int index)
 {
     return juce::isPositiveAndBelow (index, getNumPrograms()) ? juce::String (getFactoryPresets()[(size_t) index].name) : juce::String();
 }
 
-void TideShapeProcessor::getStateInformation (juce::MemoryBlock& dest)
+void TideToneProcessor::getStateInformation (juce::MemoryBlock& dest)
 {
     auto tree = state.copyState();
     tree.setProperty ("program", currentProgram.load(), nullptr);
@@ -137,7 +139,7 @@ void TideShapeProcessor::getStateInformation (juce::MemoryBlock& dest)
         copyXmlToBinary (*xml, dest);
 }
 
-void TideShapeProcessor::setStateInformation (const void* data, int sizeInBytes)
+void TideToneProcessor::setStateInformation (const void* data, int sizeInBytes)
 {
     if (auto xml = getXmlFromBinary (data, sizeInBytes); xml != nullptr && xml->hasTagName (state.state.getType()))
     {
@@ -147,9 +149,9 @@ void TideShapeProcessor::setStateInformation (const void* data, int sizeInBytes)
     }
 }
 
-juce::AudioProcessorEditor* TideShapeProcessor::createEditor() { return new TideShapeEditor (*this); }
+juce::AudioProcessorEditor* TideToneProcessor::createEditor() { return new TideToneEditor (*this); }
 
-} // namespace tide::shape
+} // namespace tide::tone
 
 // JUCE's plug-in wrappers call this to create the processor.
-juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new tide::shape::TideShapeProcessor(); }
+juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new tide::tone::TideToneProcessor(); }

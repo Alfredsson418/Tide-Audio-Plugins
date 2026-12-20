@@ -1,4 +1,4 @@
-// Tide Shape — the audio engine: eight bands in minimum-phase, matched or linear-phase mode,
+// Tide Tone — the audio engine: eight bands in minimum-phase, matched or linear-phase mode,
 // on stereo, left/right or mid/side. Bells and shelves can be dynamic: their gain moves with the
 // level in their band, of the input or of the side chain. No JUCE; prepare() is the only place it
 // allocates.

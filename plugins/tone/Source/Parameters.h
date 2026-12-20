@@ -1,4 +1,4 @@
-// Tide Shape — parameter definitions.
+// Tide Tone — parameter definitions.
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
@@ -6,7 +6,7 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
-namespace tide::shape
+namespace tide::tone
 {
 /** Parameter IDs. They are saved in sessions and presets: never rename one. */
 namespace ids
@@ -73,4 +73,4 @@ juce::String formatQ (float q);
 juce::String formatTime (float ms);
 juce::String formatRatio (float ratio);
 
-} // namespace tide::shape
+} // namespace tide::tone

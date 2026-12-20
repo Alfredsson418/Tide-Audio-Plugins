@@ -5,7 +5,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <tide_style/tide_style.h>
 
-namespace tide::shape
+namespace tide::tone
 {
 /** Each band's colour: in the strip, on its node and on its curve. Amber and violet are kept out,
     because the Tide suite reserves them for gain reduction and the side chain. */
@@ -104,4 +104,4 @@ private:
 
 /** Small curve glyph for a filter type, drawn in `area`. */
 void paintTypeIcon (juce::Graphics&, juce::Rectangle<float> area, int type, juce::Colour);
-} // namespace tide::shape
+} // namespace tide::tone

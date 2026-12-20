@@ -4,7 +4,7 @@
 #include "ui/BandColumn.h"
 #include "ui/EqDisplay.h"
 
-namespace tide::shape
+namespace tide::tone
 {
 namespace
 {
@@ -46,10 +46,10 @@ namespace
 } // namespace
 
 //==============================================================================
-class TideShapeEditor::Content final : public juce::Component
+class TideToneEditor::Content final : public juce::Component
 {
 public:
-    explicit Content (TideShapeProcessor& p)
+    explicit Content (TideToneProcessor& p)
         : processor (p),
           state (p.state),
           displayRange (state.state, displayRangeProperty, 2),
@@ -153,7 +153,7 @@ public:
     {
         // Header text sits directly on the header glass.
         const auto headerArea = headerGlass.getGlassBoundsInParent().toFloat();
-        paint::wordmark (g, headerArea.withTrimmedLeft (22.0f).withWidth (160.0f).reduced (0.0f, 9.0f), "Shape");
+        paint::wordmark (g, headerArea.withTrimmedLeft (22.0f).withWidth (160.0f).reduced (0.0f, 9.0f), "Tone");
 
         g.setFont (Fonts::caption (9.5f));
         g.setColour (colours::textDim);
@@ -320,7 +320,7 @@ private:
             glass->repaint();
     }
 
-    TideShapeProcessor& processor;
+    TideToneProcessor& processor;
     juce::AudioProcessorValueTreeState& state;
     PropertySync displayRange, analyzerMode, stripPageSetting;
 
@@ -343,7 +343,7 @@ private:
 };
 
 //==============================================================================
-TideShapeEditor::TideShapeEditor (TideShapeProcessor& p)
+TideToneEditor::TideToneEditor (TideToneProcessor& p)
     : juce::AudioProcessorEditor (p),
       shapeProcessor (p),
       vblank (this, [this] { advanceFrame (juce::Time::getMillisecondCounterHiRes() * 0.001); })
@@ -369,15 +369,15 @@ TideShapeEditor::TideShapeEditor (TideShapeProcessor& p)
     lastFrameTime = juce::Time::getMillisecondCounterHiRes() * 0.001;
 }
 
-TideShapeEditor::~TideShapeEditor()
+TideToneEditor::~TideToneEditor()
 {
     shapeProcessor.ui.enabled = false;
     setLookAndFeel (nullptr);
 }
 
-void TideShapeEditor::paint (juce::Graphics& g) { g.fillAll (juce::Colours::black); }
+void TideToneEditor::paint (juce::Graphics& g) { g.fillAll (juce::Colours::black); }
 
-void TideShapeEditor::resized()
+void TideToneEditor::resized()
 {
     const float scale = (float) getWidth() / (float) kBaseWidth;
     content->setBounds (0, 0, kBaseWidth, kBaseHeight);
@@ -385,13 +385,13 @@ void TideShapeEditor::resized()
     shapeProcessor.state.state.setProperty (uiWidthProperty, getWidth(), nullptr);
 }
 
-void TideShapeEditor::selectBand (int band)
+void TideToneEditor::selectBand (int band)
 {
     if (content != nullptr)
         content->selectBand (band);
 }
 
-void TideShapeEditor::advanceFrame (double now)
+void TideToneEditor::advanceFrame (double now)
 {
     if (content == nullptr)
         return;
@@ -404,4 +404,4 @@ void TideShapeEditor::advanceFrame (double now)
     postAnalyser.update (shapeProcessor.ui.post, sr, dt);
     content->frame (preAnalyser.getLevels(), postAnalyser.getLevels(), sr, dt, bandEnergy);
 }
-} // namespace tide::shape
+} // namespace tide::tone

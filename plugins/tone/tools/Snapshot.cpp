@@ -1,6 +1,6 @@
-// Renders the Tide Shape editor to a PNG while it processes simulated audio, and times UI frames.
+// Renders the Tide Tone editor to a PNG while it processes simulated audio, and times UI frames.
 // Lets you (and coding agents) review UI changes without a DAW:
-//   scripts/snapshot.sh shape [out.png] [scale] [seconds to time]
+//   scripts/snapshot.sh tone [out.png] [scale] [seconds to time]
 // TIDE_SNAPSHOT_MODE=lr|ms shows the channel split, dyn the dynamics page; TIDE_REDUCE_TRANSPARENCY=1
 // the solid fallback.
 // SPDX-License-Identifier: GPL-3.0-or-later
@@ -67,25 +67,25 @@ int main (int argc, char* argv[])
         tide::glass::overrideReducedTransparency (std::string (reduce) == "1");
     const std::string mode = std::getenv ("TIDE_SNAPSHOT_MODE") != nullptr ? std::getenv ("TIDE_SNAPSHOT_MODE") : "";
 
-    const juce::File out = juce::File::getCurrentWorkingDirectory().getChildFile (argc > 1 ? argv[1] : "tide-shape-snapshot.png");
+    const juce::File out = juce::File::getCurrentWorkingDirectory().getChildFile (argc > 1 ? argv[1] : "tide-tone-snapshot.png");
     const float scale = argc > 2 ? (float) std::atof (argv[2]) : 2.0f; // 2 = Retina
     const double timedSeconds = argc > 3 ? std::atof (argv[3]) : 1.0;
 
-    tide::shape::TideShapeProcessor processor;
+    tide::tone::TideToneProcessor processor;
     processor.setRateAndBufferSizeDetails (kSampleRate, kBlock);
     processor.prepareToPlay (kSampleRate, kBlock);
 
     // A typical mix-bus shape: high-pass, low shelf, a cut, a presence lift, air, with band 8 off.
-    using F = tide::shape::ids::Field;
+    using F = tide::tone::ids::Field;
     auto& state = processor.state;
     auto band = [&] (int b, int type, float freq, float gain, float q, int slope = 1)
     {
-        setParam (state, tide::shape::ids::band (b, F::on), 1.0f);
-        setParam (state, tide::shape::ids::band (b, F::type), (float) type);
-        setParam (state, tide::shape::ids::band (b, F::freq), freq);
-        setParam (state, tide::shape::ids::band (b, F::gain), gain);
-        setParam (state, tide::shape::ids::band (b, F::q), q);
-        setParam (state, tide::shape::ids::band (b, F::slope), (float) slope);
+        setParam (state, tide::tone::ids::band (b, F::on), 1.0f);
+        setParam (state, tide::tone::ids::band (b, F::type), (float) type);
+        setParam (state, tide::tone::ids::band (b, F::freq), freq);
+        setParam (state, tide::tone::ids::band (b, F::gain), gain);
+        setParam (state, tide::tone::ids::band (b, F::q), q);
+        setParam (state, tide::tone::ids::band (b, F::slope), (float) slope);
     };
     band (0, 1, 35.0f, 0.0f, 0.71f, 3);
     band (1, 2, 110.0f, 3.0f, 0.71f);
@@ -94,9 +94,9 @@ int main (int argc, char* argv[])
     band (6, 3, 11000.0f, 2.5f, 0.71f);
     if (mode == "lr" || mode == "ms")
     {
-        setParam (state, tide::shape::ids::channels, mode == "lr" ? 1.0f : 2.0f);
-        setParam (state, tide::shape::ids::band (6, F::placement), 2.0f);
-        setParam (state, tide::shape::ids::band (2, F::placement), 1.0f);
+        setParam (state, tide::tone::ids::channels, mode == "lr" ? 1.0f : 2.0f);
+        setParam (state, tide::tone::ids::band (6, F::placement), 2.0f);
+        setParam (state, tide::tone::ids::band (2, F::placement), 1.0f);
     }
 
     if (mode == "dyn")
@@ -104,9 +104,9 @@ int main (int argc, char* argv[])
         // The dynamics page: the low-mid cut ducks with the music, the presence lift rises with it.
         auto dynamic = [&] (int b, float threshold, float range)
         {
-            setParam (state, tide::shape::ids::band (b, F::dynamic), 1.0f);
-            setParam (state, tide::shape::ids::band (b, F::threshold), threshold);
-            setParam (state, tide::shape::ids::band (b, F::range), range);
+            setParam (state, tide::tone::ids::band (b, F::dynamic), 1.0f);
+            setParam (state, tide::tone::ids::band (b, F::threshold), threshold);
+            setParam (state, tide::tone::ids::band (b, F::range), range);
         };
         dynamic (2, -48.0f, -8.0f);
         dynamic (4, -50.0f, 5.0f);
@@ -114,7 +114,7 @@ int main (int argc, char* argv[])
     }
 
     std::unique_ptr<juce::AudioProcessorEditor> editorBase (processor.createEditor());
-    auto& editor = dynamic_cast<tide::shape::TideShapeEditor&> (*editorBase);
+    auto& editor = dynamic_cast<tide::tone::TideToneEditor&> (*editorBase);
     editor.selectBand (4);
 
     // Every bus's channels, as a host passes them: main on 0 and 1, the side chain (silent) after.

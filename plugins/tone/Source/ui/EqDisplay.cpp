@@ -4,7 +4,7 @@
 #include "Controls.h"
 #include <tide_analysis/tide_analysis.h>
 
-namespace tide::shape
+namespace tide::tone
 {
 namespace
 {
@@ -825,4 +825,4 @@ void EqDisplay::showBandMenu (int b)
                                 set (bnd.type, (float) (result - 100));
                         });
 }
-} // namespace tide::shape
+} // namespace tide::tone

@@ -86,7 +86,7 @@ JUCE_DIR=/path/to/JUCE scripts/check.sh
   | Plug-in | Folder | Subtype | Accent |
   |---|---|---|---|
   | Tide Press | `plugins/press` | `TdPr` | northern-lights green |
-  | Tide Shape | `plugins/shape` | `TdSh` | coral pink |
+  | Tide Tone | `plugins/tone` | `TdSh` | coral pink |
   | Tide Echo | `plugins/echo` | `TdEc` | ice blue |
   | Tide Pulse | `plugins/pulse` | `TdPu` | lime yellow |
   | Tide Carve | `plugins/carve` | `TdCv` | deep blue |

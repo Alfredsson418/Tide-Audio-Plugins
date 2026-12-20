@@ -31,8 +31,8 @@ A suite of Audio Unit plug-ins (AUv2 + AUv3) for macOS. They share one look: con
 <table>
   <tr>
     <td width="50%" valign="top">
-      <a href="plugins/shape/README.md"><img src="plugins/shape/docs/screenshot.png" alt="Tide Shape" width="100%"></a>
-      <h4><a href="plugins/shape/README.md">Tide Shape</a></h4>
+      <a href="plugins/tone/README.md"><img src="plugins/tone/docs/screenshot.png" alt="Tide Tone" width="100%"></a>
+      <h4><a href="plugins/tone/README.md">Tide Tone</a></h4>
       Eight-band parametric and dynamic EQ, minimum, matched or linear phase.
     </td>
     <td width="50%" valign="top">
@@ -130,8 +130,8 @@ Intel Macs: the plug-ins are built as universal binaries, but not tested or supp
 Needs macOS 12+, Xcode 15+ and CMake 3.22+. JUCE 9.0.7 is downloaded once on first configure (or pass `JUCE_DIR=…`).
 
 ```sh
-scripts/build.sh [press shape …]        # Xcode: AUv2, AUv3 (inside the Standalone app), tests; default all
-scripts/check.sh [press shape …]        # Command Line Tools only: tests + AUv2 and Standalone build
+scripts/build.sh [press tone …]        # Xcode: AUv2, AUv3 (inside the Standalone app), tests; default all
+scripts/check.sh [press tone …]        # Command Line Tools only: tests + AUv2 and Standalone build
 scripts/snapshot.sh <plugin> out.png    # render an editor to a PNG and time a UI frame
 scripts/validate.sh <plugin>            # install the AU and run auval
 ```
@@ -150,7 +150,7 @@ For slower Macs, the lite build drops the eye candy and keeps everything else. T
 | Live displays at 60 fps | 30 fps |
 
 ```sh
-TIDE_LITE=ON scripts/build.sh [press shape …]      # builds into build-lite/
+TIDE_LITE=ON scripts/build.sh [press tone …]      # builds into build-lite/
 TIDE_LITE=ON scripts/validate.sh <plugin>          # install the lite AU and run auval
 ```
 

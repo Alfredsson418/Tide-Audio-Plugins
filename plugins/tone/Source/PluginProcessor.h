@@ -7,15 +7,15 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <tide_analysis/tide_analysis.h>
 
-namespace tide::shape
+namespace tide::tone
 {
-class TideShapeProcessor final : public juce::AudioProcessor,
+class TideToneProcessor final : public juce::AudioProcessor,
                                  private dsp::AnalyzerSink,
                                  private juce::Timer
 {
 public:
-    TideShapeProcessor();
-    ~TideShapeProcessor() override;
+    TideToneProcessor();
+    ~TideToneProcessor() override;
 
     void prepareToPlay (double sampleRate, int maximumExpectedSamplesPerBlock) override;
     void releaseResources() override {}
@@ -72,6 +72,6 @@ private:
     std::atomic<int> currentProgram { 0 };
     std::atomic<bool> prepared { false };
 
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (TideShapeProcessor)
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (TideToneProcessor)
 };
-} // namespace tide::shape
+} // namespace tide::tone

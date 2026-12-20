@@ -1,5 +1,5 @@
 // Tide suite — radix-2 complex FFT. Tables are built in prepare(); transforms never allocate.
-// Used by Shape's linear-phase EQ and Erode's MDCT.
+// Used by Tone's linear-phase EQ and Erode's MDCT.
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 

@@ -9,7 +9,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <tide_style/tide_style.h>
 
-namespace tide::shape
+namespace tide::tone
 {
 class EqDisplay : public juce::Component,
                   public juce::SettableTooltipClient
@@ -141,4 +141,4 @@ private:
     bool dragTurnedOn = false;
     juce::Point<float> dragOffset, dragAnchor, dragAnchorNode;
 };
-} // namespace tide::shape
+} // namespace tide::tone

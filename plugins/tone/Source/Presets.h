@@ -1,4 +1,4 @@
-// Tide Shape — factory presets, exposed to Logic as AU factory presets.
+// Tide Tone — factory presets, exposed to Logic as AU factory presets.
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
@@ -7,7 +7,7 @@
 #include <utility>
 #include <vector>
 
-namespace tide::shape
+namespace tide::tone
 {
 struct FactoryPreset
 {
@@ -21,4 +21,4 @@ const std::vector<FactoryPreset>& getFactoryPresets();
     host's preset thread (normally the main thread), never the audio thread. */
 void applyFactoryPreset (juce::AudioProcessorValueTreeState& state, int index);
 
-} // namespace tide::shape
+} // namespace tide::tone

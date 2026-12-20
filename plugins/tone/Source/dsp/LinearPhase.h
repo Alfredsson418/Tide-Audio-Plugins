@@ -1,4 +1,4 @@
-// Tide Shape — linear-phase filtering: an FIR designed from a magnitude response, applied with a
+// Tide Tone — linear-phase filtering: an FIR designed from a magnitude response, applied with a
 // uniformly partitioned FFT convolution. New kernels crossfade in, so moving a band never clicks.
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once

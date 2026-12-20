@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "Controls.h"
 
-namespace tide::shape
+namespace tide::tone
 {
 juce::Colour bandColour (int band)
 {
     // A sweep from the lows to the highs, kept clear of the suite's reserved colours (amber, violet,
-    // the warning red) and of Shape's own coral pink: a dynamic band turns amber while it cuts, so
+    // the warning red) and of Tone's own coral pink: a dynamic band turns amber while it cuts, so
     // no band may already look amber.
     static const juce::Colour colours[] = {
         juce::Colour (0xffeedd55), // yellow
@@ -332,4 +332,4 @@ void paintTypeIcon (juce::Graphics& g, juce::Rectangle<float> a, int type, juce:
     g.setColour (colour);
     g.strokePath (p, juce::PathStrokeType (1.4f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 }
-} // namespace tide::shape
+} // namespace tide::tone

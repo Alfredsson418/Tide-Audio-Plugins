@@ -1,8 +1,8 @@
-# Tide Shape
+# Tide Tone
 
 A parametric and dynamic EQ (Audio Unit, AUv2 + AUv3, for macOS), part of the **Tide** plug-in suite. Eight bands of filters, shelves and bells, in minimum-phase, matched or linear-phase mode; bells and shelves can follow the level in their band. Inspired by the LSP Filter and Parametric Equalizer feature sets; all code is original.
 
-![Tide Shape: the EQ display with the analyser, the band curves and the summed curve, a dynamic cut in amber and a dynamic boost, the band strip on its Dynamics page and the output panel](docs/screenshot.png)
+![Tide Tone: the EQ display with the analyser, the band curves and the summed curve, a dynamic cut in amber and a dynamic boost, the band strip on its Dynamics page and the output panel](docs/screenshot.png)
 
 ## Features
 
@@ -24,21 +24,21 @@ A parametric and dynamic EQ (Audio Unit, AUv2 + AUv3, for macOS), part of the **
 Part of the [Tide suite](../../README.md); run the scripts from the repository root.
 
 ```sh
-scripts/build.sh shape                  # Xcode: AUv2, AUv3 (inside the Standalone app), tests
-scripts/check.sh shape                  # Command Line Tools only: tests + AUv2 and Standalone build
-scripts/snapshot.sh shape out.png       # render the editor to a PNG and time a UI frame
-scripts/validate.sh shape               # install the AU and run auval
+scripts/build.sh tone                  # Xcode: AUv2, AUv3 (inside the Standalone app), tests
+scripts/check.sh tone                  # Command Line Tools only: tests + AUv2 and Standalone build
+scripts/snapshot.sh tone out.png       # render the editor to a PNG and time a UI frame
+scripts/validate.sh tone               # install the AU and run auval
 ```
 
-Outputs are in `build/plugins/shape/TideShape_artefacts/Release/`. Never change the AU codes (`Tide` / `TdSh`): hosts store them in sessions.
+Outputs are in `build/plugins/tone/TideTone_artefacts/Release/`. Never change the AU codes (`Tide` / `TdSh`): hosts store them in sessions.
 
-Builds are signed automatically for the Mac that built them (ad hoc), which is all a host needs to load them there. Check a build with `codesign -dv --verbose=2 "build/plugins/shape/TideShape_artefacts/Release/AU/Tide Shape.component"`.
+Builds are signed automatically for the Mac that built them (ad hoc), which is all a host needs to load them there. Check a build with `codesign -dv --verbose=2 "build/plugins/tone/TideTone_artefacts/Release/AU/Tide Tone.component"`.
 
 ## Code
 
 - `Source/dsp/`: the audio engine, plain C++ with no JUCE, tested by `tests/DspTests.cpp`.
 - `Source/`: JUCE processor, parameters, presets; `Source/ui/`: the editor.
-- Shared look: [`shared/tide_style`](../../shared/tide_style), with Shape's accent, coral pink.
+- Shared look: [`shared/tide_style`](../../shared/tide_style), with Tone's accent, coral pink.
 
 ## Licence
 

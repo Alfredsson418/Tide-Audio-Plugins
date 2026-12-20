@@ -2,7 +2,7 @@
 #include "Presets.h"
 #include "Parameters.h"
 
-namespace tide::shape
+namespace tide::tone
 {
 namespace
 {
@@ -104,4 +104,4 @@ void applyFactoryPreset (juce::AudioProcessorValueTreeState& state, int index)
     }
 }
 
-} // namespace tide::shape
+} // namespace tide::tone

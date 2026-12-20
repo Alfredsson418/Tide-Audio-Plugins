@@ -2,7 +2,7 @@
 #include "BandColumn.h"
 #include "../Parameters.h"
 
-namespace tide::shape
+namespace tide::tone
 {
 namespace
 {
@@ -186,4 +186,4 @@ void BandColumn::mouseDown (const juce::MouseEvent&)
     if (onSelect)
         onSelect (band);
 }
-} // namespace tide::shape
+} // namespace tide::tone

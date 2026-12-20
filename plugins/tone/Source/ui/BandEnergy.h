@@ -8,7 +8,7 @@
 #include <array>
 #include <cmath>
 
-namespace tide::shape
+namespace tide::tone
 {
 template <int NumBands>
 class BandEnergy
@@ -81,4 +81,4 @@ private:
     };
     std::array<Detector, NumBands> detectors {};
 };
-} // namespace tide::shape
+} // namespace tide::tone
