@@ -53,7 +53,7 @@ public:
         std::atomic<float> keyDb { -120.0f };
         std::atomic<float> inputDb { -120.0f };
         std::atomic<float> wetDb { -120.0f };
-        std::atomic<float> wetRiseDb { 0.0f };   // how sharply the repeats got louder (for the ripples)
+        std::atomic<float> wetRiseDb { 0.0f };   // how sharply the repeats got louder (for the rings' flash)
         // Incremented after every block. Lets the editor tell "no new audio since the last
         // frame" (keep showing the last value) from "the level really is silent".
         std::atomic<std::uint32_t> blocksProcessed { 0 };

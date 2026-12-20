@@ -9,11 +9,10 @@ namespace
     constexpr float kLabelRow = 20.0f;   // room below the plot for the time labels
     constexpr float kFloorDb = -60.0f;   // a tap this quiet has no height
     constexpr float kGrab = 8.0f;
-    constexpr float kRippleSeconds = 0.7f;   // how long a ripple lives
-    constexpr float kRippleRadius = 110.0f;  // how far it spreads
-    constexpr float kRippleJump = 0.12f;     // how far a tap's light must jump in a frame to send one
-    constexpr float kRippleFullRiseDb = 12.0f;  // an output rise this sharp sends a full-strength ripple
-    constexpr float kRippleMinStrength = 0.15f; // weaker than this, none
+    constexpr float kFlashSeconds = 0.6f;    // how long a ring's flash takes to fade
+    constexpr float kFlashJump = 0.12f;      // how far a tap's light must jump in a frame to flash its ring
+    constexpr float kFlashFullRiseDb = 12.0f;   // an output rise this sharp gives a full flash
+    constexpr float kFlashMinStrength = 0.15f;  // weaker than this, none
     constexpr float kRiseFallDbPerSecond = 200.0f; // the prediction and the output may be a frame or two apart
     constexpr float kMaxSpanSeconds = 12.0f;
 
@@ -47,22 +46,16 @@ void EchoView::setFrame (const dsp::EngineParams& p, const std::vector<float>& t
     taps.assign (buffer, buffer + count);
     lights = tapLights;
 
-    for (auto& r : ripples)
-        r.age += dt;
+    for (auto& f : flashes)
+        f = juce::jmax (0.0f, f - dt / kFlashSeconds);
     // The prediction says which repeat starts; the output says whether it did, and how sharply.
     recentRiseDb = std::max (wetRiseDb, recentRiseDb - kRiseFallDbPerSecond * dt);
-    const float strength = juce::jlimit (0.0f, 1.0f, recentRiseDb / kRippleFullRiseDb);
+    const float strength = juce::jlimit (0.0f, 1.0f, recentRiseDb / kFlashFullRiseDb);
     for (int i = 0; i < (int) taps.size() && i < (int) lights.size() && i < kMaxTaps; ++i)
     {
         const float lit = lights[(size_t) i];
-        if (lit - previousLights[(size_t) i] > kRippleJump && strength >= kRippleMinStrength && taps[(size_t) i].seconds <= spanSeconds)
-        {
-            // Into the oldest slot.
-            auto& r = *std::max_element (ripples.begin(), ripples.end(), [] (const Ripple& a, const Ripple& b) { return a.age < b.age; });
-            const auto& tap = taps[(size_t) i];
-            const float h = juce::jmax (2.0f, tapHeight (tap.gain));
-            r = { xForSeconds (tap.seconds), tap.channel == 0 ? centreY - h : centreY + 1.0f + h, 0.0f, strength };
-        }
+        if (lit - previousLights[(size_t) i] > kFlashJump && strength >= kFlashMinStrength)
+            flashes[(size_t) i] = juce::jmax (flashes[(size_t) i], strength);
         previousLights[(size_t) i] = lit;
     }
     if (dragging == Target::none)
@@ -133,7 +126,7 @@ juce::String EchoView::staticKey() const
 void EchoView::paint (juce::Graphics& g)
 {
     drawStaticLayer (g);
-    paintRipples (g);
+    paintPond (g);
     paintTaps (g);
     paintReadout (g);
 }
@@ -267,21 +260,40 @@ void EchoView::paintTaps (juce::Graphics& g)
     }
 }
 
-void EchoView::paintRipples (juce::Graphics& g)
+void EchoView::paintPond (juce::Graphics& g)
 {
-    // Kept to the clear area: nothing live moves under the glass.
+    // Character: the repeats as rings on water spreading from the dry hit, one through the foot of
+    // each repeat: round near the hit, gently curved wavefronts further out. Left repeats ring the top half and right ones the
+    // bottom, so ping-pong alternates sides; each fades with the loop and brightens as it sounds.
     juce::Graphics::ScopedSaveState s (g);
-    g.reduceClipRegion (clear.getSmallestIntegerContainer());
-    for (const auto& r : ripples)
+    g.reduceClipRegion (plot.getSmallestIntegerContainer());
+    const float x0 = xForSeconds (0.0f);
+    const float squash = 1.0f;
+    for (int i = (int) taps.size(); --i >= 0;)
     {
-        const float t = r.age / kRippleSeconds;
-        if (t >= 1.0f)
+        const auto& tap = taps[(size_t) i];
+        if (tap.seconds > spanSeconds)
             continue;
-        const float grow = 1.0f - (1.0f - t) * (1.0f - t); // fast out, slowing down
-        const float radius = 4.0f + (kRippleRadius - 4.0f) * grow;
-        const float alpha = 0.6f * r.strength * std::pow (1.0f - t, 1.5f);
-        g.setColour (colours::accent.withAlpha (alpha));
-        g.drawEllipse (juce::Rectangle<float> (radius * 2.0f, radius * 2.0f).withCentre ({ r.x, r.y }), 1.5f - 0.8f * t);
+        const float rx = xForSeconds (tap.seconds) - x0;
+        if (rx < 4.0f)
+            continue;
+        const float ry = rx * squash;
+        const float loud = tapHeight (tap.gain) / (plot.getHeight() * 0.5f - 6.0f);
+        const float lit = i < (int) lights.size() ? lights[(size_t) i] : 0.0f;
+        const bool top = tap.channel == 0;
+        const float from = top ? -juce::MathConstants<float>::halfPi : juce::MathConstants<float>::halfPi;
+        auto ring = [&] (float inset, float alpha, float width)
+        {
+            juce::Path arc;
+            arc.addCentredArc (x0, centreY, rx - inset, ry - inset * squash, 0.0f, from, from + juce::MathConstants<float>::pi, true);
+            g.setColour (colours::accent.withAlpha (alpha));
+            g.strokePath (arc, juce::PathStrokeType (width));
+        };
+        // A crest and, just inside it, the fainter trough that makes it read as water.
+        // The flash eases out, so a ring lights at once and settles slowly.
+        const float flash = i < kMaxTaps ? flashes[(size_t) i] * flashes[(size_t) i] : 0.0f;
+        ring (0.0f, (0.05f + 0.10f * loud) + 0.30f * lit + 0.35f * flash, 1.2f + 0.6f * flash);
+        ring (5.0f, (0.02f + 0.04f * loud) + 0.10f * lit + 0.12f * flash, 1.0f);
     }
 }
 
