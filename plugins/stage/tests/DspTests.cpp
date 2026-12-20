@@ -53,6 +53,7 @@ static EngineParams dry()
 {
     EngineParams p;
     p.reflections = 0.0f;
+    p.reverb = 0.0f;
     p.air = 0.0f;
     return p;
 }
@@ -197,18 +198,144 @@ static void testDistance()
     CHECK (farSide < 0.2 * nearSide, "width: side share %.4f near, %.4f far", nearSide, farSide);
 }
 
-static void testPan()
+static void testAngle()
 {
-    std::printf ("across the stage\n");
+    std::printf ("around the listener\n");
     const double sr = 48000.0;
     EngineParams p = dry();
-    p.pan = 1.0f;
+    p.angleDeg = 90.0f;
     auto e = make (sr, p);
     const auto y = run (*e, mono (sine (440.0, sr, 0.5, 0.3f)));
     const double ratio = powerDb (energy (y.l, 4800)) - powerDb (energy (y.r, 4800));
     CHECK (ratio < -30.0, "fully right: left %.1f dB against right", ratio);
-    p.pan = 0.0f;
+    p.angleDeg = 0.0f;
     CHECK (std::abs (gainAt (p, 440.0)) < 0.1, "the middle is not 0 dB: %.2f", gainAt (p, 440.0));
+
+    // Behind: the same in the middle, with less top, as the ears hide it.
+    EngineParams behind = p;
+    behind.angleDeg = 180.0f;
+    const double lowDrop = gainAt (p, 200.0) - gainAt (behind, 200.0);
+    const double topDrop = gainAt (p, 8000.0) - gainAt (behind, 8000.0);
+    CHECK (std::abs (lowDrop) < 1.0 && topDrop > 6.0, "behind: %.1f dB lost at 200 Hz, %.1f at 8 kHz", lowDrop, topDrop);
+    // Behind and to the right is still to the right.
+    behind.angleDeg = 135.0f;
+    auto e2 = make (sr, behind);
+    const auto y2 = run (*e2, mono (sine (440.0, sr, 0.5, 0.3f)));
+    CHECK (energy (y2.l, 4800) < 0.3 * energy (y2.r, 4800), "behind right is not on the right");
+
+    // From 170 to -170 degrees the sound turns the short way, behind, never passing in front.
+    EngineParams from = dry(), to = dry();
+    from.angleDeg = 170.0f;
+    to.angleDeg = -170.0f;
+    auto e3 = make (sr, from);
+    Stereo s = mono (sine (8000.0, sr, 0.6, 0.3f));
+    double brightest = 0.0;
+    EngineMeters m;
+    for (size_t done = 0; done < s.l.size(); done += 128)
+    {
+        if (done >= (size_t) (0.3 * sr))
+            e3->setParams (to);
+        float* ch[] = { s.l.data() + done, s.r.data() + done };
+        e3->process (ch, 2, 128, m);
+        if (done >= (size_t) (0.31 * sr))
+            brightest = std::max (brightest, (double) m.outPeak);
+        m = {};
+    }
+    CHECK (brightest < 0.3 * 0.5, "turning behind passed in front: peak %.3f", brightest);
+}
+
+/** The energy the room's tail adds to music, against the direct sound's. */
+static double tailToDirectDb (EngineParams p, double sr = 48000.0)
+{
+    p.reflections = 0.0f;
+    const auto x = music (sr, 2.0);
+    auto wet = make (sr, p);
+    const auto y = run (*wet, x);
+    p.reverb = 0.0f;
+    auto direct = make (sr, p);
+    const auto d = run (*direct, x);
+    const size_t from = (size_t) sr; // once the tail has built up
+    const double total = energy (y.l, from) + energy (y.r, from), dry = energy (d.l, from) + energy (d.r, from);
+    // The tail is uncorrelated with the direct sound, so their energies add.
+    return powerDb (std::max (1e-12, total - dry)) - powerDb (dry);
+}
+
+/** How long the tail rings: the time to fall 30 dB after an impulse, doubled. */
+static double decaySeconds (EngineParams p, double sr = 48000.0, const EngineParams* startIn = nullptr)
+{
+    p.reflections = 0.0f;
+    auto e = make (sr, startIn != nullptr ? *startIn : p);
+    if (startIn != nullptr)
+    {
+        // Change over from another room first, in silence.
+        Stereo quiet { std::vector<float> ((size_t) (0.2 * sr)), std::vector<float> ((size_t) (0.2 * sr)) };
+        run (*e, quiet);
+        e->setParams (p);
+        run (*e, quiet);
+    }
+    Stereo x { std::vector<float> ((size_t) (8.0 * sr)), std::vector<float> ((size_t) (8.0 * sr)) };
+    x.l[0] = x.r[0] = 1.0f;
+    const auto y = run (*e, x);
+    // Energy left from each point on (Schroeder), skipping the direct impulse.
+    std::vector<double> left (y.l.size() + 1, 0.0);
+    for (size_t i = y.l.size(); i-- > 1;)
+        left[i] = left[i + 1] + (double) y.l[i] * y.l[i] + (double) y.r[i] * y.r[i];
+    const double start = left[1];
+    size_t at5 = 0, at35 = 0;
+    for (size_t i = 1; i < y.l.size(); ++i)
+    {
+        if (at5 == 0 && left[i] < start * std::pow (10.0, -0.5))
+            at5 = i;
+        if (at35 == 0 && left[i] < start * std::pow (10.0, -3.5))
+            at35 = i;
+    }
+    return 2.0 * (double) (at35 - at5) / sr;
+}
+
+static void testReverb()
+{
+    std::printf ("the room's tail\n");
+    EngineParams p;
+    p.room = Room::studio;
+    p.distanceM = 4.0f;
+    p.reverb = 0.5f;
+    p.air = 0.0f;
+    // Halfway up, in the studio, the tail is as loud as the direct sound about 4 m away.
+    const double at4 = tailToDirectDb (p);
+    std::printf ("  studio, halfway: tail %.1f dB against the direct sound at 4 m\n", at4);
+    CHECK (std::abs (at4) < 2.0, "studio at 4 m: tail %.1f dB against the direct sound", at4);
+    p.distanceM = 1.0f;
+    const double at1 = tailToDirectDb (p);
+    p.distanceM = 16.0f;
+    const double at16 = tailToDirectDb (p);
+    CHECK (at16 > at1 + 18.0, "the tail does not grow with distance: %.1f dB at 1 m, %.1f at 16 m", at1, at16);
+    p.distanceM = 4.0f;
+    p.reverb = 0.0f;
+    CHECK (tailToDirectDb (p) < -60.0, "reverb off still leaves a tail: %.1f dB", tailToDirectDb (p));
+
+    p.reverb = 0.5f;
+    for (Room room : { Room::booth, Room::studio, Room::club, Room::hall })
+    {
+        p.room = room;
+        const double t = decaySeconds (p), want = kRooms[(int) room].decaySeconds;
+        std::printf ("  room %d rings %.2f s (wants %.2f)\n", (int) room, t, want);
+        CHECK (std::abs (t - want) < 0.35 * want, "room %d rings %.2f s, wants %.2f", (int) room, t, want);
+    }
+
+    // A change of room reaches the tail, there and back.
+    EngineParams booth = p, hall = p;
+    booth.room = Room::booth;
+    hall.room = Room::hall;
+    const double toHall = decaySeconds (hall, 48000.0, &booth), backToBooth = decaySeconds (booth, 48000.0, &hall);
+    CHECK (toHall > 1.5 && backToBooth < 0.4, "after a change of room: %.2f s in the hall, %.2f s back in the booth", toHall, backToBooth);
+
+    // Through a wall, the room carries more of the sound than the sound itself.
+    p.room = Room::club;
+    const double here = tailToDirectDb (p);
+    p.place = Place::nextRoom;
+    const double nextDoor = tailToDirectDb (p);
+    std::printf ("  club: tail %.1f dB here, %.1f dB from the next room\n", here, nextDoor);
+    CHECK (nextDoor > here + 3.0, "next room: tail %.1f dB, here %.1f", nextDoor, here);
 }
 
 /** Where the first reflection arrives after the direct sound, in samples, from an impulse. */
@@ -258,7 +385,7 @@ static void testReflections()
         run (*e, mono (sine (300.0, sr, 0.5, 0.3f)), 256, &m);
         return m.reflectionsPeak / m.directPeak;
     };
-    CHECK (share (12.0f) > 2.0f * share (2.0f), "room share %.3f at 2 m, %.3f at 12 m", share (2.0f), share (12.0f));
+    CHECK (share (20.0f) > 2.0f * share (2.0f), "room share %.3f at 2 m, %.3f at 20 m", share (2.0f), share (20.0f));
 
     // Bigger rooms, later reflections.
     p.distanceM = 3.0f;
@@ -359,7 +486,10 @@ static void testNoClicks()
     base.distanceM = 3.0f;
     auto with = [&] (auto f) { EngineParams p = base; f (p); return p; };
     const Change changes[] = {
-        { "pan", base, with ([] (EngineParams& p) { p.pan = 1.0f; }) },
+        { "angle", base, with ([] (EngineParams& p) { p.angleDeg = 90.0f; }) },
+        { "turn behind", base, with ([] (EngineParams& p) { p.angleDeg = 180.0f; }) },
+        { "reverb", base, with ([] (EngineParams& p) { p.reverb = 1.0f; }) },
+        { "underwater", base, with ([] (EngineParams& p) { p.place = Place::underwater; }) },
         { "distance", base, with ([] (EngineParams& p) { p.distanceM = 25.0f; }) },
         { "width", base, with ([] (EngineParams& p) { p.width = 0.0f; }) },
         { "air", base, with ([] (EngineParams& p) { p.air = 1.0f; p.distanceM = 3.0f; }) },
@@ -411,7 +541,8 @@ static void testRealtimeAndStability()
     {
         if (b % 5 == 0)
         {
-            p.pan = s (rng);
+            p.angleDeg = 180.0f * s (rng);
+            p.reverb = u (rng);
             p.distanceM = kMinDistanceM + (kMaxDistanceM - kMinDistanceM) * u (rng);
             p.width = u (rng);
             p.air = u (rng);
@@ -482,7 +613,8 @@ int main()
 {
     testDryAndLatency();
     testDistance();
-    testPan();
+    testAngle();
+    testReverb();
     testReflections();
     testPlaces();
     testNoClicks();

@@ -1,7 +1,8 @@
-// Tide Stage — places a sound on a stage seen from above, and hears it from somewhere else.
-// Distance comes from level, air taking the highs, a narrower image and early reflections from
-// the room's walls (image sources), whose gap after the direct sound shrinks as the sound moves
-// back. No reverb tail: the mix's own reverb stays in charge of that. "Heard from" then puts the
+// Tide Stage — places a sound around a listener in a room seen from above, and hears it from
+// somewhere else. Distance comes from level, air taking the highs, a narrower image, early
+// reflections from the room's walls (image sources), whose gap after the direct sound shrinks as
+// the sound moves away, and the room's tail, which stays as loud while the direct sound falls.
+// Behind the listener the sound loses some top, as the ears hide it. "Heard from" then puts the
 // listener elsewhere: in the next room through a wall, outside the club, underwater, far away
 // outdoors, or hears the sound through a small speaker. Header-only, no JUCE, so
 // tests/DspTests.cpp can run it on its own.
@@ -14,6 +15,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cstdint>
 #include <cmath>
 #include <vector>
 
@@ -33,17 +35,18 @@ inline constexpr float kMinDistanceM = 1.0f, kMaxDistanceM = 40.0f;
 inline constexpr float kMinThicknessCm = 5.0f, kMaxThicknessCm = 60.0f;
 inline constexpr float kSpeedOfSound = 343.0f;   // m/s
 inline constexpr float kEarHeightM = 1.5f;       // the source and the listener both sit at ear height
-inline constexpr float kListenerFromFrontM = 1.0f; // the listener's distance from the wall behind them
 inline constexpr float kSlapMs = 240.0f;          // far away: the echo off buildings behind
+inline constexpr float kWallClearanceM = 1.0f;    // a room grows to keep the sound this far from its walls
 
 struct EngineParams
 {
-    float pan = 0.0f;          // -1 left .. 1 right, across the stage
+    float angleDeg = 0.0f;     // where the sound is around the listener: 0 ahead, 90 right, -90 left, 180 behind
     float distanceM = 1.0f;    // from the listener, kMinDistanceM..kMaxDistanceM
     float width = 1.0f;        // 0..1: the source's own stereo width, up close
     float air = 0.5f;          // 0..1: how much the air takes the highs with distance
     Room room = Room::studio;
     float reflections = 0.5f;  // 0..1: the early reflections' level
+    float reverb = 0.35f;      // 0..1: the room's tail
     bool keepLevel = false;    // hold the direct sound's level as it moves back
     float outputDb = 0.0f;
 
@@ -60,28 +63,32 @@ struct EngineParams
 /** What the editor shows: peaks since the last block. */
 struct EngineMeters
 {
-    float outPeak = 0.0f, directPeak = 0.0f, reflectionsPeak = 0.0f;
+    float outPeak = 0.0f, directPeak = 0.0f, reflectionsPeak = 0.0f; // reflections: the early ones and the tail
 };
 
 //==============================================================================
-/** A room's shape and surfaces. The room grows deeper to hold a source further back than it is
-    deep, keeping its width, height and surfaces. */
+/** A room's shape and surfaces. The listener stands in its middle; the room grows to hold a
+    sound further away than its walls, keeping its height and surfaces. */
 struct RoomShape
 {
     float widthM, depthM, heightM;
-    float bounceGain; // what a wall gives back of what hits it
-    float dampingHz;  // the reflections' top
+    float bounceGain;  // what a wall gives back of what hits it
+    float dampingHz;   // the reflections' top
+    float decaySeconds; // the tail's RT60
+    float tailHz;      // the tail's top
+    float predelayMs;  // before the tail builds up
 };
 
 inline constexpr RoomShape kRooms[kNumRooms] = {
-    { 3.0f, 3.5f, 2.4f, 0.5f, 5000.0f },   // a vocal booth: small and damped
-    { 7.0f, 9.0f, 3.2f, 0.65f, 8000.0f },  // a studio's live room
-    { 16.0f, 22.0f, 6.0f, 0.75f, 7000.0f }, // a club
-    { 30.0f, 45.0f, 14.0f, 0.8f, 6000.0f }, // a concert hall
+    { 3.0f, 3.5f, 2.4f, 0.45f, 5000.0f, 0.25f, 5000.0f, 2.0f },   // a vocal booth: small, damped, dry
+    { 7.0f, 9.0f, 3.2f, 0.65f, 8000.0f, 0.7f, 7000.0f, 8.0f },   // a studio's live room
+    { 16.0f, 22.0f, 6.0f, 0.75f, 7000.0f, 1.4f, 5500.0f, 16.0f }, // a club
+    { 30.0f, 45.0f, 14.0f, 0.8f, 6000.0f, 2.6f, 4500.0f, 28.0f }, // a concert hall
 };
 
-/** The geometry of the stage seen from above, shared by the engine and the display: x across
-    (0 in the middle), y from the wall behind the listener towards the back of the stage. */
+/** The geometry of the room seen from above, shared by the engine and the display: x across
+    (0 in the middle, right positive), y from the wall behind the listener to the wall ahead. The
+    listener stands in the middle. */
 struct StageGeometry
 {
     static constexpr int kNumReflections = 12;
@@ -109,30 +116,29 @@ struct StageGeometry
         StageGeometry g;
         const auto& shape = kRooms[std::clamp ((int) p.room, 0, kNumRooms - 1)];
         const float d = std::clamp (p.distanceM, kMinDistanceM, kMaxDistanceM);
-        g.widthM = shape.widthM;
+        const float a = p.angleDeg * (float) kPi / 180.0f;
+        const float x = d * std::sin (a), y = d * std::cos (a);
+        g.widthM = std::max (shape.widthM, 2.0f * (std::abs (x) + kWallClearanceM));
+        g.depthM = std::max (shape.depthM, 2.0f * (std::abs (y) + kWallClearanceM));
         g.heightM = shape.heightM;
-        g.listener = { 0.0f, kListenerFromFrontM, kEarHeightM };
-        // Across the stage, but never into a wall; then back along y to keep the distance.
-        const float x = std::clamp (p.pan, -1.0f, 1.0f) * std::min (0.5f * shape.widthM - 0.3f, 0.9f * d);
-        const float y = std::sqrt (std::max (0.0f, d * d - x * x));
+        g.listener = { 0.0f, 0.5f * g.depthM, kEarHeightM };
         g.source = { x, g.listener.y + y, kEarHeightM };
-        g.depthM = std::max (shape.depthM, g.source.y + 1.0f);
         g.directM = std::max (1.0f, distance (g.source, g.listener));
 
         const float w = 0.5f * g.widthM, sx = g.source.x, sy = g.source.y, sz = g.source.z, D = g.depthM, H = g.heightM;
         const Point3 images[kNumReflections] = {
             { -2.0f * w - sx, sy, sz },              // left wall
             { 2.0f * w - sx, sy, sz },               // right wall
-            { sx, 2.0f * D - sy, sz },               // back wall, behind the stage
-            { sx, -sy, sz },                         // the wall behind the listener
+            { sx, 2.0f * D - sy, sz },               // the wall ahead
+            { sx, -sy, sz },                         // the wall behind
             { sx, sy, -sz },                         // floor
             { sx, sy, 2.0f * H - sz },               // ceiling
-            { -2.0f * w - sx, 2.0f * D - sy, sz },   // left, then back
-            { 2.0f * w - sx, 2.0f * D - sy, sz },    // right, then back
-            { -2.0f * w - sx, -sy, sz },             // left, then behind the listener
-            { 2.0f * w - sx, -sy, sz },              // right, then behind the listener
-            { sx, 2.0f * D - sy, -sz },              // back, then floor
-            { 4.0f * w + sx, sy, sz },               // right, then left
+            { -2.0f * w - sx, 2.0f * D - sy, sz },   // left, then ahead
+            { 2.0f * w - sx, 2.0f * D - sy, sz },    // right, then ahead
+            { -2.0f * w - sx, -sy, sz },             // left, then behind
+            { 2.0f * w - sx, -sy, sz },              // right, then behind
+            { sx, 2.0f * D - sy, -sz },              // ahead, then floor
+            { sx - 4.0f * w, sy, sz },               // right, then left
         };
         const int orders[kNumReflections] = { 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2 };
         for (int i = 0; i < kNumReflections; ++i)
@@ -228,7 +234,8 @@ class PlaceFilter
 public:
     static constexpr int kUpdate = 32;
 
-    static constexpr double kGlideMs = 30.0;
+    // Slow enough that a cutoff sweeping past a note turns its phase gently.
+    static constexpr double kGlideMs = 80.0;
 
     void prepare (double sampleRate)
     {
@@ -272,6 +279,7 @@ public:
             linGlide (current.gainDb, m.gainDb);
             linGlide (current.mono, m.mono);
         }
+        const bool wasFresh = fresh;
         fresh = false;
 
         const float t = std::clamp (amount, 0.0f, 1.0f);
@@ -284,7 +292,11 @@ public:
             c.hp.configure (2, hp, 0.70710678f);
             c.bell.set (bell, current.bellQ);
         }
-        boost.to (dbToGain (current.bellDb * t) - 1.0f, kUpdate);
+        // A bell still travelling to its new frequency is held back, so it doesn't sweep its boost
+        // through every note on the way (half its level per octave left to go).
+        const float hold = std::exp2 (-std::abs (std::log2 (current.bellHz / m.bellHz)));
+        bellHold = wasFresh ? 1.0f : hold + (bellHold - hold) * glide;
+        boost.to (dbToGain (current.bellDb * t * bellHold) - 1.0f, kUpdate);
         gain.to (dbToGain (current.gainDb * t), kUpdate);
         mono.to (current.mono * t, kUpdate);
         // Near amount 0 the filters still sit at the edges of hearing; blend them in so the place
@@ -323,6 +335,7 @@ private:
     Muffle current;
     float glide = 0.0f;
     bool fresh = true;
+    float bellHold = 1.0f;
     int sinceUpdate = 0;
 };
 
@@ -330,15 +343,23 @@ private:
 inline Muffle wallMuffle (Wall wall, float thicknessCm) noexcept
 {
     // Mass law: a heavier, thicker wall lets less through, and less of the highs.
-    struct Material { float cutHz, lossDb; };
-    static constexpr Material materials[kNumWalls] = { { 800.0f, 12.0f }, { 600.0f, 16.0f }, { 220.0f, 26.0f }, { 1400.0f, 13.0f } };
+    // Each material also rings in its own way: drywall booms hollow, wood is warm, brick is dead,
+    // glass rings high.
+    struct Material { float cutHz, lossDb, bellHz, bellDb, bellQ; };
+    static constexpr Material materials[kNumWalls] = {
+        { 800.0f, 12.0f, 110.0f, 6.0f, 1.4f },
+        { 600.0f, 16.0f, 260.0f, 5.0f, 1.0f },
+        { 200.0f, 26.0f, 70.0f, 2.0f, 0.7f },
+        { 1600.0f, 14.0f, 2600.0f, 7.0f, 2.5f },
+    };
     const auto& m = materials[std::clamp ((int) wall, 0, kNumWalls - 1)];
     const float th = std::clamp (thicknessCm, kMinThicknessCm, kMaxThicknessCm) / 12.0f;
     Muffle mu;
-    mu.lowpassHz = std::clamp (m.cutHz / th, 80.0f, 4000.0f);
+    mu.lowpassHz = std::clamp (m.cutHz / th, 60.0f, 4000.0f);
     mu.gainDb = -(m.lossDb + 12.0f * std::log2 (th));
-    mu.bellHz = 120.0f; // the next room's own boom
-    mu.bellDb = 3.0f;
+    mu.bellHz = m.bellHz;
+    mu.bellDb = m.bellDb;
+    mu.bellQ = m.bellQ;
     mu.mono = 0.6f;
     return mu;
 }
@@ -349,10 +370,10 @@ inline Muffle placeMuffle (Place place) noexcept
     switch (place)
     {
         case Place::outside: // only the bass and the kick through brick
-            m.lowpassHz = 160.0f; m.gainDb = -12.0f; m.bellHz = 70.0f; m.bellDb = 4.0f; m.mono = 1.0f;
+            m.lowpassHz = 120.0f; m.gainDb = -10.0f; m.bellHz = 60.0f; m.bellDb = 6.0f; m.mono = 1.0f;
             break;
         case Place::underwater:
-            m.lowpassHz = 500.0f; m.gainDb = -6.0f; m.bellHz = 250.0f; m.bellDb = 5.0f; m.bellQ = 0.8f; m.mono = 0.5f;
+            m.lowpassHz = 380.0f; m.gainDb = -6.0f; m.bellHz = 300.0f; m.bellDb = 6.0f; m.bellQ = 0.9f; m.mono = 0.5f;
             break;
         case Place::farAway: // the air takes the highs, the ground the lows
             m.lowpassHz = 2500.0f; m.highpassHz = 90.0f; m.gainDb = -14.0f; m.mono = 0.7f;
@@ -367,18 +388,106 @@ inline Muffle speakerMuffle (Speaker s) noexcept
     Muffle m;
     switch (s)
     {
-        case Speaker::phone: m.highpassHz = 380.0f; m.lowpassHz = 3600.0f; m.bellHz = 1500.0f; m.bellDb = 5.0f; m.bellQ = 1.0f; m.mono = 1.0f; break;
-        case Speaker::radio: m.highpassHz = 180.0f; m.lowpassHz = 5000.0f; m.bellHz = 900.0f; m.bellDb = 4.0f; m.mono = 1.0f; break;
-        case Speaker::car: m.highpassHz = 50.0f; m.lowpassHz = 9000.0f; m.bellHz = 90.0f; m.bellDb = 6.0f; m.bellQ = 1.2f; m.mono = 0.0f; break;
+        // A phone is all harsh upper mids; a radio boxy and mid-heavy; a car's speakers full, with
+        // the cabin's boom.
+        case Speaker::phone: m.highpassHz = 550.0f; m.lowpassHz = 3400.0f; m.bellHz = 2500.0f; m.bellDb = 8.0f; m.bellQ = 1.5f; m.mono = 1.0f; break;
+        case Speaker::radio: m.highpassHz = 200.0f; m.lowpassHz = 4500.0f; m.bellHz = 800.0f; m.bellDb = 6.0f; m.bellQ = 1.2f; m.mono = 1.0f; break;
+        case Speaker::car: m.highpassHz = 40.0f; m.lowpassHz = 11000.0f; m.bellHz = 70.0f; m.bellDb = 9.0f; m.bellQ = 1.0f; m.mono = 0.0f; break;
     }
     return m;
 }
 
 inline float speakerDrive (Speaker s) noexcept
 {
-    constexpr float drive[kNumSpeakers] = { 0.4f, 0.25f, 0.12f };
+    constexpr float drive[kNumSpeakers] = { 0.7f, 0.35f, 0.1f };
     return drive[std::clamp ((int) s, 0, kNumSpeakers - 1)];
 }
+
+//==============================================================================
+/** A small seeded random generator: the far-away wind is the same on every render. */
+struct Random
+{
+    std::uint32_t state = 0x9e3779b9u;
+    void seed (std::uint32_t s) noexcept { state = s != 0 ? s : 0x9e3779b9u; }
+    float next() noexcept // 0..1
+    {
+        state ^= state << 13;
+        state ^= state >> 17;
+        state ^= state << 5;
+        return (float) (state >> 8) * (1.0f / 16777216.0f);
+    }
+};
+
+/** The room's tail: eight delay lines fed back through a Hadamard matrix, each losing its top and
+    as much level per pass as the decay time asks. The lines' lengths scale with the room; the
+    engine keeps two, so a change of room starts a fresh one while the old one rings out. */
+class Tail
+{
+public:
+    static constexpr int kLines = 8;
+    static constexpr double kLineMs[kLines] = { 29.7, 33.9, 38.3, 42.7, 47.9, 53.3, 59.9, 66.1 };
+    static constexpr double kMaxScale = 1.0;
+
+    void prepare (double sampleRate)
+    {
+        sr = sampleRate;
+        for (int i = 0; i < kLines; ++i)
+            lines[(size_t) i].prepare ((int) std::ceil (kLineMs[i] * kMaxScale * 0.001 * sr) + 8);
+        reset();
+    }
+
+    void reset() noexcept
+    {
+        for (auto& l : lines)
+            l.clear();
+        for (auto& f : damping)
+            f.reset();
+    }
+
+    /** Sets the room: its size (0..1 of the longest lines), decay time and top. Only while it is
+        silent: the lengths change at once. */
+    void set (float scale, float decaySeconds, float topHz) noexcept
+    {
+        const float g = prewarp (topHz, sr);
+        for (int i = 0; i < kLines; ++i)
+        {
+            const float len = std::max (FractionalDelay::kMinDelaySamples, (float) (kLineMs[i] * 0.001 * sr) * scale);
+            lengths[(size_t) i] = len;
+            // Each pass loses 60 dB over the decay time, in proportion to the line's length.
+            feedback[(size_t) i] = std::pow (10.0f, -3.0f * (len / (float) sr) / std::max (0.05f, decaySeconds));
+            damping[(size_t) i].configure (1, g, 0.0f);
+        }
+    }
+
+    void process (float in, float& outL, float& outR) noexcept
+    {
+        std::array<float, kLines> v;
+        for (int i = 0; i < kLines; ++i)
+            v[(size_t) i] = damping[(size_t) i].process<FilterMode::lowpass> (lines[(size_t) i].read (lengths[(size_t) i])) * feedback[(size_t) i];
+        // Half the lines to each side, with mixed signs, so left and right are uncorrelated.
+        outL = v[0] - v[2] + v[4] - v[6];
+        outR = v[1] - v[3] + v[5] - v[7];
+        // A fast Hadamard transform, normalised: it keeps the energy and mixes every line into every other.
+        for (int h = 1; h < kLines; h <<= 1)
+            for (int i = 0; i < kLines; i += 2 * h)
+                for (int j = i; j < i + h; ++j)
+                {
+                    const float a = v[(size_t) j], b = v[(size_t) (j + h)];
+                    v[(size_t) j] = a + b;
+                    v[(size_t) (j + h)] = a - b;
+                }
+        constexpr float norm = 0.35355339f; // 1 / sqrt (8)
+        for (int i = 0; i < kLines; ++i)
+            lines[(size_t) i].write (v[(size_t) i] * norm + ((i & 1) ? -in : in));
+    }
+
+private:
+    double sr = 48000.0;
+    std::array<FractionalDelay, kLines> lines;
+    std::array<float, kLines> lengths {};
+    std::array<float, kLines> feedback {};
+    std::array<Section, kLines> damping;
+};
 
 //==============================================================================
 class Engine
@@ -389,6 +498,12 @@ public:
     static constexpr int kGeometryUpdate = 32; // samples between geometry updates
     static constexpr double kMaxReflectionMs = 400.0;
     static constexpr double kDiffuseMs[2][2] = { { 5.3, 7.9 }, { 6.1, 8.7 } }; // per channel
+    static constexpr float kRearHz = 2500.0f, kRearMix = 0.75f;     // behind: the top the ears hide
+    static constexpr float kTailScale[kNumRooms] = { 0.35f, 0.6f, 0.85f, 1.0f };
+    static constexpr float kTailRoomGain[kNumRooms] = { 0.8f, 1.0f, 1.1f, 1.2f };
+    static constexpr float kTailCalibration = 0.2f;                 // set by testReverb's critical distance
+    static constexpr double kWobbleMs = 3.0, kWobbleDepthMs = 1.5, kWobbleHz = 0.35;
+    static constexpr double kWindStepMs = 350.0, kRoomFadeMs = 25.0, kTailCrossfadeMs = 30.0;
 
     void prepare (double sampleRate)
     {
@@ -407,9 +522,16 @@ public:
         placeGlide = coeff (kPlaceGlideMs);
         rattleAttack = coeff (2.0);
         rattleRelease = coeff (80.0);
+        windGlide = (float) std::exp (-(double) kGeometryUpdate / (400.0 * 0.001 * sr));
         for (auto& f : places)
             f.prepare (sr);
         speakerFilter.prepare (sr);
+        for (auto& t : tails)
+            t.tail.prepare (sr);
+        for (auto& w : wobble)
+            w.prepare ((int) std::ceil ((kWobbleMs + kWobbleDepthMs) * 0.001 * sr) + 4);
+        for (auto& f : rearLp)
+            f.configure (1, prewarp (kRearHz, sr), 0.0f);
         reset();
     }
 
@@ -438,6 +560,17 @@ public:
         rattleHp.reset();
         rattleEnv = 0.0f;
         drive = speakerDrive (params.speaker);
+        for (auto& t : tails)
+            t.tail.reset();
+        for (auto& w : wobble)
+            w.clear();
+        for (auto& f : rearLp)
+            f.reset();
+        wobblePhase = 0.0f;
+        wobbleDirty = false;
+        random.seed (0x5747u);
+        wind = windTarget = 0.0f;
+        sinceWind = 0;
 
         smooth = targets();
         for (int i = 0; i < kNumPlaces; ++i)
@@ -495,6 +628,10 @@ public:
             const float airMix = airBlend.next(), direct = directGain.next();
             dl += (air[0].process<FilterMode::lowpass> (dl) - dl) * airMix;
             dr += (air[1].process<FilterMode::lowpass> (dr) - dr) * airMix;
+            // Behind, the ears hide the top.
+            const float rear = rearMix.next();
+            dl += (rearLp[0].process<FilterMode::lowpass> (dl) - dl) * rear;
+            dr += (rearLp[1].process<FilterMode::lowpass> (dr) - dr) * rear;
             dl *= direct;
             dr *= direct;
 
@@ -506,10 +643,24 @@ public:
                 el += v * tap.gainL.next();
                 er += v * tap.gainR.next();
             }
+            // The tail builds from the sound after the room's predelay.
+            const float send = tailSend.next();
+            float tl = 0.0f, tr = 0.0f;
+            for (auto& t : tails)
+            {
+                float l1 = 0.0f, r1 = 0.0f;
+                t.tail.process (erDelay.read (t.predelay) * send * t.input.next(), l1, r1);
+                tl += l1;
+                tr += r1;
+            }
             erDelay.write (mid * levelGain.next());
-            const float room = erGain.next();
+            const float room = erGain.next(), fade = tapFade.next();
+            el *= fade;
+            er *= fade;
             el = diffuse (diffusers[0], damping[0].process<FilterMode::lowpass> (el)) * room;
             er = diffuse (diffusers[1], damping[1].process<FilterMode::lowpass> (er)) * room;
+            el += tl;
+            er += tr;
 
             meters.directPeak = std::max (meters.directPeak, std::max (std::abs (dl), std::abs (dr)));
             meters.reflectionsPeak = std::max (meters.reflectionsPeak, std::max (std::abs (el), std::abs (er)));
@@ -526,7 +677,7 @@ public:
                 f.process (l, r);
                 // An open door lets more through, and more of the top.
                 const float door = std::clamp (smooth.door, 0.0f, 1.0f);
-                const float dg = dbToGain (-5.0f * t);
+                const float dg = dbToGain (-3.0f * t);
                 const float dlp = doorLp[0].process<FilterMode::lowpass> (inL) * dg;
                 const float drp = doorLp[1].process<FilterMode::lowpass> (inR) * dg;
                 l += (dlp - l) * door;
@@ -557,9 +708,33 @@ public:
             {
                 places[2].set (placeMuffle (Place::underwater), t);
                 places[2].process (l, r);
+                // The water sways: a slow pitch wobble, out of step between the ears.
+                wobblePhase += (float) (kWobbleHz / sr);
+                if (wobblePhase >= 1.0f)
+                    wobblePhase -= 1.0f;
+                const float base = (float) (kWobbleMs * 0.001 * sr), depth = (float) (kWobbleDepthMs * 0.001 * sr);
+                wobbleDirty = true;
+                const float in[2] = { l, r };
+                float out[2];
+                for (int c = 0; c < 2; ++c)
+                {
+                    const float lfo = std::sin (2.0f * (float) kPi * (wobblePhase + 0.25f * (float) c));
+                    out[c] = wobble[(size_t) c].read (2.0f + t * (base + depth * lfo));
+                    wobble[(size_t) c].write (in[c]);
+                }
+                l += (out[0] - l) * t;
+                r += (out[1] - r) * t;
             }
             else
+            {
                 places[2].reset();
+                if (wobbleDirty)
+                {
+                    for (auto& w : wobble)
+                        w.clear();
+                    wobbleDirty = false;
+                }
+            }
 
             {
                 const float t = amount[(size_t) Place::farAway];
@@ -572,8 +747,10 @@ public:
                     places[3].set (placeMuffle (Place::farAway), t);
                     places[3].process (l, r);
                     const float s = slap * 0.35f * smooth.slap * t;
-                    l += s;
-                    r += s;
+                    // The wind carries the sound in and out.
+                    const float w = windGain.next();
+                    l = (l + s) * w;
+                    r = (r + s) * w;
                 }
                 else
                     places[3].reset();
@@ -592,17 +769,20 @@ public:
 private:
     struct Targets
     {
-        float pan = 0.0f, logDistance = 0.0f, width = 1.0f, air = 0.5f, reflections = 0.5f, keepLevel = 0.0f;
+        float dirX = 0.0f, dirY = 1.0f; // the direction, glided as a vector so it turns the short way
+        float logDistance = 0.0f, width = 1.0f, air = 0.5f, reflections = 0.5f, reverb = 0.35f, keepLevel = 0.0f;
         float outputDb = 0.0f, howFarIn = 1.0f, door = 0.0f, rattle = 0.5f, slap = 0.4f;
 
         void glideTowards (const Targets& t, float c) noexcept
         {
             auto g = [c] (float& v, float to) { v = to + (v - to) * c; };
-            g (pan, t.pan);
+            g (dirX, t.dirX);
+            g (dirY, t.dirY);
             g (logDistance, t.logDistance);
             g (width, t.width);
             g (air, t.air);
             g (reflections, t.reflections);
+            g (reverb, t.reverb);
             g (keepLevel, t.keepLevel);
             g (outputDb, t.outputDb);
             g (howFarIn, t.howFarIn);
@@ -626,11 +806,14 @@ private:
     Targets targets() const noexcept
     {
         Targets t;
-        t.pan = std::clamp (params.pan, -1.0f, 1.0f);
+        const float a = params.angleDeg * (float) kPi / 180.0f;
+        t.dirX = std::sin (a);
+        t.dirY = std::cos (a);
         t.logDistance = std::log (std::clamp (params.distanceM, kMinDistanceM, kMaxDistanceM));
         t.width = std::clamp (params.width, 0.0f, 1.0f);
         t.air = std::clamp (params.air, 0.0f, 1.0f);
         t.reflections = std::clamp (params.reflections, 0.0f, 1.0f);
+        t.reverb = std::clamp (params.reverb, 0.0f, 1.0f);
         t.keepLevel = params.keepLevel ? 1.0f : 0.0f;
         t.outputDb = params.outputDb;
         t.howFarIn = std::clamp (params.howFarIn, 0.0f, 1.0f);
@@ -648,10 +831,35 @@ private:
     {
         sinceGeometry = kGeometryUpdate - 1;
         EngineParams p = params;
-        p.pan = smooth.pan;
+        // A change of room fades the reflections out, moves them, and fades them back in: sliding
+        // every delay to the new room's would chirp.
+        const float fadeStep = (float) (kGeometryUpdate / (kRoomFadeMs * 0.001 * sr));
+        bool moveTaps = jump;
+        if (jump)
+        {
+            geometryRoom = params.room;
+            roomFade = 1.0f;
+        }
+        else if (geometryRoom != params.room)
+        {
+            if (roomFade <= 0.0f && roomFadeSent <= 0.0f)
+            {
+                geometryRoom = params.room;
+                moveTaps = true;
+            }
+            roomFade = std::max (0.0f, roomFade - fadeStep);
+        }
+        else
+            roomFade = std::min (1.0f, roomFade + fadeStep);
+        p.room = geometryRoom;
+        // Halfway through a turn the vector is shorter than 1; its direction is what counts.
+        const float dirLen = std::max (1.0e-4f, std::hypot (smooth.dirX, smooth.dirY));
+        const float dirX = smooth.dirX / dirLen, dirY = smooth.dirY / dirLen;
+        p.angleDeg = std::atan2 (dirX, dirY) * 180.0f / (float) kPi;
         p.distanceM = std::exp (smooth.logDistance);
         const auto g = StageGeometry::of (p, sr);
         const float c = jump ? 0.0f : geometryGlide;
+        const float cTaps = moveTaps ? 0.0f : c;
         // Every value below ramps to where it should be by the next update, so nothing steps.
         auto set = [jump] (Ramp& ramp, float target)
         {
@@ -667,12 +875,21 @@ private:
             const auto& r = g.reflections[(size_t) i];
             auto& tap = taps[(size_t) i];
             auto& target = tapTargets[(size_t) i];
-            target.delay = r.delaySamples + (target.delay - r.delaySamples) * c;
-            target.gainL = r.gain * r.panL + (target.gainL - r.gain * r.panL) * c;
-            target.gainR = r.gain * r.panR + (target.gainR - r.gain * r.panR) * c;
-            set (tap.delay, target.delay);
-            set (tap.gainL, target.gainL);
-            set (tap.gainR, target.gainR);
+            target.delay = r.delaySamples + (target.delay - r.delaySamples) * cTaps;
+            target.gainL = r.gain * r.panL + (target.gainL - r.gain * r.panL) * cTaps;
+            target.gainR = r.gain * r.panR + (target.gainR - r.gain * r.panR) * cTaps;
+            if (moveTaps)
+            {
+                tap.delay.jump (target.delay);
+                tap.gainL.jump (target.gainL);
+                tap.gainR.jump (target.gainR);
+            }
+            else
+            {
+                set (tap.delay, target.delay);
+                set (tap.gainL, target.gainL);
+                set (tap.gainR, target.gainR);
+            }
         }
 
         // The direct sound falls 6 dB a doubling; Keep level holds it, and lifts the reflections
@@ -683,16 +900,21 @@ private:
         set (directGain, level * makeup);
         // Outdoors there are no walls: far away fades the room out.
         set (erGain, smooth.reflections * (1.0f - amount[(size_t) Place::farAway]));
+        set (tapFade, roomFade);
+        roomFadeSent = roomFade;
 
-        // Equal power across the stage, 0 dB in the middle.
-        const float angle = (0.5f * smooth.pan + 0.5f) * 0.5f * (float) kPi;
+        // Equal power from left to right, 0 dB in the middle: in stereo, ahead and behind pan alike,
+        // and the rear's darker top tells them apart.
+        const float angle = (0.5f * dirX + 0.5f) * 0.5f * (float) kPi;
         set (panL, std::sqrt (2.0f) * std::cos (angle));
         set (panR, std::sqrt (2.0f) * std::sin (angle));
         // Further back, a source takes up less of the view.
         const float d = g.directM;
         set (widthNarrowing, std::clamp (std::sqrt (2.0f / d), 0.15f, 1.0f));
 
-        const float airHz = 20000.0f / (1.0f + smooth.air * 0.12f * (d - 1.0f));
+        set (rearMix, kRearMix * std::clamp (-dirY, 0.0f, 1.0f));
+
+        const float airHz = 20000.0f / (1.0f + smooth.air * 0.25f * (d - 1.0f));
         for (auto& f : air)
             f.configure (1, prewarp (airHz, sr), 0.0f);
         set (airBlend, std::clamp ((20000.0f - airHz) / 2000.0f, 0.0f, 1.0f));
@@ -701,7 +923,54 @@ private:
         dampingHz = shape.dampingHz + (dampingHz - shape.dampingHz) * c;
         for (auto& f : damping)
             f.configure (1, prewarp (dampingHz, sr), 0.0f);
-        const float doorHz = lerpLog (20000.0f, 4500.0f, amount[(size_t) Place::nextRoom]);
+        // The tail. A change of room moves the input to the other tail, set up afresh for the new
+        // room, while the old one rings out: stretching one tail's lines would bend its pitch.
+        // A change waits until the last crossfade has finished.
+        const float mixStep = (float) (kGeometryUpdate / (kTailCrossfadeMs * 0.001 * sr));
+        if (jump)
+        {
+            for (auto& t : tails)
+                setUpTail (t, params.room);
+            tailMix = 0.0f;
+            activeTail = 0;
+        }
+        else
+        {
+            const float to = (float) activeTail;
+            tailMix = to > tailMix ? std::min (to, tailMix + mixStep) : std::max (to, tailMix - mixStep);
+            const bool settled = std::abs (tailMix - to) < 1.0e-6f;
+            if (tails[(size_t) activeTail].room != params.room && settled)
+            {
+                activeTail = 1 - activeTail;
+                auto& t = tails[(size_t) activeTail];
+                t.tail.reset();
+                setUpTail (t, params.room);
+            }
+        }
+        for (int k = 0; k < 2; ++k)
+        {
+            auto& t = tails[(size_t) k];
+            const int room = (int) t.room;
+            // A longer tail holds more energy, so its send falls as the decay grows, keeping the rooms comparable.
+            const float weight = k == 0 ? 1.0f - tailMix : tailMix;
+            set (t.input, weight * kTailRoomGain[room] / std::sqrt (kRooms[room].decaySeconds / 0.7f));
+        }
+        // Heard from another room, outside or underwater, the room around the sound carries more
+        // of it than the sound itself; far away outdoors there is no room at all.
+        const float placeBoostDb = 6.0f * amount[(size_t) Place::nextRoom] + 4.0f * amount[(size_t) Place::outside]
+                                   + 6.0f * amount[(size_t) Place::underwater];
+        set (tailSend, smooth.reverb * kTailCalibration * dbToGain (placeBoostDb) * (1.0f - amount[(size_t) Place::farAway]));
+
+        // Far away, the wind: a slow random swell of up to 3 dB either way, seeded.
+        if (sinceWind-- <= 0)
+        {
+            sinceWind = (int) (kWindStepMs * 0.001 * sr / kGeometryUpdate);
+            windTarget = 2.0f * random.next() - 1.0f;
+        }
+        wind = windTarget + (wind - windTarget) * windGlide;
+        set (windGain, dbToGain (3.0f * wind * amount[(size_t) Place::farAway]));
+
+        const float doorHz = lerpLog (20000.0f, 9000.0f, amount[(size_t) Place::nextRoom]);
         for (auto& f : doorLp)
             f.configure (1, prewarp (doorHz, sr), 0.0f);
         slapLp.configure (1, prewarp (1500.0, sr), 0.0f);
@@ -744,8 +1013,39 @@ private:
     Section slapLp, rattleHp;
     std::array<Section, 2> rattleLow;
     float rattleEnv = 0.0f, drive = 0.0f;
-    Ramp panL, panR, directGain, levelGain, erGain, outGain, widthNarrowing, airBlend;
+    Ramp panL, panR, directGain, levelGain, erGain, outGain, widthNarrowing, airBlend, rearMix, tapFade;
+    Ramp tailSend, windGain;
     float dampingHz = 8000.0f;
+    std::array<Section, 2> rearLp;
+
+    struct RoomTail
+    {
+        Tail tail;
+        Room room = Room::studio;
+        float predelay = 2.0f; // samples
+        Ramp input;
+    };
+    std::array<RoomTail, 2> tails;
+    int activeTail = 0;
+    float tailMix = 0.0f; // 0: all into the first tail, 1: all into the second
+
+    void setUpTail (RoomTail& t, Room room) noexcept
+    {
+        const int r = std::clamp ((int) room, 0, kNumRooms - 1);
+        t.room = (Room) r;
+        t.tail.set (kTailScale[r], kRooms[r].decaySeconds, kRooms[r].tailHz);
+        t.predelay = std::max (FractionalDelay::kMinDelaySamples, (float) (kRooms[r].predelayMs * 0.001 * sr));
+    }
+
+    std::array<FractionalDelay, 2> wobble;
+    float wobblePhase = 0.0f;
+    bool wobbleDirty = false;
+
+    Random random;
+    float wind = 0.0f, windTarget = 0.0f, windGlide = 0.0f;
+    Room geometryRoom = Room::studio;
+    float roomFade = 1.0f, roomFadeSent = 1.0f;
+    int sinceWind = 0;
 
     std::array<float, kNumPlaces> amount {};
     std::array<PlaceFilter, 4> places; // next room, outside, underwater, far away
