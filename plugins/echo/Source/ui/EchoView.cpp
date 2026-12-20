@@ -126,7 +126,8 @@ juce::String EchoView::staticKey() const
 void EchoView::paint (juce::Graphics& g)
 {
     drawStaticLayer (g);
-    paintPond (g);
+    if constexpr (! tide::kLiteBuild)
+        paintPond (g); // a character touch: the lite build leaves it out
     paintTaps (g);
     paintReadout (g);
 }
