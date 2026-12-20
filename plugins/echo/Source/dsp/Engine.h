@@ -302,7 +302,7 @@ public:
 private:
     struct Channel
     {
-        DelayLine line;
+        FractionalDelay line;
         Svf lowCut, highCut;
         float delay = 0.0f, glideMid = 0.0f, target = 0.0f; // samples
         float fadeFrom = 0.0f, fade = 1.0f; // fade: 0..1 progress of a crossfade from fadeFrom to delay
@@ -356,8 +356,8 @@ private:
     {
         const bool snap = snapOnNextBlock;
         const auto times = delayTimes (params);
-        chans[0].target = std::max (DelayLine::kMinDelaySamples, times.leftMs * 0.001f * (float) sr);
-        chans[1].target = std::max (DelayLine::kMinDelaySamples, times.rightMs * 0.001f * (float) sr);
+        chans[0].target = std::max (FractionalDelay::kMinDelaySamples, times.leftMs * 0.001f * (float) sr);
+        chans[1].target = std::max (FractionalDelay::kMinDelaySamples, times.rightMs * 0.001f * (float) sr);
         if (snap)
             for (auto& ch : chans)
             {

@@ -25,6 +25,12 @@ capitalised () { echo "$1" | awk '{ print toupper (substr ($0, 1, 1)) substr ($0
 plugin_target ()  { echo "Tide$(capitalised "$1")"; }       # TidePress
 plugin_product () { echo "Tide $(capitalised "$1")"; }      # Tide Press
 plugin_code ()    { awk '$1 == "PLUGIN_CODE" { print $2 }' "plugins/$1/CMakeLists.txt"; }   # TdPr
+# The AU type auval asks for: aumf for an effect that takes MIDI (kAudioUnitType_MusicEffect), else aufx.
+plugin_type ()
+{
+    awk '$1 == "AU_MAIN_TYPE" { print ($2 == "kAudioUnitType_MusicEffect" ? "aumf" : "aufx"); found = 1 }
+         END { if (! found) print "aufx" }' "plugins/$1/CMakeLists.txt"
+}
 
 # TIDE_LITE=ON (or 1) selects the lite build, which lives in its own build folder: "-lite" is appended to the default.
 lite_on ()       { [[ "${TIDE_LITE:-}" =~ ^(1|ON|On|on|YES|yes|TRUE|true)$ ]]; }

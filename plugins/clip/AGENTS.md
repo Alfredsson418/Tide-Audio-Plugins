@@ -6,7 +6,7 @@ Tide Clip is an oversampled clipper: drive into a ceiling, a knee from hard to s
 
 | Path | What lives there |
 |---|---|
-| `Source/dsp/` | The whole engine: the curve (`clipCurve`), the half-band 2x stages, the five oversampling chains, drive, output, mix and the clipped listen |
+| `Source/dsp/` | The whole engine: the curve (`clipCurve`), the five oversampling chains (built from the half-band stages in `shared/tide_dsp/Halfband.h`), drive, output, mix and the clipped listen |
 | `Source/ui/` | The waveform (driven in amber, output in green, draggable ceiling) and the curve (drag for softness) |
 
 ## Rules

@@ -4,7 +4,6 @@ Candidates for the next Tide plug-ins. Each one must do something Logic's built-
 
 | Plug-in | What it does | Beyond Logic | Lights react to | Builds on | Subtype |
 |---|---|---|---|---|---|
-| **Tide Haze** | Tape and cassette wear: wow and flutter from a smoothed random and a slow drift, saturation with oversampling, hiss, a high end that dulls with wear, and dropouts. A single *Memory* amount ages all of them together, and each stays its own parameter | Logic's ChromaGlow models tape saturation, but nothing in Logic wobbles the pitch, wears down the top or drops out like an old tape | The wear: the accent wavers with the flutter and dims at each dropout | Echo's fractional delay line (the wow), Clip's oversampling, Shape's filters | `TdHz` |
 | **Tide Freeze** | Spectral freeze and blur: catches a moment of a vocal or chord and holds it as a pad, with blur across frequency, a slow drift between held frames and fade-in and fade-out times. *Freeze* is a parameter, so automating it grabs a pad from a chop; a mix brings it under the dry sound | Logic has no spectral freeze or blur; a sustained pad from a sample needs a sampler and hand-set loop points | The held spectrum glows behind the glass, brighter as more is held, and dims as it fades | Shape's FFT | `TdFz` |
 | **Tide Chop** | Tempo-synced slicing of the audio coming in: a step pattern of 8 or 16 slices, each one played through, repeated, reversed, at half speed, pitched down or muted, with a short fade on every slice so none clicks. Every step is a parameter, so a pattern can be automated and saved in a preset | Remix FX repeats, reverses and stops audio live and by hand, with no pattern; nothing in Logic sequences what happens to each slice | The pattern: the accent lights the playing step, with the slice's level | Pulse's tempo sync, Echo's delay line | `TdCh` |
 | **Tide Stage** | Places a sound on a stage you see from above: drag it left and right and near and far. Distance comes from level, high-frequency loss, a narrower image, pre-delay and early reflections from a small set of room shapes; no reverb tail, so it sits in front of the mix's own reverb | Logic's stereo panners move a sound only left and right, and its reverbs add a room without placing a sound at a depth in it | The sound's place on the stage: a light at its position, bright and sharp up front, softer and wider at the back, swelling with the level | Echo's delay line, Shape's filters, Width's band matrix | `TdSt` |
@@ -13,13 +12,12 @@ Candidates for the next Tide plug-ins. Each one must do something Logic's built-
 
 ## Accents
 
-Pick each accent when work starts, and add it to the identity table in [AGENTS.md](AGENTS.md). Reserved for the whole suite (see the Colour rule in AGENTS.md): amber (gain reduction), violet (key) and red (warning). Taken: northern-lights green (Press), coral pink (Shape), ice blue (Echo), lime yellow (Pulse), deep blue (Carve), cyan (Width), moonlight white (Swell), acid green (Clip), magenta (Align), rust (Erode). Rust is kept dark and brown, between the reserved amber and red. Crimson is not free: it sits between Shape's coral pink and the warning red. Few clearly separate hues are left; check a new accent against every reserved and taken colour.
+Pick each accent when work starts, and add it to the identity table in [AGENTS.md](AGENTS.md). Reserved for the whole suite (see the Colour rule in AGENTS.md): amber (gain reduction), violet (key) and red (warning). Taken: northern-lights green (Press), coral pink (Shape), ice blue (Echo), lime yellow (Pulse), deep blue (Carve), cyan (Width), moonlight white (Swell), acid green (Clip), magenta (Align), rust (Erode), champagne (Haze). Rust is kept dark and brown, between the reserved amber and red; champagne pale and greyed, clear of amber. Crimson is not free: it sits between Shape's coral pink and the warning red. Few clearly separate hues are left; check a new accent against every reserved and taken colour.
 
 No clearly separate hue is left, so the planned accents stand apart by lightness and saturation as much as by hue. Each becomes fixed only when its plug-in is added:
 
 | Plug-in | Accent | Kept apart from |
 |---|---|---|
-| Haze | champagne `#E3CFA0` | amber, by being pale and greyed; Swell's white, by being warm |
 | Freeze | deep teal `#1FA090` | Width's cyan and Press's green, by being much darker |
 | Chop | wine `#A8326E` | Align's magenta and Shape's coral pink, by being darker |
 | Choir | rose quartz `#F4A9C6` | Shape's coral pink, by being pale |
@@ -30,5 +28,5 @@ Ruled out: gold and bronze (too near amber), periwinkle (too near violet, and Ga
 
 ## Suite work
 
-- **Shared DSP:** Press's crossover is in `shared/tide_dsp/`, used by Press, Pulse and Width, and ready for Gate; so are its gain computer and smoothing, used by Press, Shape's dynamic bands and Carve, and ready for Gate. Shape's EQ design is there too, used by Shape and Carve, and Shape's FFT, used by Shape and Erode. Move more there as other plug-ins need it: Width's band matrix and stereo analysis (Stage), Echo's delay line or Align's windowed-sinc one (Stage, Haze, Chop).
+- **Shared DSP:** Press's crossover is in `shared/tide_dsp/`, used by Press, Pulse and Width, and ready for Gate; so are its gain computer and smoothing, used by Press, Shape's dynamic bands and Carve, and ready for Gate. Shape's EQ design is there too, used by Shape and Carve, Shape's FFT, used by Shape and Erode, and Clip's half-band oversampling and Echo's fractional delay, both used by Haze too; the delay is ready for Stage and Chop. Move more there as other plug-ins need it: Width's band matrix and stereo analysis (Stage), or Align's windowed-sinc delay where Stage or Chop need a cleaner one.
 - **Releases:** a signed and notarised installer per plug-in, or one for the suite. This needs an Apple Developer ID.

@@ -12,6 +12,9 @@ public:
 
     /** Slider property (double, plain value) the value arc of a rotary starts from. Default: range start. */
     static inline const juce::Identifier arcOriginProperty { "tideArcOrigin" };
+    /** Slider property (double, plain value) something else pushes the control to, such as a macro:
+        drawn as a faint arc on from the value. Absent: none. */
+    static inline const juce::Identifier arcReachProperty { "tideArcReach" };
 
     void drawRotarySlider (juce::Graphics&, int x, int y, int width, int height, float sliderPos,
                            float rotaryStartAngle, float rotaryEndAngle, juce::Slider&) override;

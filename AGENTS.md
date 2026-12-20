@@ -14,7 +14,7 @@ This repository holds every plug-in of the **Tide** suite of Audio Units (AUv2 +
 | `plugins/<name>/CMakeLists.txt` | The plug-in's identity, sources and accent | |
 | `shared/tide_style/` | JUCE module with the suite's look, used by every plug-in | Nothing specific to one plug-in goes here |
 | `shared/tide_analysis/` | JUCE module with the audio-to-UI sample FIFO and the FFT spectrum analyser, for the plug-ins that draw a spectrum | Link `tide_analysis` (and `juce_dsp`); the FIFO is the only part the audio thread touches |
-| `shared/tide_dsp/` | Header-only engine code used by more than one plug-in (the crossover, the EQ design, the gain computer, the FFT), with its own `tests/` | No JUCE; include as `"tide_dsp/…"` and link `tide_dsp` |
+| `shared/tide_dsp/` | Header-only engine code used by more than one plug-in (the crossover, the EQ design, the gain computer, the FFT, the half-band oversampling, the fractional delay), with its own `tests/` | No JUCE; include as `"tide_dsp/…"` and link `tide_dsp` |
 | `scripts/` | Build, check, snapshot, auval; they take plug-in names | |
 | `CMakeLists.txt` | JUCE, tide_style, tide_analysis, tide_dsp and options, then every `plugins/*/` | |
 
@@ -95,6 +95,7 @@ JUCE_DIR=/path/to/JUCE scripts/check.sh
   | Tide Clip | `plugins/clip` | `TdCl` | acid green |
   | Tide Align | `plugins/align` | `TdAl` | magenta |
   | Tide Erode | `plugins/erode` | `TdEr` | rust |
+  | Tide Haze | `plugins/haze` | `TdHz` | champagne |
 
 - **Shared DSP:** when a second plug-in needs engine code another one has, move it to `shared/tide_dsp/` with tests instead of copying it. Run `scripts/check.sh` with no names after changing it.
 - **Shared style:** use `shared/tide_style` as it is; don't fork it or copy it into a plug-in. Changes to it must stay generic and keep every plug-in building and looking right.

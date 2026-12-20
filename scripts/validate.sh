@@ -25,4 +25,4 @@ killall -9 AudioComponentRegistrar 2>/dev/null || true
 sleep 1
 
 # Type / subtype / manufacturer must match AU_MAIN_TYPE, PLUGIN_CODE and PLUGIN_MANUFACTURER_CODE.
-auval -strict -v aufx "$(plugin_code "$plugin")" Tide
+auval -strict -v "$(plugin_type "$plugin")" "$(plugin_code "$plugin")" Tide

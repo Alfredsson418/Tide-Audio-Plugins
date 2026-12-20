@@ -14,6 +14,9 @@ public:
     /** Starts the value arc at this plain value (e.g. 0 dB for a bipolar gain). */
     void setArcOrigin (float plainValue);
     void setCaptionVisible (bool shouldShow);
+    /** Shows where something else, such as a macro, takes this control: a faint arc on from its
+        own value. Pass no value to hide it. */
+    void setReach (std::optional<float> plainValue);
 
     juce::Slider& getSlider() noexcept { return slider; }
 
