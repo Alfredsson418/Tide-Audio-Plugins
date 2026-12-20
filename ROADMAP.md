@@ -32,7 +32,7 @@ A plug-in whose display feels empty, as Analog's did, gets one touch of characte
 
 | Plug-in | Studio object | What moves it | Status |
 |---|---|---|---|
-| Analog | Two cassette reels behind the trace, the preset on the tape's label; with its types (below), open reels for reel tape, a record on a turning platter with its tone arm for vinyl and shellac, a video cassette for VHS | The tape's or the record's speed, with its wow; they stop with the transport; the tone arm moves in as the top end dulls | Done for cassette |
+| Analog | Two cassette reels behind the trace, the preset on the tape's label; with its types (below), open reels for reel tape, a record on a turning platter with its tone arm for vinyl and shellac, a video cassette for VHS | The tape's or the record's speed, with its wow; they stop with the transport; the tone arm moves in as the top end dulls | Done |
 | Press | A moving-coil gain-reduction meter on its side beside the spectrum, level with the curve, the peak in Nixie tubes | The gain reduction | Done |
 | Tone | Not found yet: a ribbon of light, a prism, graphic-EQ faders and tuning forks were tried and turned down | | Open |
 | Echo | A tape echo's loop running past a row of playback heads, one at each repeat | Each head lights as its repeat sounds and dims with the feedback | Done |
@@ -47,9 +47,8 @@ A plug-in whose display feels empty, as Analog's did, gets one touch of characte
 
 ## Growing the plug-ins
 
-Analog and Digital say what they emulate, so each gets a *Type*: a new choice parameter, appended, whose first entry is what the plug-in does today, so old sessions sound the same. A type changes the engine and the character object; presets then pick a type and set the controls.
+Analog and Digital say what they emulate, so each gets a *Type* (done for Analog, as its Medium): a new choice parameter, appended, whose first entry is what the plug-in does today, so old sessions sound the same. A type changes the engine and the character object; presets then pick a type and set the controls.
 
-- **Analog: recordings on analog media and how they wear.** Not analog gear (consoles, tubes, transformers): that is saturation, and would make it a vague colour box. Types: *Cassette* (today), *Reel tape* (cleaner and warmer, less wow, a low-end bump), *Vinyl* (crackle and pops, rumble, a slow warp's wow, the top end dulling towards the label), *Shellac* (a narrow band, heavy surface noise) and *VHS* (tape wear with a video deck's hum and flutter). Memory still ages whichever type is chosen. Presets such as "Worn Cassette", "Dusty Vinyl", "Studio Reel" and "Rewound VHS".
 - **Digital: what digital media and coding do to a sound.** Types: *Codec* (today: MP3, a voice memo, a video call), *Sampler* (fewer bits and a lower rate with the aliasing left in, the gritty 12-bit sampler sound, named after no product) and *Glitch* (a skipping CD, buffer stutters, dropped packets).
 
 ## Suite work
