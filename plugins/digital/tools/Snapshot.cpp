@@ -1,6 +1,6 @@
-// Renders the Tide Erode editor to a PNG while it processes simulated audio, and times UI frames.
+// Renders the Tide Digital editor to a PNG while it processes simulated audio, and times UI frames.
 // Lets you (and coding agents) review UI changes without a DAW:
-//   scripts/snapshot.sh erode [out.png] [scale] [seconds to time]
+//   scripts/snapshot.sh digital [out.png] [scale] [seconds to time]
 // The input is a slow, wide loop: kick, bright hats and a pad chord. TIDE_SNAPSHOT_PRESET=<index>
 // renders another factory preset (default 4, "Low Stream"); TIDE_REDUCE_TRANSPARENCY=1 the solid
 // fallback.
@@ -68,18 +68,18 @@ int main (int argc, char* argv[])
 
     if (const char* reduce = std::getenv ("TIDE_REDUCE_TRANSPARENCY"))
         tide::glass::overrideReducedTransparency (std::string (reduce) == "1");
-    const juce::File out = juce::File::getCurrentWorkingDirectory().getChildFile (argc > 1 ? argv[1] : "tide-erode-snapshot.png");
+    const juce::File out = juce::File::getCurrentWorkingDirectory().getChildFile (argc > 1 ? argv[1] : "tide-digital-snapshot.png");
     const float scale = argc > 2 ? (float) std::atof (argv[2]) : 2.0f; // 2 = Retina
     const double timedSeconds = argc > 3 ? std::atof (argv[3]) : 1.0;
 
-    tide::erode::TideErodeProcessor processor;
+    tide::digital::TideDigitalProcessor processor;
     processor.setRateAndBufferSizeDetails (kSampleRate, kBlock);
     processor.prepareToPlay (kSampleRate, kBlock);
     const char* preset = std::getenv ("TIDE_SNAPSHOT_PRESET");
     processor.setCurrentProgram (preset != nullptr ? std::atoi (preset) : 4);
 
     std::unique_ptr<juce::AudioProcessorEditor> editorBase (processor.createEditor());
-    auto& editor = dynamic_cast<tide::erode::TideErodeEditor&> (*editorBase);
+    auto& editor = dynamic_cast<tide::digital::TideDigitalEditor&> (*editorBase);
 
     juce::AudioBuffer<float> buffer (processor.getTotalNumInputChannels(), kBlock);
     juce::MidiBuffer midi;

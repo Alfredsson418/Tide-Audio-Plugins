@@ -1,4 +1,4 @@
-// Tide Erode — the sound of a lossy codec: an MDCT, a hearing model that decides what can be
+// Tide Digital — the sound of a lossy codec: an MDCT, a hearing model that decides what can be
 // thrown away, a bit budget, and the faults of a stream (packet loss, frame repeats). Header-only,
 // no JUCE, so tests/DspTests.cpp can run it on its own.
 // SPDX-License-Identifier: GPL-3.0-or-later

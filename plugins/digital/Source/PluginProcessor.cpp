@@ -3,18 +3,20 @@
 #include "PluginEditor.h"
 #include "Presets.h"
 
-namespace tide::erode
+namespace tide::digital
 {
-TideErodeProcessor::TideErodeProcessor()
+TideDigitalProcessor::TideDigitalProcessor()
     : juce::AudioProcessor (BusesProperties()
                                 .withInput ("Input", juce::AudioChannelSet::stereo(), true)
                                 .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
+      // The state keeps its tag from when the plug-in was called Erode: sessions store it, and
+      // setStateInformation only takes a state with this tag.
       state (*this, nullptr, "TideErode", createParameterLayout()),
       params (state)
 {
 }
 
-bool TideErodeProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
+bool TideDigitalProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
 {
     const auto mainOut = layouts.getMainOutputChannelSet();
     if (mainOut != juce::AudioChannelSet::mono() && mainOut != juce::AudioChannelSet::stereo())
@@ -22,7 +24,7 @@ bool TideErodeProcessor::isBusesLayoutSupported (const BusesLayout& layouts) con
     return layouts.getMainInputChannelSet() == mainOut;
 }
 
-void TideErodeProcessor::prepareToPlay (double sampleRate, int)
+void TideDigitalProcessor::prepareToPlay (double sampleRate, int)
 {
     engine.setParams (params.read());
     engine.prepare (sampleRate); // the only place the engine allocates
@@ -31,7 +33,7 @@ void TideErodeProcessor::prepareToPlay (double sampleRate, int)
     ui.sampleRate.store (sampleRate);
 }
 
-void TideErodeProcessor::storeMax (std::atomic<float>& target, float value) noexcept
+void TideDigitalProcessor::storeMax (std::atomic<float>& target, float value) noexcept
 {
     float prev = target.load (std::memory_order_relaxed);
     while (value > prev && ! target.compare_exchange_weak (prev, value, std::memory_order_relaxed))
@@ -39,7 +41,7 @@ void TideErodeProcessor::storeMax (std::atomic<float>& target, float value) noex
     }
 }
 
-void TideErodeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
+void TideDigitalProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
 {
     juce::ScopedNoDenormals noDenormals;
 
@@ -59,7 +61,7 @@ void TideErodeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
     ui.blocksProcessed.fetch_add (1, std::memory_order_release);
 }
 
-void TideErodeProcessor::pushFrame (const dsp::FrameView& frame) noexcept
+void TideDigitalProcessor::pushFrame (const dsp::FrameView& frame) noexcept
 {
     if (ui.frameFifo.getFreeSpace() < 1)
         return; // the editor is closed or behind: it only needs recent frames
@@ -67,7 +69,7 @@ void TideErodeProcessor::pushFrame (const dsp::FrameView& frame) noexcept
     ui.frames[(size_t) scope.startIndex1] = frame;
 }
 
-int TideErodeProcessor::UiFeed::pullFrames (dsp::FrameView* into, int max) noexcept
+int TideDigitalProcessor::UiFeed::pullFrames (dsp::FrameView* into, int max) noexcept
 {
     const auto scope = frameFifo.read (juce::jmin (max, frameFifo.getNumReady()));
     int n = 0;
@@ -79,9 +81,9 @@ int TideErodeProcessor::UiFeed::pullFrames (dsp::FrameView* into, int max) noexc
 }
 
 //==============================================================================
-int TideErodeProcessor::getNumPrograms() { return (int) getFactoryPresets().size(); }
+int TideDigitalProcessor::getNumPrograms() { return (int) getFactoryPresets().size(); }
 
-void TideErodeProcessor::setCurrentProgram (int index)
+void TideDigitalProcessor::setCurrentProgram (int index)
 {
     if (! juce::isPositiveAndBelow (index, getNumPrograms()))
         return;
@@ -90,12 +92,12 @@ void TideErodeProcessor::setCurrentProgram (int index)
     updateHostDisplay (juce::AudioProcessorListener::ChangeDetails().withProgramChanged (true));
 }
 
-const juce::String TideErodeProcessor::getProgramName (int index)
+const juce::String TideDigitalProcessor::getProgramName (int index)
 {
     return juce::isPositiveAndBelow (index, getNumPrograms()) ? juce::String (getFactoryPresets()[(size_t) index].name) : juce::String();
 }
 
-void TideErodeProcessor::getStateInformation (juce::MemoryBlock& dest)
+void TideDigitalProcessor::getStateInformation (juce::MemoryBlock& dest)
 {
     auto tree = state.copyState();
     tree.setProperty ("program", currentProgram.load(), nullptr);
@@ -104,7 +106,7 @@ void TideErodeProcessor::getStateInformation (juce::MemoryBlock& dest)
         copyXmlToBinary (*xml, dest);
 }
 
-void TideErodeProcessor::setStateInformation (const void* data, int sizeInBytes)
+void TideDigitalProcessor::setStateInformation (const void* data, int sizeInBytes)
 {
     if (auto xml = getXmlFromBinary (data, sizeInBytes); xml != nullptr && xml->hasTagName (state.state.getType()))
     {
@@ -114,9 +116,9 @@ void TideErodeProcessor::setStateInformation (const void* data, int sizeInBytes)
     }
 }
 
-juce::AudioProcessorEditor* TideErodeProcessor::createEditor() { return new TideErodeEditor (*this); }
+juce::AudioProcessorEditor* TideDigitalProcessor::createEditor() { return new TideDigitalEditor (*this); }
 
-} // namespace tide::erode
+} // namespace tide::digital
 
 // JUCE's plug-in wrappers call this to create the processor.
-juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new tide::erode::TideErodeProcessor(); }
+juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new tide::digital::TideDigitalProcessor(); }

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "Parameters.h"
 
-namespace tide::erode
+namespace tide::digital
 {
 namespace
 {
@@ -139,4 +139,4 @@ dsp::EngineParams ParameterReader::read() const noexcept
     return p;
 }
 
-} // namespace tide::erode
+} // namespace tide::digital

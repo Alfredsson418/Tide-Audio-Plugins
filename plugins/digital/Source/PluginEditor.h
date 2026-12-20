@@ -5,17 +5,17 @@
 
 #include <tide_style/tide_style.h>
 
-namespace tide::erode
+namespace tide::digital
 {
 /** The editor lays out one fixed-size design (kBaseWidth x kBaseHeight) and scales it with an
     affine transform. Everything is vector-drawn, so it is sharp at any size and on Retina screens. */
-class TideErodeEditor final : public juce::AudioProcessorEditor
+class TideDigitalEditor final : public juce::AudioProcessorEditor
 {
 public:
     static constexpr int kBaseWidth = 1000, kBaseHeight = 640;
 
-    explicit TideErodeEditor (TideErodeProcessor&);
-    ~TideErodeEditor() override;
+    explicit TideDigitalEditor (TideDigitalProcessor&);
+    ~TideDigitalEditor() override;
 
     void paint (juce::Graphics&) override;
     void resized() override;
@@ -27,7 +27,7 @@ public:
 private:
     class Content;
 
-    TideErodeProcessor& erodeProcessor;
+    TideDigitalProcessor& erodeProcessor;
     tide::LookAndFeel lookAndFeel; // must outlive every child component
     std::unique_ptr<Content> content;
     juce::TooltipWindow tooltips { this, 700 };
@@ -39,6 +39,6 @@ private:
     float heldOutPeak = 0.0f;
     tide::FrameClock vblank; // 30 fps in a lite build
 
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (TideErodeEditor)
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (TideDigitalEditor)
 };
-} // namespace tide::erode
+} // namespace tide::digital

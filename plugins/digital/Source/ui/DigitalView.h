@@ -1,4 +1,4 @@
-// What Erode does, over the whole window. The spectrum in bands: a pale ghost bar for what goes
+// What Digital does, over the whole window. The spectrum in bands: a pale ghost bar for what goes
 // in and a rust bar for what the codec keeps, so the gap between them is what it threw away.
 // Bands that drop out sparkle as they go. The lowpass the bitrate affords is the glowing edge on
 // the right: drag it to set the bitrate. Underneath, the stream: one cell per display frame,
@@ -15,15 +15,15 @@
 #include <functional>
 #include <vector>
 
-namespace tide::erode
+namespace tide::digital
 {
-class ErodeView : public juce::Component,
+class DigitalView : public juce::Component,
                   public juce::SettableTooltipClient
 {
 public:
     static constexpr int kStreamCells = 150; // one per display frame: 2.5 s at 60 Hz
 
-    explicit ErodeView (juce::AudioProcessorValueTreeState&);
+    explicit DigitalView (juce::AudioProcessorValueTreeState&);
 
     /** Frames the codec made since the last display frame, oldest first. */
     void pushFrames (const dsp::FrameView* frames, int count);
@@ -110,4 +110,4 @@ private:
     StaticLayer staticLayers[2]; // screen scale and backdrop-capture scale
     int nextStaticLayer = 0;
 };
-} // namespace tide::erode
+} // namespace tide::digital

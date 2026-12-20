@@ -9,13 +9,13 @@
 #include <array>
 #include <cstdint>
 
-namespace tide::erode
+namespace tide::digital
 {
-class TideErodeProcessor final : public juce::AudioProcessor,
+class TideDigitalProcessor final : public juce::AudioProcessor,
                                  private dsp::FrameSink
 {
 public:
-    TideErodeProcessor();
+    TideDigitalProcessor();
 
     void prepareToPlay (double sampleRate, int maximumExpectedSamplesPerBlock) override;
     void releaseResources() override {}
@@ -71,6 +71,6 @@ private:
     dsp::Engine engine;
     std::atomic<int> currentProgram { 0 };
 
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (TideErodeProcessor)
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (TideDigitalProcessor)
 };
-} // namespace tide::erode
+} // namespace tide::digital

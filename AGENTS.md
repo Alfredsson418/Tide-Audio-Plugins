@@ -94,7 +94,7 @@ JUCE_DIR=/path/to/JUCE scripts/check.sh
   | Tide Swell | `plugins/swell` | `TdSw` | moonlight white |
   | Tide Clip | `plugins/clip` | `TdCl` | acid green |
   | Tide Align | `plugins/align` | `TdAl` | magenta |
-  | Tide Erode | `plugins/erode` | `TdEr` | rust |
+  | Tide Digital | `plugins/digital` | `TdEr` | rust |
   | Tide Analog | `plugins/analog` | `TdHz` | champagne |
 
 - **Shared DSP:** when a second plug-in needs engine code another one has, move it to `shared/tide_dsp/` with tests instead of copying it. Run `scripts/check.sh` with no names after changing it.

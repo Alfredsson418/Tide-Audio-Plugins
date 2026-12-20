@@ -1,8 +1,8 @@
-# Tide Erode
+# Tide Digital
 
 The sound of a lossy codec (Audio Unit, AUv2 + AUv3, for macOS), part of the **Tide** plug-in suite. The swirl, smear and dull top of a low-bitrate MP3, a voice memo or a video call, on any track: its own MDCT codec with a hearing model and a bit budget, not a bitcrusher. All code is original.
 
-![Tide Erode: the spectrum in bands, pale for what goes in and rust for what the codec keeps, the glowing lowpass edge, half a MiniDisc at the top right, the stream of frames, and the Codec, Damage and Output panels](docs/screenshot.png)
+![Tide Digital: the spectrum in bands, pale for what goes in and rust for what the codec keeps, the glowing lowpass edge, half a MiniDisc at the top right, the stream of frames, and the Codec, Damage and Output panels](docs/screenshot.png)
 
 ## Features
 
@@ -23,19 +23,19 @@ The sound of a lossy codec (Audio Unit, AUv2 + AUv3, for macOS), part of the **T
 Part of the [Tide suite](../../README.md); run the scripts from the repository root.
 
 ```sh
-scripts/build.sh erode                 # Xcode: AUv2, AUv3 (inside the Standalone app), tests
-scripts/check.sh erode                 # Command Line Tools only: tests + AUv2 and Standalone build
-scripts/snapshot.sh erode out.png      # render the editor to a PNG and time a UI frame
-scripts/validate.sh erode              # install the AU and run auval
+scripts/build.sh digital                 # Xcode: AUv2, AUv3 (inside the Standalone app), tests
+scripts/check.sh digital                 # Command Line Tools only: tests + AUv2 and Standalone build
+scripts/snapshot.sh digital out.png      # render the editor to a PNG and time a UI frame
+scripts/validate.sh digital              # install the AU and run auval
 ```
 
-Outputs are in `build/plugins/erode/TideErode_artefacts/Release/`. Never change the AU codes (`Tide` / `TdEr`): hosts store them in sessions.
+Outputs are in `build/plugins/digital/TideDigital_artefacts/Release/`. Never change the AU codes (`Tide` / `TdEr`): hosts store them in sessions.
 
 ## Code
 
 - `Source/dsp/`: the audio engine, plain C++ with no JUCE, tested by `tests/DspTests.cpp`; the FFT comes from [`shared/tide_dsp`](../../shared/tide_dsp).
 - `Source/`: JUCE processor, parameters, presets; `Source/ui/`: the editor.
-- Shared look: [`shared/tide_style`](../../shared/tide_style), with Erode's accent, rust.
+- Shared look: [`shared/tide_style`](../../shared/tide_style), with Digital's accent, rust.
 
 ## Licence
 

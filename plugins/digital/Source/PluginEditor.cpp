@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "PluginEditor.h"
 #include "Presets.h"
-#include "ui/ErodeView.h"
+#include "ui/DigitalView.h"
 
-namespace tide::erode
+namespace tide::digital
 {
 namespace
 {
@@ -25,10 +25,10 @@ namespace
 } // namespace
 
 //==============================================================================
-class TideErodeEditor::Content final : public juce::Component
+class TideDigitalEditor::Content final : public juce::Component
 {
 public:
-    explicit Content (TideErodeProcessor& p)
+    explicit Content (TideDigitalProcessor& p)
         : processor (p),
           state (p.state),
           reader (p.state),
@@ -94,8 +94,8 @@ public:
     {
         const auto params = reader.read();
 
-        dsp::FrameView frames[TideErodeProcessor::UiFeed::kFrames];
-        const int n = processor.ui.pullFrames (frames, TideErodeProcessor::UiFeed::kFrames);
+        dsp::FrameView frames[TideDigitalProcessor::UiFeed::kFrames];
+        const int n = processor.ui.pullFrames (frames, TideDigitalProcessor::UiFeed::kFrames);
         view.pushFrames (frames, n);
         updateLightLevels (outPeak, dt, audio);
         view.setFrame (params, dt, lostLight.value);
@@ -115,7 +115,7 @@ public:
     void paintOverChildren (juce::Graphics& g) override
     {
         const auto headerArea = headerGlass.getGlassBoundsInParent().toFloat();
-        paint::wordmark (g, headerArea.withTrimmedLeft (22.0f).withWidth (200.0f).reduced (0.0f, 9.0f), "Erode");
+        paint::wordmark (g, headerArea.withTrimmedLeft (22.0f).withWidth (200.0f).reduced (0.0f, 9.0f), "Digital");
     }
 
     void resized() override
@@ -159,7 +159,7 @@ public:
 
 private:
     //==============================================================================
-    // Light follows what Erode does: behind Codec, rust with what comes through; behind Damage,
+    // Light follows what Digital does: behind Codec, rust with what comes through; behind Damage,
     // a flicker with what is thrown away and a flash for each lost frame; behind Output, the
     // level going out. The view lights the lowpass edge with the same loss. Drawn into the small
     // blurred backdrop, so it costs a few gradients on a quarter-size image, not a recapture.
@@ -218,13 +218,13 @@ private:
             glass->repaint();
     }
 
-    TideErodeProcessor& processor;
+    TideDigitalProcessor& processor;
     juce::AudioProcessorValueTreeState& state;
     ParameterReader reader;
 
     glass::Backdrop backdrop; // before the panels, which hold a reference to it
     juce::String backdropKey;
-    ErodeView view;
+    DigitalView view;
     tide::GlassPanel headerGlass, codecGlass, damageGlass, outputGlass;
 
     juce::ComboBox presets;
@@ -239,7 +239,7 @@ private:
 };
 
 //==============================================================================
-TideErodeEditor::TideErodeEditor (TideErodeProcessor& p)
+TideDigitalEditor::TideDigitalEditor (TideDigitalProcessor& p)
     : juce::AudioProcessorEditor (p),
       erodeProcessor (p),
       vblank (this, [this] { advanceFrame (juce::Time::getMillisecondCounterHiRes() * 0.001); })
@@ -263,11 +263,11 @@ TideErodeEditor::TideErodeEditor (TideErodeProcessor& p)
     lastFrameTime = juce::Time::getMillisecondCounterHiRes() * 0.001;
 }
 
-TideErodeEditor::~TideErodeEditor() { setLookAndFeel (nullptr); }
+TideDigitalEditor::~TideDigitalEditor() { setLookAndFeel (nullptr); }
 
-void TideErodeEditor::paint (juce::Graphics& g) { g.fillAll (juce::Colours::black); }
+void TideDigitalEditor::paint (juce::Graphics& g) { g.fillAll (juce::Colours::black); }
 
-void TideErodeEditor::resized()
+void TideDigitalEditor::resized()
 {
     const float scale = (float) getWidth() / (float) kBaseWidth;
     content->setBounds (0, 0, kBaseWidth, kBaseHeight);
@@ -275,7 +275,7 @@ void TideErodeEditor::resized()
     erodeProcessor.state.state.setProperty (uiWidthProperty, getWidth(), nullptr);
 }
 
-void TideErodeEditor::advanceFrame (double now)
+void TideDigitalEditor::advanceFrame (double now)
 {
     if (content == nullptr)
         return;
@@ -302,4 +302,4 @@ void TideErodeEditor::advanceFrame (double now)
 
     content->frameUpdate (heldOutPeak, dt, secondsWithoutAudio <= 0.25f);
 }
-} // namespace tide::erode
+} // namespace tide::digital

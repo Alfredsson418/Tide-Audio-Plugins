@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "ErodeView.h"
+#include "DigitalView.h"
 
-namespace tide::erode
+namespace tide::digital
 {
 namespace
 {
@@ -21,13 +21,13 @@ namespace
     }
 } // namespace
 
-ErodeView::ErodeView (juce::AudioProcessorValueTreeState& s)
+DigitalView::DigitalView (juce::AudioProcessorValueTreeState& s)
     : bitrate (param (s, ids::bitrate)),
       bitrateAttachment (bitrate, [] (float) {}),
       streamLost ((size_t) kStreamCells, 0), streamFrames ((size_t) kStreamCells, 0), streamShown ((size_t) kStreamCells, 0)
 {
     setOpaque (true);
-    setTitle ("Erode");
+    setTitle ("Digital");
     setTooltip ("Pale bars are what goes in; rust bars are what the codec keeps, so the gap is what it threw away. "
                 "The glowing edge is the lowpass the bitrate affords: drag it to set the bitrate (Option-click resets). "
                 "Underneath, the stream: hollow cells are lost frames.");
@@ -37,7 +37,7 @@ ErodeView::ErodeView (juce::AudioProcessorValueTreeState& s)
     frameOut.fill (kFloorDb);
 }
 
-void ErodeView::pushFrames (const dsp::FrameView* frames, int count)
+void DigitalView::pushFrames (const dsp::FrameView* frames, int count)
 {
     for (int i = 0; i < count; ++i)
     {
@@ -60,7 +60,7 @@ void ErodeView::pushFrames (const dsp::FrameView* frames, int count)
     }
 }
 
-void ErodeView::setFrame (const dsp::EngineParams& p, float dt, float light)
+void DigitalView::setFrame (const dsp::EngineParams& p, float dt, float light)
 {
     params = p;
     lostLight = light;
@@ -100,19 +100,19 @@ void ErodeView::setFrame (const dsp::EngineParams& p, float dt, float light)
     repaint (clear.getSmallestIntegerContainer());
 }
 
-void ErodeView::setClearArea (juce::Rectangle<float> area)
+void DigitalView::setClearArea (juce::Rectangle<float> area)
 {
     clear = area;
     resized();
     repaint();
 }
 
-juce::String ErodeView::staticKey() const
+juce::String DigitalView::staticKey() const
 {
     return juce::String (getWidth()) + "x" + juce::String (getHeight()) + "/" + clear.toString();
 }
 
-void ErodeView::resized()
+void DigitalView::resized()
 {
     if (clear.isEmpty())
         clear = getLocalBounds().toFloat();
@@ -120,31 +120,31 @@ void ErodeView::resized()
     strip = { plot.getX() + 36.0f, clear.getBottom() - 26.0f, plot.getWidth() - 64.0f - 92.0f, 8.0f };
 }
 
-float ErodeView::hzToX (float hz) const noexcept
+float DigitalView::hzToX (float hz) const noexcept
 {
     const float t = std::log (juce::jmax (hz, 1.0f) / dsp::kDisplayLowHz) / std::log (dsp::kDisplayHighHz / dsp::kDisplayLowHz);
     return plot.getX() + plot.getWidth() * juce::jlimit (0.0f, 1.0f, t);
 }
 
-float ErodeView::xToHz (float x) const noexcept
+float DigitalView::xToHz (float x) const noexcept
 {
     const float t = juce::jlimit (0.0f, 1.0f, (x - plot.getX()) / plot.getWidth());
     return dsp::kDisplayLowHz * std::pow (dsp::kDisplayHighHz / dsp::kDisplayLowHz, t);
 }
 
-float ErodeView::dbToY (float db) const noexcept
+float DigitalView::dbToY (float db) const noexcept
 {
     const float t = juce::jlimit (0.0f, 1.0f, db / kFloorDb);
     return plot.getY() + plot.getHeight() * t;
 }
 
-juce::Rectangle<float> ErodeView::barArea (int band) const noexcept
+juce::Rectangle<float> DigitalView::barArea (int band) const noexcept
 {
     const float w = plot.getWidth() / (float) kBands;
     return { plot.getX() + w * (float) band + 1.5f, plot.getY(), w - 3.0f, plot.getHeight() };
 }
 
-float ErodeView::bitrateForCutoff (float hz) noexcept
+float DigitalView::bitrateForCutoff (float hz) noexcept
 {
     // The lowpass rises with the bitrate, so bisect over log bitrate.
     float lo = std::log (dsp::kMinBitrate), hi = std::log (dsp::kMaxBitrate);
@@ -156,13 +156,13 @@ float ErodeView::bitrateForCutoff (float hz) noexcept
     return std::exp (0.5f * (lo + hi));
 }
 
-bool ErodeView::overEdge (juce::Point<float> p) const noexcept
+bool DigitalView::overEdge (juce::Point<float> p) const noexcept
 {
     return std::abs (p.x - hzToX (dsp::lowpassFor (params.bitrate))) <= kGrab && p.y >= plot.getY() - 20.0f && p.y <= plot.getBottom();
 }
 
 //==============================================================================
-void ErodeView::mouseMove (const juce::MouseEvent& e)
+void DigitalView::mouseMove (const juce::MouseEvent& e)
 {
     const bool over = overEdge (e.position);
     if (over != hover)
@@ -173,7 +173,7 @@ void ErodeView::mouseMove (const juce::MouseEvent& e)
     }
 }
 
-void ErodeView::mouseDown (const juce::MouseEvent& e)
+void DigitalView::mouseDown (const juce::MouseEvent& e)
 {
     if (! overEdge (e.position))
         return;
@@ -187,7 +187,7 @@ void ErodeView::mouseDown (const juce::MouseEvent& e)
     mouseDrag (e);
 }
 
-void ErodeView::mouseDrag (const juce::MouseEvent& e)
+void DigitalView::mouseDrag (const juce::MouseEvent& e)
 {
     if (! dragging)
         return;
@@ -195,7 +195,7 @@ void ErodeView::mouseDrag (const juce::MouseEvent& e)
     bitrateAttachment.setValueAsPartOfGesture (bitrate.convertFrom0to1 (bitrate.convertTo0to1 (bitrateForCutoff (hz))));
 }
 
-void ErodeView::mouseUp (const juce::MouseEvent&)
+void DigitalView::mouseUp (const juce::MouseEvent&)
 {
     if (dragging)
         bitrateAttachment.endGesture();
@@ -203,7 +203,7 @@ void ErodeView::mouseUp (const juce::MouseEvent&)
 }
 
 //==============================================================================
-void ErodeView::paint (juce::Graphics& g)
+void DigitalView::paint (juce::Graphics& g)
 {
     drawStaticLayer (g);
     juce::Graphics::ScopedSaveState s (g);
@@ -216,7 +216,7 @@ void ErodeView::paint (juce::Graphics& g)
     paintReadout (g);
 }
 
-void ErodeView::drawStaticLayer (juce::Graphics& g)
+void DigitalView::drawStaticLayer (juce::Graphics& g)
 {
     // The background and grid change only with the size, but the gradients are the most
     // expensive things on screen. Cache them once per render scale: the screen and the
@@ -247,7 +247,7 @@ void ErodeView::drawStaticLayer (juce::Graphics& g)
     g.drawImage (layer->image, getLocalBounds().toFloat());
 }
 
-void ErodeView::paintBackground (juce::Graphics& g)
+void DigitalView::paintBackground (juce::Graphics& g)
 {
     const auto b = getLocalBounds().toFloat();
     g.setGradientFill (juce::ColourGradient (juce::Colour (0xff09090a), 0.0f, 0.0f, juce::Colours::black, 0.0f, b.getBottom(), false));
@@ -263,7 +263,7 @@ void ErodeView::paintBackground (juce::Graphics& g)
     glow ({ b.getWidth() * 0.85f, 0.0f }, b.getWidth() * 0.35f, colours::accent.withAlpha (0.035f));
 }
 
-void ErodeView::paintGrid (juce::Graphics& g)
+void DigitalView::paintGrid (juce::Graphics& g)
 {
     g.setColour (colours::grid);
     for (float db = -20.0f; db > kFloorDb; db -= 20.0f)
@@ -293,7 +293,7 @@ void ErodeView::paintGrid (juce::Graphics& g)
     g.drawText ("STREAM", juce::Rectangle<float> (clear.getX() + 24.0f, strip.getY() - 3.0f, 70.0f, 14.0f), juce::Justification::centredLeft, false);
 }
 
-void ErodeView::drawLayer (juce::Graphics& g, GlowLayer& layer, const juce::String& key, juce::Rectangle<float> area, float opacity,
+void DigitalView::drawLayer (juce::Graphics& g, GlowLayer& layer, const juce::String& key, juce::Rectangle<float> area, float opacity,
                            const std::function<void (juce::Graphics&)>& paintLight)
 {
     if (opacity < 0.004f)
@@ -318,7 +318,7 @@ void ErodeView::drawLayer (juce::Graphics& g, GlowLayer& layer, const juce::Stri
     g.setOpacity (1.0f);
 }
 
-void ErodeView::paintEdge (juce::Graphics& g)
+void DigitalView::paintEdge (juce::Graphics& g)
 {
     const float x = std::round (hzToX (dsp::lowpassFor (params.bitrate)));
     const auto column = juce::Rectangle<float> (x - 70.0f, plot.getY(), 140.0f, plot.getHeight());
@@ -366,7 +366,7 @@ void ErodeView::paintEdge (juce::Graphics& g)
     g.drawText (label, tag, juce::Justification::centred, false);
 }
 
-void ErodeView::paintBars (juce::Graphics& g)
+void DigitalView::paintBars (juce::Graphics& g)
 {
     if (! sparkleImage.isValid())
     {
@@ -410,7 +410,7 @@ void ErodeView::paintBars (juce::Graphics& g)
     }
 }
 
-void ErodeView::paintStream (juce::Graphics& g)
+void DigitalView::paintStream (juce::Graphics& g)
 {
     const float w = strip.getWidth() / (float) kStreamCells;
     int lost = 0, frames = 0;
@@ -445,7 +445,7 @@ void ErodeView::paintStream (juce::Graphics& g)
                 juce::Justification::centredRight, false);
 }
 
-void ErodeView::paintDisc (juce::Graphics& g)
+void DigitalView::paintDisc (juce::Graphics& g)
 {
     // Character: a MiniDisc, the lossy format, half in view from the top, at the right, behind the bars the
     // codec drops. It spins while frames arrive, stops when the codec goes quiet, and skips back
@@ -501,7 +501,7 @@ void ErodeView::paintDisc (juce::Graphics& g)
     g.fillEllipse (juce::Rectangle<float> (4.0f + 3.0f * lossFlash, 4.0f + 3.0f * lossFlash).withCentre (spot));
 }
 
-void ErodeView::paintReadout (juce::Graphics& g)
+void DigitalView::paintReadout (juce::Graphics& g)
 {
     const auto area = juce::Rectangle<float> (plot.getRight() - 360.0f, clear.getY() + 9.0f, 360.0f, 20.0f);
     g.setFont (Fonts::get (13.0f, Fonts::Weight::semibold));
@@ -514,4 +514,4 @@ void ErodeView::paintReadout (juce::Graphics& g)
     g.setColour (colours::text);
     g.drawText ("Keeping " + formatPercent (100.0f * kept) + " of the energy", area, juce::Justification::centredRight, false);
 }
-} // namespace tide::erode
+} // namespace tide::digital
